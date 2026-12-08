@@ -220,28 +220,65 @@ class ZcaGroups implements ZaloGroups {
   }
 }
 
-class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSession {
+/** Chỉ lấy lại tin bị lỡ trong khoảng này (tránh nhập lại lịch sử quá cũ). */
+const CATCH_UP_WINDOW_MS = 48 * 3600_000;
+/** Chờ trước khi tự kết nối lại lần 1, 2, 3...: tăng dần, tối đa 2 phút. */
+const RESTART_DELAYS_MS = [3_000, 10_000, 30_000, 60_000, 120_000];
+const WATCHDOG_INTERVAL_MS = 60_000;
+/** Không nhận gói tin nào trong khoảng này thì coi kết nối đã treo. */
+const STALE_MS = 10 * 60_000;
+
+/** Xuất ra để test cơ chế tự kết nối lại. */
+export class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSession {
   readonly profile: AccountProfile;
   readonly groups: ZaloGroups;
   private api: API;
   private baseCreds: Credentials;
   private started = false;
 
-  constructor(api: API, creds: Credentials, profile: AccountProfile) {
+  /** Lần kết nối đầu tiên có lấy lại tin cũ không (phiên khôi phục sau khi máy chủ khởi động lại: có). */
+  private catchUpOnFirstConnect: boolean;
+  private connectedOnce = false;
+  private restartTimer: NodeJS.Timeout | null = null;
+  private restartAttempt = 0;
+  private watchdog: NodeJS.Timeout | null = null;
+  /** Lần cuối nhận được bất kỳ gói tin nào từ Zalo (kể cả trả lời ping). */
+  private lastFrameAt = Date.now();
+
+  constructor(api: API, creds: Credentials, profile: AccountProfile, opts: { catchUp?: boolean } = {}) {
     super();
     this.api = api;
     this.baseCreds = creds;
     this.profile = profile;
     this.groups = new ZcaGroups(api, profile.uid);
+    this.catchUpOnFirstConnect = opts.catchUp ?? false;
 
     const l = api.listener;
-    l.on("connected", () => this.emit("status", { status: "connected" }));
+    l.on("connected", () => this.onConnected());
     l.on("message", (m) => {
+      this.lastFrameAt = Date.now();
       try {
         this.emit("message", parseMessage(m));
       } catch (e) {
         console.error("[zca] không đọc được tin nhắn", e);
       }
+    });
+    // Tin nhắn bị lỡ trong lúc mất kết nối: Zalo trả về khi xin lại (requestOldMessages).
+    l.on("old_messages", (msgs) => {
+      this.lastFrameAt = Date.now();
+      const since = Date.now() - CATCH_UP_WINDOW_MS;
+      const parsed: IncomingMessage[] = [];
+      for (const m of msgs) {
+        try {
+          const x = parseMessage(m);
+          if (x.ts >= since) parsed.push(x);
+        } catch (e) {
+          console.error("[zca] không đọc được tin nhắn cũ", e);
+        }
+      }
+      parsed.sort((a, b) => a.ts - b.ts);
+      if (parsed.length) console.log(`[zca] ${this.profile.uid}: lấy lại ${parsed.length} tin trong lúc mất kết nối`);
+      for (const x of parsed) this.emit("message", x);
     });
     l.on("disconnected", (code, reason) => this.emit("status", { status: "disconnected", reason: `${code} ${reason}` }));
     l.on("closed", (code, reason) => {
@@ -249,22 +286,99 @@ class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSession {
       if (code === CloseReason.DuplicateConnection || code === CloseReason.KickConnection) {
         this.emit("status", { status: "expired", reason: `Phiên bị Zalo đóng (${code}) ${reason}` });
       } else if (code !== CloseReason.ManualClosure) {
+        // Thư viện đã hết lượt tự kết nối lại (bộ đếm của nó không bao giờ đặt lại) → tự kết nối lại,
+        // nếu không số Zalo vẫn GỬI được nhưng KHÔNG nhận tin nữa.
         this.emit("status", { status: "disconnected", reason: `${code} ${reason}` });
+        this.scheduleRestart(`đóng ${code} ${reason}`);
       }
     });
     l.on("error", (e) => console.error("[zca] listener error", e));
   }
 
+  private onConnected() {
+    this.lastFrameAt = Date.now();
+    this.restartAttempt = 0;
+    const l = this.api.listener as unknown as {
+      retryCount?: Record<string, { count: number }>;
+      ws?: { on?: (ev: string, fn: () => void) => void } | null;
+      requestOldMessages: (t: ThreadType, lastId?: string | null) => void;
+    };
+    // Đặt lại bộ đếm tự kết nối của thư viện sau mỗi lần nối lại thành công.
+    for (const r of Object.values(l.retryCount ?? {})) r.count = 0;
+    // Mọi gói tin (kể cả trả lời ping) đều tính là kết nối còn sống.
+    const alive = () => {
+      this.lastFrameAt = Date.now();
+    };
+    l.ws?.on?.("message", alive);
+    l.ws?.on?.("ping", alive);
+    l.ws?.on?.("pong", alive);
+    if (this.connectedOnce || this.catchUpOnFirstConnect) {
+      try {
+        l.requestOldMessages(ThreadType.User);
+        l.requestOldMessages(ThreadType.Group);
+      } catch (e) {
+        console.warn("[zca] không xin lại được tin cũ", e);
+      }
+    }
+    this.connectedOnce = true;
+    this.emit("status", { status: "connected" });
+  }
+
+  private scheduleRestart(why: string) {
+    if (!this.started || this.restartTimer) return;
+    const delay = RESTART_DELAYS_MS[Math.min(this.restartAttempt, RESTART_DELAYS_MS.length - 1)]!;
+    this.restartAttempt++;
+    console.warn(`[zca] ${this.profile.uid}: kết nối nhận tin bị ngắt (${why}), thử lại sau ${delay / 1000}s`);
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      if (!this.started) return;
+      try {
+        this.api.listener.start({ retryOnClose: true });
+      } catch (e) {
+        // "Already started": thư viện vẫn đang giữ một kết nối → để nó tự xử lý.
+        if (!String(e).includes("Already started")) {
+          console.warn("[zca] kết nối lại lỗi", e);
+          this.scheduleRestart("kết nối lại lỗi");
+        }
+      }
+    }, delay);
+  }
+
+  /** Kết nối "treo" (không đóng nhưng không còn nhận gì) → ngắt để thư viện / scheduleRestart nối lại. */
+  private checkAlive() {
+    if (!this.started || Date.now() - this.lastFrameAt < STALE_MS) return;
+    const ws = (this.api.listener as unknown as { ws?: { terminate?: () => void; close: (code?: number) => void } | null }).ws;
+    console.warn(`[zca] ${this.profile.uid}: ${Math.round((Date.now() - this.lastFrameAt) / 60000)} phút không nhận gì từ Zalo, kết nối lại`);
+    this.lastFrameAt = Date.now();
+    if (ws) {
+      if (ws.terminate) ws.terminate();
+      else ws.close(4000);
+    } else {
+      this.scheduleRestart("không có kết nối");
+    }
+  }
+
   start() {
     if (this.started) return;
     this.started = true;
+    this.lastFrameAt = Date.now();
     this.api.listener.start({ retryOnClose: true });
+    this.watchdog = setInterval(() => this.checkAlive(), WATCHDOG_INTERVAL_MS);
+    this.watchdog.unref?.();
   }
 
   stop() {
     if (!this.started) return;
     this.started = false;
-    this.api.listener.stop();
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = null;
+    if (this.watchdog) clearInterval(this.watchdog);
+    this.watchdog = null;
+    try {
+      this.api.listener.stop();
+    } catch {
+      /* đã dừng */
+    }
   }
 
   async sendText(threadId: string, threadType: ThreadKind, text: string) {
@@ -350,7 +464,7 @@ class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSession {
   }
 }
 
-async function buildSession(api: API, creds: Credentials): Promise<ZcaSession> {
+async function buildSession(api: API, creds: Credentials, catchUp: boolean): Promise<ZcaSession> {
   const uid = String(api.getOwnId());
   let profile: AccountProfile = { uid, name: uid, avatar: null, phone: null };
   try {
@@ -360,7 +474,7 @@ async function buildSession(api: API, creds: Credentials): Promise<ZcaSession> {
   } catch (e) {
     console.warn("[zca] fetchAccountInfo lỗi", e);
   }
-  return new ZcaSession(api, creds, profile);
+  return new ZcaSession(api, creds, profile, { catchUp });
 }
 
 export const zcaDriver: ZaloDriver = {
@@ -402,7 +516,7 @@ export const zcaDriver: ZaloDriver = {
         }
       });
       if (!creds) throw new Error("Không nhận được phiên đăng nhập từ Zalo");
-      const session = await buildSession(api, creds);
+      const session = await buildSession(api, creds, false);
       return { session, credentials: session.exportCredentials() };
     } finally {
       signal.removeEventListener("abort", onAbort);
@@ -412,6 +526,7 @@ export const zcaDriver: ZaloDriver = {
   async restore(credentials: string): Promise<ZaloSession> {
     const creds = JSON.parse(credentials) as Credentials;
     const api = await newClient().login(creds);
-    return buildSession(api, creds);
+    // Khôi phục phiên (máy chủ khởi động lại, kết nối lại): lấy lại tin bị lỡ trong lúc ngừng.
+    return buildSession(api, creds, true);
   },
 };

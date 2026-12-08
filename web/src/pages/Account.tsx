@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { NavIcon } from "../components/icons.tsx";
 import { api, fmtDate, setToken, type MyProfile, type User } from "../api.ts";
 import { Avatar, errText, useToast } from "../components/ui.tsx";
+import { desktopSupported, getNotifyPrefs, playDing, setNotifyPrefs, type NotifyPrefs } from "../components/Notifier.tsx";
 
 const ROLE_LABEL: Record<User["role"], string> = { superadmin: "Quản trị hệ thống", admin: "Quản trị viên", staff: "Nhân viên" };
 
@@ -13,6 +14,12 @@ export function AccountPage({ user, onUserChange, onLogout }: { user: User; onUs
   const [saving, setSaving] = useState(false);
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "", confirm: "" });
   const [pwError, setPwError] = useState<string | null>(null);
+  const [notify, setNotify] = useState<NotifyPrefs>(getNotifyPrefs);
+  const [perm, setPerm] = useState(() => (desktopSupported() ? Notification.permission : "denied"));
+  const updateNotify = (p: NotifyPrefs) => {
+    setNotify(p);
+    setNotifyPrefs(p);
+  };
 
   const load = useCallback(async () => {
     try {
@@ -170,6 +177,42 @@ export function AccountPage({ user, onUserChange, onLogout }: { user: User; onUs
           </div>
         </form>
       </div>
+
+      {user.role !== "superadmin" && (
+        <div className="card account-notify">
+          <h3 className="card-title">Thông báo tin nhắn mới</h3>
+          <p className="muted small">Áp dụng cho trình duyệt này. Tin của hội thoại bạn đang mở trên màn hình thì không báo.</p>
+          <label className="check">
+            <input type="checkbox" checked={notify.sound} onChange={(e) => updateNotify({ ...notify, sound: e.target.checked })} />
+            Phát tiếng “ting” khi khách nhắn
+            <button type="button" className="btn btn-sm" onClick={playDing}>
+              Nghe thử
+            </button>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={notify.desktop} onChange={(e) => updateNotify({ ...notify, desktop: e.target.checked })} />
+            Hiện thông báo trên màn hình khi đang ở tab hoặc ứng dụng khác
+          </label>
+          {notify.desktop && perm !== "granted" && (
+            <div className="inherit-note">
+              {perm === "denied" ? (
+                <>Trình duyệt đang chặn thông báo của trang này. Bấm biểu tượng ổ khoá cạnh địa chỉ trang → cho phép <b>Thông báo</b>.</>
+              ) : (
+                <>
+                  Trình duyệt chưa cho phép thông báo.{" "}
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => void Notification.requestPermission().then(setPerm)}>
+                    Cho phép thông báo
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={notify.groups} onChange={(e) => updateNotify({ ...notify, groups: e.target.checked })} />
+            Báo cả tin nhắn trong <b>nhóm</b> Zalo (mặc định chỉ báo tin nhắn cá nhân)
+          </label>
+        </div>
+      )}
 
       <div className="account-logout">
         <button className="btn btn-danger" onClick={logout}>

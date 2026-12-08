@@ -1,6 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import type { Socket } from "socket.io-client";
-import { api, connectSocket, fmtDateTime, fmtTime, type Assignee, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
+import { api, subscribeRealtime, activeChat, fmtDateTime, fmtTime, type Assignee, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
 import { Avatar, errText, StatusDot, useToast } from "../components/ui.tsx";
 import { CarePanel } from "./CarePanel.tsx";
 import { GroupPanel } from "./GroupPanel.tsx";
@@ -31,6 +30,8 @@ export function ChatPage({ user }: { user: User }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
+  // Tải lại dữ liệu (không tạo lại kết nối) sau khi realtime nối lại hoặc quay lại tab: bù các tin bị lỡ.
+  const [syncKey, setSyncKey] = useState(0);
   // Hội thoại ghim lên đầu (riêng từng người, như Zalo)
   const [pins, setPins] = useState<Set<number>>(new Set());
   const selectedRef = useRef<number | null>(null);
@@ -73,47 +74,51 @@ export function ChatPage({ user }: { user: User }) {
         .finally(() => setLoading(false));
     }, search ? 250 : 0);
     return () => clearTimeout(t);
-  }, [filter, accountIds, search, reloadKey, toast]);
+  }, [filter, accountIds, search, reloadKey, syncKey, toast]);
 
   // ---------- Realtime ----------
   useEffect(() => {
-    const socket: Socket = connectSocket();
     const upsert = (c: Conversation) =>
       setConvs((list) => {
         const rest = list.filter((x) => x.id !== c.id);
         return matchesRef.current(c) ? sortConvs([c, ...rest]) : rest;
       });
-
-    socket.on("message:new", ({ conversation, message }: { conversation: Conversation; message: Message }) => {
-      upsert(conversation);
-      if (selectedRef.current === conversation.id) {
-        setMessages((ms) => (ms.some((m) => m.id === message.id) ? ms.map((m) => (m.id === message.id ? message : m)) : [...ms, message]));
-        if (message.direction === "in") void api("POST", `/conversations/${conversation.id}/read`).catch(() => {});
-      }
+    let connectedOnce = false;
+    const { socket, off } = subscribeRealtime({
+      // Nối lại sau khi rớt mạng / máy chủ khởi động lại → tải lại để bù tin bị lỡ.
+      connect: () => {
+        if (connectedOnce) setSyncKey((k) => k + 1);
+        connectedOnce = true;
+      },
+      "message:new": ({ conversation, message }: { conversation: Conversation; message: Message }) => {
+        upsert(conversation);
+        if (selectedRef.current === conversation.id) {
+          setMessages((ms) => (ms.some((m) => m.id === message.id) ? ms.map((m) => (m.id === message.id ? message : m)) : [...ms, message]));
+          if (message.direction === "in") void api("POST", `/conversations/${conversation.id}/read`).catch(() => {});
+        }
+      },
+      "conversation:updated": upsert,
+      "conversation:removed": ({ id }: { id: number }) => {
+        setConvs((list) => list.filter((x) => x.id !== id));
+        if (selectedRef.current === id) {
+          setSelectedId(null);
+          toast("Hội thoại đã được giao cho người khác", "ok");
+        }
+      },
+      "account:status": ({ id, status, error }: { id: number; status: ZaloAccount["status"]; error: string | null }) =>
+        setAccounts((list) => list.map((a) => (a.id === id ? { ...a, status, lastError: error } : a))),
+      // Máy chủ chủ động ngắt khi quyền thay đổi / bị khoá → kiểm tra lại phiên rồi tải lại theo quyền mới.
+      disconnect: (reason: string) => {
+        if (reason !== "io server disconnect") return;
+        api("GET", "/me")
+          .then(() => {
+            setReloadKey((k) => k + 1);
+          })
+          .catch(() => {});
+      },
     });
-    socket.on("conversation:updated", upsert);
-    socket.on("conversation:removed", ({ id }: { id: number }) => {
-      setConvs((list) => list.filter((x) => x.id !== id));
-      if (selectedRef.current === id) {
-        setSelectedId(null);
-        toast("Hội thoại đã được giao cho người khác", "ok");
-      }
-    });
-    socket.on("account:status", ({ id, status, error }: { id: number; status: ZaloAccount["status"]; error: string | null }) =>
-      setAccounts((list) => list.map((a) => (a.id === id ? { ...a, status, lastError: error } : a))),
-    );
-    // Máy chủ chủ động ngắt khi quyền thay đổi / bị khoá → kiểm tra lại phiên rồi tải lại theo quyền mới.
-    socket.on("disconnect", (reason) => {
-      if (reason !== "io server disconnect") return;
-      api("GET", "/me")
-        .then(() => {
-          setReloadKey((k) => k + 1);
-        })
-        .catch(() => {});
-    });
-    return () => {
-      socket.disconnect();
-    };
+    connectedOnce = socket.connected;
+    return off;
   }, [toast, reloadKey]);
 
   // Mở thẳng một hội thoại qua đường dẫn #/chat?c=<id> (VD từ danh sách nhóm, hoặc "nhắn riêng" thành viên nhóm)
@@ -140,6 +145,40 @@ export function ChatPage({ user }: { user: User }) {
       .then(setMessages)
       .catch((e) => toast(errText(e), "err"));
   }, [selectedId, toast]);
+
+  // Bù tin bị lỡ của hội thoại đang mở (không xoá màn hình đang xem).
+  useEffect(() => {
+    if (!syncKey || !selectedRef.current) return;
+    const id = selectedRef.current;
+    api<Message[]>("GET", `/conversations/${id}/messages?limit=100`)
+      .then((list) => {
+        if (selectedRef.current === id) setMessages(list);
+      })
+      .catch(() => {});
+  }, [syncKey]);
+
+  // Quay lại tab sau một lúc, hoặc mạng có lại: tải lại để chắc chắn không sót tin.
+  useEffect(() => {
+    let hiddenAt = document.hidden ? Date.now() : 0;
+    const onVis = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 20_000) setSyncKey((k) => k + 1);
+    };
+    const onOnline = () => setSyncKey((k) => k + 1);
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("online", onOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    activeChat.id = selectedId;
+    return () => {
+      activeChat.id = null;
+    };
+  }, [selectedId]);
 
   useEffect(() => {
     if (selected && selected.unreadCount > 0) void api("POST", `/conversations/${selected.id}/read`).catch(() => {});

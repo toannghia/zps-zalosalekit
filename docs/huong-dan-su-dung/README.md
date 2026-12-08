@@ -447,6 +447,15 @@ Vào **📇 Danh bạ**, bấm **Quản lý nhóm & gửi hàng loạt** (góc t
 
 **Bên phải là nội dung hội thoại.** Tin nhắn mới hiện ngay, không cần tải lại trang.
 
+**Báo tin nhắn mới (như Zalo):** khi khách nhắn, bạn được báo ngay dù đang ở trang khác của SaleKit:
+
+- tiếng **“ting”**;
+- **thông báo trên màn hình** khi bạn đang ở tab hoặc ứng dụng khác (lần đầu trình duyệt hỏi, bấm **Bật thông báo** → **Cho phép**); bấm vào thông báo để mở đúng hội thoại;
+- số tin mới trên **tiêu đề tab**, VD *(3) Tin nhắn mới*;
+- khi đang ở trang khác trong SaleKit: một dòng báo nhỏ ở góc dưới.
+
+Tin của hội thoại bạn đang mở thì không báo. Mặc định chỉ báo tin **cá nhân**; muốn báo cả tin trong **nhóm** Zalo, hoặc tắt tiếng, vào **Tài khoản của tôi → Thông báo tin nhắn mới**. Bạn chỉ được báo tin của những khách mình được xem.
+
 - Cách hiển thị giống Zalo: tin của khách ở bên trái (kèm ảnh đại diện), tin shop gửi ở bên phải (nền xanh nhạt). Các tin liên tiếp của cùng một người được gom lại, giờ gửi nằm ở tin cuối của cụm.
 - Ở tin cuối của mỗi cụm **shop gửi đi**, cạnh giờ gửi có ghi:
   - **tên nhân viên** nếu gửi qua hệ thống;
@@ -635,6 +644,9 @@ Quyền có thể đến từ phòng ban của họ. Mở **Phân quyền** củ
 
 **Liên kết số Zalo báo số này đã thuộc đơn vị khác?**
 Mỗi số Zalo chỉ dùng được trong **một** đơn vị. Số đã từng liên kết ở một đơn vị (kể cả đã gỡ liên kết) vẫn thuộc đơn vị đó, vì lịch sử khách và tin nhắn của số nằm ở đơn vị cũ. Cần chuyển số sang đơn vị khác thì liên hệ bộ phận kỹ thuật.
+
+**Khách đã nhắn trên Zalo nhưng SaleKit chưa hiện?**
+SaleKit nhận tin ngay qua kết nối thường trực với Zalo. Nếu kết nối này rớt (mạng chập chờn, Zalo ngắt), hệ thống **tự kết nối lại** sau vài giây và **lấy lại các tin bị lỡ** (trong 48 giờ gần nhất). Trình duyệt cũng tự tải lại danh sách khi có mạng trở lại hoặc khi bạn quay lại tab SaleKit. Nếu chấm trạng thái của số Zalo không xanh quá vài phút, quản trị viên vào **Số Zalo** bấm **Kết nối lại**; nếu báo hết hạn thì liên kết lại bằng QR.
 
 **Nhân viên đăng nhập nhưng không thấy khách nào?**
 Kiểm tra: (1) nhân viên đã thuộc phòng ban có quyền, hoặc đã được cấp quyền riêng trên số Zalo chưa (cột **Số Zalo được dùng**); (2) nhân viên đã được giao khách nào chưa; (3) nếu cần thấy khách mới, đã bật quyền "Thấy khách chưa phân công" chưa.

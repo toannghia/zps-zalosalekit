@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavIcon } from "./icons.tsx";
-import type { Socket } from "socket.io-client";
-import { api, connectSocket, fmtTime } from "../api.ts";
+import { api, fmtTime, subscribeRealtime } from "../api.ts";
 import { errText, useToast } from "./ui.tsx";
 
 export type StaffAlert = {
@@ -68,8 +67,8 @@ export function AlertBell() {
 
   useEffect(() => {
     load();
-    const socket: Socket = connectSocket();
-    socket.on("sla:alert", (a: StaffAlert) => {
+    const { off } = subscribeRealtime({
+      "sla:alert": (a: StaffAlert) => {
       setItems((l) => [a, ...l.filter((x) => x.id !== a.id)].slice(0, 50));
       setUnread((n) => n + 1);
       toast(alertText(a), "err");
@@ -81,12 +80,13 @@ export function AlertBell() {
           location.hash = `#/chat?c=${a.conversationId}`;
         };
       }
+      },
+      "sla:resolved": load,
     });
-    socket.on("sla:resolved", load);
     const t = setInterval(load, 60_000);
     return () => {
       clearInterval(t);
-      socket.disconnect();
+      off();
     };
   }, [load, toast]);
 

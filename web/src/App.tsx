@@ -15,6 +15,7 @@ import { AccountPage } from "./pages/Account.tsx";
 import { SlaPage } from "./pages/admin/Sla.tsx";
 import { UnitsPage } from "./pages/admin/Units.tsx";
 import { AlertBell } from "./components/AlertBell.tsx";
+import { Notifier } from "./components/Notifier.tsx";
 
 type Page = "account" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units";
 
@@ -140,6 +141,7 @@ export function App() {
         ))}
         <div className="rail-spacer" />
         {!isSystem && <AlertBell />}
+        {!isSystem && <Notifier />}
         <button className="rail-btn" data-tip={dark ? "Giao diện sáng" : "Giao diện tối"} aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={() => setDark((d) => !d)}>
           <NavIcon name={dark ? "sun" : "moon"} />
           <span className="rail-label">{dark ? "Giao diện sáng" : "Giao diện tối"}</span>

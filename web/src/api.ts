@@ -203,9 +203,48 @@ export async function api<T>(method: string, url: string, body?: unknown): Promi
   return data as T;
 }
 
-export function connectSocket(): Socket {
-  return io({ auth: { token: getToken() }, transports: ["websocket", "polling"] });
+// ---------- Realtime: MỘT kết nối dùng chung cho cả tab ----------
+// Máy chủ đẩy sự kiện (tin mới, cập nhật hội thoại, nhắc nhở) qua kết nối này; trình duyệt không phải hỏi định kỳ.
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Handler = (...args: any[]) => void;
+let shared: Socket | null = null;
+let subscribers = 0;
+
+/** Đăng ký nghe sự kiện realtime trên kết nối dùng chung. Gọi `off()` khi không cần nữa. */
+export function subscribeRealtime(handlers: Record<string, Handler>): { socket: Socket; off: () => void } {
+  if (!shared) {
+    // auth dạng hàm: mỗi lần (kết nối lại) đều lấy token mới nhất (VD vừa đổi mật khẩu).
+    // tryAllTransports: proxy chặn WebSocket thì vẫn nhận tin qua long-polling.
+    const s = io({ auth: (cb) => cb({ token: getToken() }), transports: ["websocket", "polling"], tryAllTransports: true });
+    // Máy chủ chủ động ngắt (đổi quyền, đổi mật khẩu...) thì socket.io không tự nối lại → nối lại nếu còn đăng nhập.
+    s.on("disconnect", (reason) => {
+      if (reason === "io server disconnect")
+        setTimeout(() => {
+          if (shared === s && getToken()) s.connect();
+        }, 1000);
+    });
+    shared = s;
+  }
+  const s = shared;
+  subscribers++;
+  for (const [ev, fn] of Object.entries(handlers)) s.on(ev, fn);
+  return {
+    socket: s,
+    off: () => {
+      for (const [ev, fn] of Object.entries(handlers)) s.off(ev, fn);
+      subscribers--;
+      if (subscribers <= 0 && shared === s) {
+        s.disconnect();
+        shared = null;
+        subscribers = 0;
+      }
+    },
+  };
 }
+
+/** Hội thoại đang mở trên màn hình Tin nhắn (để không báo tin mới của chính hội thoại đang xem). */
+export const activeChat: { id: number | null } = { id: null };
 
 export function fmtTime(ts: number | null): string {
   if (!ts) return "";

@@ -506,3 +506,8 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 @media (max-width: 760px) { .account-grid, .account-scope { grid-template-columns: 1fr; } }
 .tag-group { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
 .back-link { display: inline-block; margin-bottom: 4px; color: var(--muted); text-decoration: none; } .back-link:hover { color: var(--brand); }
+
+/* Thông báo tin nhắn mới */
+.account-notify { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.notify-ask { position: fixed; left: 84px; bottom: 16px; z-index: 50; max-width: 380px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.notify-ask .row { justify-content: flex-end; }
