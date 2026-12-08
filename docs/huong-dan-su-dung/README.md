@@ -104,10 +104,11 @@ Hệ thống **không có tài khoản hay mật khẩu mặc định**. Tài kh
 
 Thanh bên trái gồm:
 
-- 💬 **Tin nhắn** và 🎟 **Mã ưu đãi**: tất cả mọi người đều thấy.
-- 📱 **Số Zalo**, 👥 **Nhân viên & phân quyền**, 🚫 **Từ khoá cấm**, 🤖 **Chăm sóc tự động**, 🫂 **Nhóm Zalo**: chỉ quản trị viên thấy.
-- ⏱ **Phản hồi khách** và chuông 🔔 nhắc khách chờ trả lời: xem [phan-hoi-khach.md](../phan-hoi-khach.md).
+- **Tin nhắn** và **Mã ưu đãi**: tất cả mọi người đều thấy.
+- **Số Zalo**, **Nhân viên & phân quyền**, **Từ khoá cấm**, **Chăm sóc tự động**, **Nhóm Zalo**: chỉ quản trị viên thấy.
+- **Phản hồi khách** và chuông **Nhắc nhở** nhắc khách chờ trả lời: xem [phan-hoi-khach.md](../phan-hoi-khach.md).
 - **Ảnh đại diện** ở góc dưới: bấm vào để **đăng xuất**.
+- Nút **›** ở dưới cùng **mở rộng menu** để hiện tên từng mục; bấm **‹ Thu gọn menu** để chỉ còn biểu tượng. Khi thu gọn, rê chuột vào biểu tượng sẽ hiện tên chức năng. Lựa chọn được nhớ cho lần sau.
 
 ---
 

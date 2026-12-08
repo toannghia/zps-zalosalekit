@@ -121,8 +121,9 @@ export function AlertBell() {
   const pending = items.filter((a) => !a.resolvedAt);
   return (
     <div className="bell" ref={box}>
-      <button className={`rail-btn ${open ? "active" : ""}`} title="Nhắc nhở: khách chờ trả lời" aria-label="Nhắc nhở" onClick={() => setOpen((o) => !o)}>
+      <button className={`rail-btn ${open ? "active" : ""}`} data-tip="Nhắc nhở: khách chờ trả lời" aria-label="Nhắc nhở" onClick={() => setOpen((o) => !o)}>
         <NavIcon name="bell" />
+        <span className="rail-label">Nhắc nhở</span>
         {unread > 0 && <span className="badge bell-badge">{unread > 99 ? "99+" : unread}</span>}
       </button>
       {open && (

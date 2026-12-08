@@ -26,6 +26,8 @@ const NAV: { id: Page; icon: NavIconName; label: string; admin?: boolean }[] = [
   { id: "sla", icon: "sla", label: "Phản hồi khách", admin: true },
 ];
 
+const NAV_KEY = "zps.nav-open";
+
 function pageFromHash(): Page {
   const h = location.hash.replace("#/", "").split("?")[0] as Page;
   return NAV.some((n) => n.id === h) ? h : "chat";
@@ -35,6 +37,7 @@ export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [page, setPage] = useState<Page>(pageFromHash);
+  const [navOpen, setNavOpen] = useState(() => localStorage.getItem(NAV_KEY) === "1");
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -61,30 +64,66 @@ export function App() {
   if (!user) return <LoginPage onLogin={setUser} />;
 
   const isAdmin = user.role === "admin";
+  const toggleNav = () => {
+    setNavOpen((o) => {
+      localStorage.setItem(NAV_KEY, o ? "0" : "1");
+      return !o;
+    });
+  };
   const current = !isAdmin && NAV.find((n) => n.id === page)?.admin ? "chat" : page;
 
   return (
-    <div className="shell">
-      <nav className="rail">
-        <div className="brand" title="ZPS SaleKit">
+    <div className={`shell ${navOpen ? "nav-open" : ""}`}>
+      <nav className={`rail ${navOpen ? "expanded" : ""}`} aria-label="Menu chính">
+        <div className="brand">
           <img src="/brand/zps-icon-white.png" alt="ZPS" />
+          <span className="rail-label brand-name">
+            ZPS <b>SaleKit</b>
+          </span>
         </div>
         {NAV.filter((n) => !n.admin || isAdmin).map((n) => (
-          <a key={n.id} href={`#/${n.id}`} className={`rail-btn ${current === n.id ? "active" : ""}`} title={n.label} aria-label={n.label}>
+          <a
+            key={n.id}
+            href={`#/${n.id}`}
+            className={`rail-btn ${current === n.id ? "active" : ""}`}
+            data-tip={n.label}
+            aria-label={n.label}
+            aria-current={current === n.id ? "page" : undefined}
+          >
             <NavIcon name={n.icon} />
+            <span className="rail-label">{n.label}</span>
           </a>
         ))}
         <div className="rail-spacer" />
         <AlertBell />
         <button
           className="rail-btn"
-          title={`${user.displayName} – Đăng xuất`}
+          data-tip={`${user.displayName} – Đăng xuất`}
+          aria-label={`${user.displayName} – Đăng xuất`}
           onClick={() => {
             setToken(null);
             setUser(null);
           }}
         >
-          <Avatar name={user.displayName} size={32} />
+          <span className="rail-avatar">
+            <Avatar name={user.displayName} size={30} />
+          </span>
+          <span className="rail-label rail-user">
+            <b>{user.displayName}</b>
+            <small>Đăng xuất</small>
+          </span>
+        </button>
+        <button
+          className="rail-btn rail-toggle"
+          data-tip="Mở rộng menu"
+          aria-label={navOpen ? "Thu gọn menu" : "Mở rộng menu"}
+          aria-expanded={navOpen}
+          onClick={toggleNav}
+        >
+          <svg className="nav-icon" viewBox="0 0 28 28" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d={navOpen ? "M16.5 9 11.5 14l5 5" : "M11.5 9l5 5-5 5"} />
+          </svg>
+          <span className="rail-label">Thu gọn menu</span>
         </button>
       </nav>
       <main className="content">
