@@ -32,11 +32,19 @@ Sửa `.env`:
 docker compose --profile https up -d --build
 ```
 
-**Cách B – VPS đã có nginx:** chạy riêng ứng dụng (lắng nghe `127.0.0.1:4000`), rồi dùng mẫu [deploy/nginx-salekit.conf](../deploy/nginx-salekit.conf) (có cấu hình WebSocket cho tin nhắn thời gian thực) và `certbot --nginx` để bật HTTPS.
+**Cách B – VPS đã có nginx chạy trong Docker, mạng `global_web_network`:** ứng dụng tự nối vào mạng này (đổi tên mạng bằng `WEB_NETWORK` trong `.env`) và có tên `zps-salekit` trong mạng.
 
 ```bash
 docker compose up -d --build
 ```
+
+Thêm site vào nginx theo mẫu [deploy/nginx-salekit.conf](../deploy/nginx-salekit.conf) (gọi `http://zps-salekit:4000`, có cấu hình WebSocket cho tin nhắn thời gian thực), cấp HTTPS như các site khác trên nginx đó, rồi nạp lại cấu hình:
+
+```bash
+docker exec <container-nginx> nginx -t && docker exec <container-nginx> nginx -s reload
+```
+
+Mạng phải có sẵn trước khi chạy; nếu chưa có: `docker network create global_web_network`. nginx cài thẳng trên VPS (không Docker) thì đổi `zps-salekit:4000` trong mẫu thành `127.0.0.1:4000`.
 
 ## 4. Tài khoản quản trị viên
 

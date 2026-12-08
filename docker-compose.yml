@@ -1,6 +1,7 @@
 # Triển khai trên VPS – xem docs/trien-khai-vps.md
-#   docker compose up -d --build                   # chỉ ứng dụng, mở ở 127.0.0.1:4000 (dùng với nginx có sẵn)
+#   docker compose up -d --build                   # ứng dụng, nối vào mạng nginx chung (WEB_NETWORK)
 #   docker compose --profile https up -d --build   # kèm Caddy tự xin chứng chỉ HTTPS cho DOMAIN
+# nginx (container) trên cùng mạng WEB_NETWORK gọi tới ứng dụng ở  http://zps-salekit:4000
 services:
   app:
     build: .
@@ -15,6 +16,10 @@ services:
       - salekit-data:/data
     ports:
       - "127.0.0.1:${APP_PORT:-4000}:4000"
+    networks:
+      default:
+      web:
+        aliases: [zps-salekit]
 
   caddy:
     image: caddy:2-alpine
@@ -30,6 +35,12 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
+
+networks:
+  # Mạng Docker có sẵn mà container nginx đang chạy (tạo trước: docker network create global_web_network)
+  web:
+    name: ${WEB_NETWORK:-global_web_network}
+    external: true
 
 volumes:
   salekit-data:
