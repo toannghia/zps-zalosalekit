@@ -381,9 +381,13 @@ Vào **🫂 Nhóm Zalo**:
 
 **Bên phải là nội dung hội thoại.** Tin nhắn mới hiện ngay, không cần tải lại trang.
 
-- Dưới mỗi tin **shop gửi đi** có ghi:
-  - **👤 Tên nhân viên** nếu gửi qua hệ thống;
-  - **📱 Từ điện thoại** nếu gửi trực tiếp từ app Zalo trên điện thoại.
+- Cách hiển thị giống Zalo: tin của khách ở bên trái (kèm ảnh đại diện), tin shop gửi ở bên phải (nền xanh nhạt). Các tin liên tiếp của cùng một người được gom lại, giờ gửi nằm ở tin cuối của cụm.
+- Ở tin cuối của mỗi cụm **shop gửi đi**, cạnh giờ gửi có ghi:
+  - **tên nhân viên** nếu gửi qua hệ thống;
+  - **🤖 Tự động** nếu do kịch bản chăm sóc gửi;
+  - không ghi gì nếu gửi trực tiếp từ app Zalo trên điện thoại.
+- Rê chuột lên một tin để xem ngày giờ đầy đủ và ai đã gửi.
+- Giao diện mặc định là nền sáng. Muốn dùng nền tối, bấm nút **🌙 Giao diện tối** ở menu bên trái (bấm lại để về nền sáng).
 
 ### 5.2 Trả lời khách
 
@@ -523,7 +527,7 @@ Thường do chủ tài khoản đăng nhập **Zalo Web** (chat.zalo.me) ở tr
 Không. Khách chỉ thấy tin nhắn đến từ số Zalo của shop. Tên nhân viên chỉ hiện trong hệ thống để quản lý.
 
 **Tin tôi nhắn từ app Zalo trên điện thoại có hiện trong hệ thống không?**
-Có, kèm nhãn **📱 Từ điện thoại**.
+Có. Tin đó hiện bên phải như tin shop gửi, không kèm tên nhân viên. Rê chuột lên tin sẽ thấy dòng “Gửi từ app Zalo trên điện thoại”.
 
 **Hệ thống có tin nhắn cũ trước khi liên kết không?**
 Chưa. Hệ thống lưu tin **từ lúc liên kết trở đi**.

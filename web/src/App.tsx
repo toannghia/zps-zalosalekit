@@ -27,6 +27,7 @@ const NAV: { id: Page; icon: NavIconName; label: string; admin?: boolean }[] = [
 ];
 
 const NAV_KEY = "zps.nav-open";
+const THEME_KEY = "zps.theme";
 
 function pageFromHash(): Page {
   const h = location.hash.replace("#/", "").split("?")[0] as Page;
@@ -38,6 +39,13 @@ export function App() {
   const [ready, setReady] = useState(false);
   const [page, setPage] = useState<Page>(pageFromHash);
   const [navOpen, setNavOpen] = useState(() => localStorage.getItem(NAV_KEY) === "1");
+  // Mặc định giao diện sáng; tối chỉ khi người dùng chọn
+  const [dark, setDark] = useState(() => localStorage.getItem(THEME_KEY) === "dark");
+  useEffect(() => {
+    if (dark) document.documentElement.dataset.theme = "dark";
+    else delete document.documentElement.dataset.theme;
+    localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+  }, [dark]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -96,6 +104,10 @@ export function App() {
         ))}
         <div className="rail-spacer" />
         <AlertBell />
+        <button className="rail-btn" data-tip={dark ? "Giao diện sáng" : "Giao diện tối"} aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={() => setDark((d) => !d)}>
+          <NavIcon name={dark ? "sun" : "moon"} />
+          <span className="rail-label">{dark ? "Giao diện sáng" : "Giao diện tối"}</span>
+        </button>
         <button
           className="rail-btn"
           data-tip={`${user.displayName} – Đăng xuất`}
