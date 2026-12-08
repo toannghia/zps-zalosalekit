@@ -6,7 +6,7 @@
 - Đã cài Docker và Docker Compose: `curl -fsSL https://get.docker.com | sh`
 - Một tên miền (VD `salekit.tencuahang.vn`) trỏ bản ghi A về IP của VPS, để có HTTPS.
 
-`docker-compose.yml` chạy hai container: **app** (ứng dụng) và **postgres** (PostgreSQL 17, dữ liệu trong volume `salekit-pg`). PostgreSQL chỉ nằm trong mạng riêng của compose và mở thêm cổng `127.0.0.1:5433` trên VPS để sao lưu; không mở ra Internet.
+`docker-compose.yml` chạy hai container: **app** (ứng dụng) và **postgres** (PostgreSQL 17, dữ liệu trong volume `salekit-pg`). PostgreSQL chỉ nằm trong mạng riêng của compose và mở thêm cổng `127.0.0.1:54320` trên VPS để sao lưu; không mở ra Internet.
 
 ## 2. Lấy mã nguồn và cấu hình
 
@@ -23,6 +23,7 @@ Sửa `.env`:
 | `APP_SECRET` | Chuỗi ngẫu nhiên ≥ 32 ký tự: `openssl rand -base64 32`. **Không đổi sau khi đã liên kết Zalo** (phiên Zalo được mã hoá bằng khoá này) |
 | `POSTGRES_PASSWORD` | Mật khẩu database, chỉ gồm chữ và số: `openssl rand -hex 24`. Chỉ có hiệu lực **lần đầu** tạo volume `salekit-pg` |
 | `POSTGRES_USER`, `POSTGRES_DB` | Để mặc định `salekit` |
+| `PG_PORT` | Cổng PostgreSQL mở trên `127.0.0.1` của VPS, mặc định `54320`. App không dùng cổng này (nối qua mạng nội bộ Docker). Nếu `docker compose up` báo `port is already allocated` thì đổi sang cổng trống khác |
 | `ZALO_DRIVER` | `zca` (Zalo thật) |
 | `DOMAIN` | Tên miền đã trỏ về VPS (chỉ cần khi dùng Caddy) |
 
@@ -138,7 +139,7 @@ Chạy trực tiếp không qua Docker: `pnpm migrate-sqlite data/salekit.db --c
 
 ## 6. Lưu ý an toàn
 
-- Luôn chạy sau HTTPS; không mở cổng 4000 hay 5433 ra Internet (compose chỉ mở trên `127.0.0.1`).
+- Luôn chạy sau HTTPS; không mở cổng 4000 hay 54320 ra Internet (compose chỉ mở trên `127.0.0.1`).
 - Chỉ chạy **một** container ứng dụng cho mỗi database: mỗi số Zalo chỉ nên đăng nhập ở một nơi. Một số Zalo chỉ liên kết được vào một đơn vị.
 - Tách dữ liệu giữa các đơn vị có hai lớp: mọi truy vấn lọc theo đơn vị của người dùng, và PostgreSQL **Row-Level Security** chặn ở tầng database (kể cả khi kết nối bằng tài khoản quản trị của image postgres, ứng dụng tự chuyển sang vai trò `salekit_rls` bị RLS kiểm soát).
 - Container ứng dụng chạy bằng người dùng `node` (không phải root), tự khởi động lại khi VPS khởi động lại.

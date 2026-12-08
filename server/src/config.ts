@@ -17,7 +17,7 @@ export const config = {
   port: Number(env("PORT", "4000")),
   host: env("HOST", "127.0.0.1"),
   dataDir: path.resolve(ROOT_DIR, env("DATA_DIR", "data")),
-  /** Chuỗi kết nối PostgreSQL, VD postgres://salekit:<mật khẩu>@127.0.0.1:5433/salekit */
+  /** Chuỗi kết nối PostgreSQL, VD postgres://salekit:<mật khẩu>@127.0.0.1:54320/salekit */
   databaseUrl: env("DATABASE_URL", process.env.NODE_ENV === "test" ? "postgres://localhost/salekit_test" : undefined),
   /** Dùng để ký token đăng nhập và mã hoá phiên Zalo. Tối thiểu 32 ký tự. */
   appSecret: env("APP_SECRET", process.env.NODE_ENV === "test" ? "test-secret-test-secret-test-secret!!" : undefined),
