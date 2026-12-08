@@ -111,7 +111,7 @@ const SCENES = [
       await h.type(p, "Dạ em chào chị Ánh ạ! Em chuyển chị sang bạn Lan tư vấn lịch nhé 🌸");
       await p.keyboard.press("Enter");
       await h.pause(1.6);
-      await h.move(p.locator(".msg.out .msg-meta").last());
+      await h.move(p.locator(".msg-row.out .bubble-time").last());
       await h.pause(1);
       await h.click(p.getByRole("button", { name: "+ Giao cho…" }));
       await h.pause(0.8);
@@ -136,7 +136,7 @@ const SCENES = [
       await h.pause(1.2);
       await h.incoming("c-anh", "Hồ Ngọc Ánh", "9h nhé em. Có gì gọi chị số 0938 246 810", "0938 246 810");
       await h.pause(1);
-      await h.move(p.locator(".msg.in").last());
+      await h.move(p.locator(".msg-row.in .bubble").last());
       await h.pause(1.5);
     },
   },

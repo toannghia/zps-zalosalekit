@@ -120,6 +120,21 @@ describe("Nhiều đơn vị: dữ liệu tách biệt", () => {
     assert.notEqual(put.status, 200);
   });
 
+  it("chương trình khuyến mãi: mã riêng theo đơn vị, không tra / xem được mã của đơn vị khác", async () => {
+    const vnDay = (offset: number) => new Date(Date.now() + 7 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+    const promo = { name: "Tết", code: "TETCHUNG", kind: "amount", value: 50000, startDate: vnDay(-1), endDate: vnDay(10) };
+    const a = await call("a", "POST", "/api/promotions", promo);
+    assert.equal(a.status, 200, JSON.stringify(a.json));
+    // Đơn vị B dùng trùng mã được (mã chỉ duy nhất trong một đơn vị)
+    const b = await call("b", "POST", "/api/promotions", { ...promo, value: 10000 });
+    assert.equal(b.status, 200, JSON.stringify(b.json));
+    assert.equal((await call("b", "GET", "/api/promo-codes/TETCHUNG")).json.value, 10000);
+    assert.equal((await call("a", "GET", "/api/promo-codes/TETCHUNG")).json.value, 50000);
+    assert.deepEqual(((await call("b", "GET", "/api/promotions")).json as { id: number }[]).map((p) => p.id), [b.json.id]);
+    assert.equal((await call("b", "GET", `/api/promotions/${a.json.id}`)).status, 404);
+    assert.equal((await call("b", "POST", `/api/promotions/${a.json.id}/status`, { status: "ended" })).status, 404);
+  });
+
   it("cài đặt chăm sóc khách tách riêng theo đơn vị", async () => {
     const cur = (await call("a", "GET", "/api/care/settings")).json.settings;
     assert.equal((await call("a", "PUT", "/api/care/settings", { ...cur, accountDailyCap: 7 })).status, 200);

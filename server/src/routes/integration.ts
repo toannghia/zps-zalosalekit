@@ -4,6 +4,7 @@ import type { AppDeps } from "../app.ts";
 import type { CareEngine } from "../care/engine.ts";
 import type { ReferralService } from "../care/referral.ts";
 import { checkRedeem, logVoucherEvent } from "../care/voucher.ts";
+import { checkPromoUse, findPromoByCode, insertPromoUse } from "../care/promotion.ts";
 import { inList, loadGroups } from "../care/customers.ts";
 import { now, runAsSystem, setRequestScope, tx } from "../db.ts";
 
@@ -129,28 +130,55 @@ export async function integrationRoutes(app: FastifyInstance, deps: AppDeps & { 
         const v = (await db.prepare("SELECT * FROM vouchers WHERE code = ? AND unit_id = ?").get(code, unitId)) as
           | { id: number; conversation_id: number; kind: "percent" | "amount"; value: number; min_spend_vnd: number; status: "issued" | "redeemed" | "expired" | "void"; expires_at: number }
           | undefined;
-        try {
-          if (!v || !ids.includes(v.conversation_id)) throw new Error("Mã không thuộc khách này");
-          const bill = Number(o.billVnd ?? amount ?? 0);
-          const { discountVnd } = checkRedeem(
-            { conversationId: v.conversation_id, kind: v.kind, value: v.value, minSpendVnd: v.min_spend_vnd, status: v.status, expiresAt: v.expires_at },
-            null,
-            bill,
-            now(),
-          );
-          await tx(db, async () => {
-            const t = now();
-            const u = await db
-              .prepare(
-                "UPDATE vouchers SET status = 'redeemed', redeemed_at = ?, bill_vnd = ?, discount_vnd = ?, redeem_source = 'pos', redeem_note = ? WHERE id = ? AND status = 'issued'",
-              )
-              .run(t, bill, discountVnd, `Đơn POS ${ref}`, v.id);
-            if (!u.changes) throw new Error("Mã vừa được sử dụng");
-            await logVoucherEvent(db, v.id, "redeemed", null, { source: "pos", ref, billVnd: bill, discountVnd }, t);
-          });
-          r.voucher = "redeemed";
-        } catch (e) {
-          r.voucher = `rejected: ${e instanceof Error ? e.message : String(e)}`;
+        const promo = v ? undefined : await findPromoByCode(db, code);
+        if (promo) {
+          // Mã chung của chương trình khuyến mãi: ghi một lượt dùng (đơn POS giữ nguyên nếu sau này hoàn tác)
+          try {
+            const bill = Number(o.billVnd ?? amount ?? 0);
+            await tx(db, async () => {
+              const t = now();
+              const { discountVnd } = await checkPromoUse(db, promo, cid, bill, t);
+              await insertPromoUse(db, {
+                promotionId: promo.id,
+                conversationId: cid,
+                billVnd: bill,
+                discountVnd,
+                purchaseId: null,
+                note: `Đơn POS ${ref}`,
+                source: "pos",
+                externalRef: ref,
+                usedBy: null,
+                at: t,
+              });
+            });
+            r.voucher = "redeemed";
+          } catch (e) {
+            r.voucher = `rejected: ${e instanceof Error ? e.message : String(e)}`;
+          }
+        } else {
+          try {
+            if (!v || !ids.includes(v.conversation_id)) throw new Error("Mã không thuộc khách này");
+            const bill = Number(o.billVnd ?? amount ?? 0);
+            const { discountVnd } = checkRedeem(
+              { conversationId: v.conversation_id, kind: v.kind, value: v.value, minSpendVnd: v.min_spend_vnd, status: v.status, expiresAt: v.expires_at },
+              null,
+              bill,
+              now(),
+            );
+            await tx(db, async () => {
+              const t = now();
+              const u = await db
+                .prepare(
+                  "UPDATE vouchers SET status = 'redeemed', redeemed_at = ?, bill_vnd = ?, discount_vnd = ?, redeem_source = 'pos', redeem_note = ? WHERE id = ? AND status = 'issued'",
+                )
+                .run(t, bill, discountVnd, `Đơn POS ${ref}`, v.id);
+              if (!u.changes) throw new Error("Mã vừa được sử dụng");
+              await logVoucherEvent(db, v.id, "redeemed", null, { source: "pos", ref, billVnd: bill, discountVnd }, t);
+            });
+            r.voucher = "redeemed";
+          } catch (e) {
+            r.voucher = `rejected: ${e instanceof Error ? e.message : String(e)}`;
+          }
         }
       }
       results.push(r);

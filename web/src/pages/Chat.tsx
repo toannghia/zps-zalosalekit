@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Socket } from "socket.io-client";
 import { api, connectSocket, fmtDateTime, fmtTime, type Assignee, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
 import { Avatar, errText, StatusDot, useToast } from "../components/ui.tsx";
@@ -354,28 +354,35 @@ function ConversationPane({
         <div className="messages" ref={listRef}>
           {messages.map((m, i) => {
             const prev = messages[i - 1];
+            const next = messages[i + 1];
             const showDay = !prev || new Date(prev.ts).toDateString() !== new Date(m.ts).toDateString();
+            // Gom như Zalo: tin liên tiếp cùng người gửi, cách nhau < 5 phút → một cụm
+            const first = showDay || !sameBlock(prev!, m);
+            const last = !next || !sameBlock(m, next) || new Date(next.ts).toDateString() !== new Date(m.ts).toDateString();
+            const isGroup = conv.threadType === "group";
+            const media = m.msgType === "chat.photo" && !!m.attachment?.href;
             return (
-              <div key={m.id}>
-                {showDay && <div className="day-sep">{new Date(m.ts).toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit" })}</div>}
-                <div className={`msg ${m.direction}`}>
-                  {conv.threadType === "group" && m.direction === "in" && <div className="msg-sender">{m.senderName}</div>}
-                  <div className="bubble">
-                    <MessageBody m={m} />
-                  </div>
-                  <div className="msg-meta">
-                    {m.direction === "out" &&
-                      (m.auto ? (
-                        <span title="Tin do kịch bản chăm sóc tự động gửi">🤖 Tự động</span>
-                      ) : m.sentBy ? (
-                        <span title="Nhân viên đã gửi">👤 {m.sentBy.name}</span>
-                      ) : (
-                        <span title="Gửi từ app Zalo trên điện thoại">📱 Từ điện thoại</span>
-                      ))}
-                    <span title={fmtDateTime(m.ts)}>{new Date(m.ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>
+              <Fragment key={m.id}>
+                {showDay && <div className="day-sep">{dayLabel(m.ts)}</div>}
+                <div className={`msg-row ${m.direction} ${first ? "first" : ""}`}>
+                  {m.direction === "in" && (
+                    <div className="msg-avatar">{first && <Avatar name={isGroup ? (m.senderName ?? "?") : conv.name} src={isGroup ? null : conv.avatar} size={36} />}</div>
+                  )}
+                  <div className="msg">
+                    {first && isGroup && m.direction === "in" && <div className="msg-sender">{m.senderName}</div>}
+                    <div className={`bubble ${media ? "media" : ""}`} title={`${fmtDateTime(m.ts)}${m.direction === "out" ? ` · ${senderLabel(m)}` : ""}`}>
+                      <MessageBody m={m} />
+                      {last && (
+                        <div className="bubble-time">
+                          {m.direction === "out" && m.auto && <span>🤖 Tự động</span>}
+                          {m.direction === "out" && !m.auto && m.sentBy?.name && <span>{m.sentBy.name}</span>}
+                          <span>{new Date(m.ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              </Fragment>
             );
           })}
         </div>
@@ -422,7 +429,8 @@ function ConversationPane({
         {conv.perms.canSend ? (
           <div className="composer">
             <textarea
-              placeholder={`Nhắn tới ${conv.nickname || conv.name}… (Enter gửi, Shift+Enter xuống dòng)`}
+              placeholder={`Nhập tin nhắn tới ${conv.nickname || conv.name}`}
+              title="Enter để gửi, Shift+Enter để xuống dòng"
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKey}
@@ -440,6 +448,17 @@ function ConversationPane({
       {showInfo && <InfoPanel conv={conv} onChange={onConvChange} />}
     </>
   );
+}
+
+/** Người gửi của một tin (để gom cụm): khách, nhân viên, kịch bản tự động hoặc app Zalo trên điện thoại. */
+const authorKey = (m: Message) => (m.direction === "in" ? `in:${m.senderName ?? ""}` : m.auto ? "auto" : m.sentBy ? `u${m.sentBy.id}` : "native");
+const sameBlock = (a: Message, b: Message) => a.direction === b.direction && authorKey(a) === authorKey(b) && b.ts - a.ts < 5 * 60_000;
+const senderLabel = (m: Message) => (m.auto ? "Tự động" : m.sentBy ? `Nhân viên ${m.sentBy.name ?? ""}` : "Gửi từ app Zalo trên điện thoại");
+function dayLabel(ts: number) {
+  const d = new Date(ts).toDateString();
+  if (d === new Date().toDateString()) return "Hôm nay";
+  if (d === new Date(Date.now() - 86_400_000).toDateString()) return "Hôm qua";
+  return new Date(ts).toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function MessageBody({ m }: { m: Message }) {

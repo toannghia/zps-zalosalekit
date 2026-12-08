@@ -340,7 +340,7 @@ Số Zalo nào **lỗi gửi 3 lần liên tiếp** sẽ tự tạm dừng gửi
 
 ### 4.10 Quản lý mã ưu đãi
 
-Vào **🎟 Mã ưu đãi**. Quản trị viên có thêm hai tab:
+Vào **🎟 Mã ưu đãi**. Quản trị viên có thêm ba tab:
 
 **📋 Danh sách mã**: lọc theo trạng thái (còn hiệu lực, đã dùng, hết hạn, đã huỷ), nguồn cấp, ngày cấp hoặc ngày dùng; tìm theo mã hoặc tên khách; **⬇ Xuất Excel (CSV)**.
 
@@ -362,6 +362,15 @@ Bấm **Chi tiết** để xem **lịch sử của mã** (ai cấp, ai xác nh�
 ![Báo cáo mã ưu đãi](images/26-bao-cao-ma.png)
 
 > Cấp mã tay cho một khách: mở hội thoại của khách, panel chăm sóc → **+ Cấp mã**.
+
+**🏷 Chương trình KM**: tạo chương trình khuyến mãi dùng **một mã chung** cho mọi khách (VD `TET2027`) để in poster, đăng fanpage, gửi nhóm Zalo.
+
+1. Bấm **+ Tạo chương trình**. Nhập tên, mã, ưu đãi (% có thể đặt mức giảm tối đa, hoặc số tiền), hoá đơn tối thiểu, từ ngày đến ngày, tổng số lượt và số lượt mỗi khách (bỏ trống = không giới hạn).
+2. Thu ngân nhập mã chung ở tab **✅ Xác nhận mã** như mã thường. Chọn khách (bắt buộc nếu giới hạn lượt mỗi khách), nhập hoá đơn, bấm **Xác nhận áp mã**.
+3. Trên danh sách: **Tạm dừng / Chạy tiếp**, **Kết thúc**, **Sửa**, **Xoá** (khi chưa có lượt dùng).
+4. Bấm **📊 Thống kê** để xem lượt dùng, số khách, khách mới, doanh thu, tiền đã giảm, theo ngày, theo người xác nhận; hoàn tác lượt dùng nhập nhầm; xuất CSV.
+
+Chi tiết: [Mã ưu đãi – mục 5](../ma-uu-dai.md#5-chương-trình-khuyến-mãi--mã-chung-admin-tạo-mọi-thu-ngân-áp-mã).
 
 ### 4.11 Quản lý nhóm Zalo
 
@@ -400,9 +409,13 @@ Vào **🫂 Nhóm Zalo**:
 
 **Bên phải là nội dung hội thoại.** Tin nhắn mới hiện ngay, không cần tải lại trang.
 
-- Dưới mỗi tin **shop gửi đi** có ghi:
-  - **👤 Tên nhân viên** nếu gửi qua hệ thống;
-  - **📱 Từ điện thoại** nếu gửi trực tiếp từ app Zalo trên điện thoại.
+- Cách hiển thị giống Zalo: tin của khách ở bên trái (kèm ảnh đại diện), tin shop gửi ở bên phải (nền xanh nhạt). Các tin liên tiếp của cùng một người được gom lại, giờ gửi nằm ở tin cuối của cụm.
+- Ở tin cuối của mỗi cụm **shop gửi đi**, cạnh giờ gửi có ghi:
+  - **tên nhân viên** nếu gửi qua hệ thống;
+  - **🤖 Tự động** nếu do kịch bản chăm sóc gửi;
+  - không ghi gì nếu gửi trực tiếp từ app Zalo trên điện thoại.
+- Rê chuột lên một tin để xem ngày giờ đầy đủ và ai đã gửi.
+- Giao diện mặc định là nền sáng. Muốn dùng nền tối, bấm nút **🌙 Giao diện tối** ở menu bên trái (bấm lại để về nền sáng).
 
 ### 5.2 Trả lời khách
 
@@ -551,7 +564,7 @@ Thường do chủ tài khoản đăng nhập **Zalo Web** (chat.zalo.me) ở tr
 Không. Khách chỉ thấy tin nhắn đến từ số Zalo của shop. Tên nhân viên chỉ hiện trong hệ thống để quản lý.
 
 **Tin tôi nhắn từ app Zalo trên điện thoại có hiện trong hệ thống không?**
-Có, kèm nhãn **📱 Từ điện thoại**.
+Có. Tin đó hiện bên phải như tin shop gửi, không kèm tên nhân viên. Rê chuột lên tin sẽ thấy dòng “Gửi từ app Zalo trên điện thoại”.
 
 **Hệ thống có tin nhắn cũ trước khi liên kết không?**
 Chưa. Hệ thống lưu tin **từ lúc liên kết trở đi**.

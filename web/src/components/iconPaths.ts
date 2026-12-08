@@ -1,5 +1,5 @@
 // Nét vẽ bộ icon ZPS (dùng chung cho web, PDF và video). Lưới glyph 24×24, khung hexagon 28×28.
-export type NavIconName = "chat" | "vouchers" | "accounts" | "staff" | "keywords" | "care" | "groups" | "sla" | "bell" | "link" | "user" | "eyeOff" | "handover" | "question" | "hourglass" | "unlock" | "moon" | "units";
+export type NavIconName = "chat" | "vouchers" | "accounts" | "staff" | "keywords" | "care" | "groups" | "sla" | "bell" | "link" | "user" | "eyeOff" | "handover" | "question" | "hourglass" | "unlock" | "moon" | "units" | "sun";
 
 export const GLYPHS: Record<NavIconName, string[]> = {
   chat: ["M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-9L6 21.5v-4H4A1.5 1.5 0 0 1 2.5 16V6A1.5 1.5 0 0 1 4 4.5z", "M7.5 9.5h9", "M7.5 13h6"],
@@ -22,6 +22,7 @@ export const GLYPHS: Record<NavIconName, string[]> = {
   moon: ["M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"],
   // Đơn vị (Quản trị hệ thống): toà nhà nhiều chi nhánh
   units: ["M3.5 21h17", "M5 21V5.5A1.5 1.5 0 0 1 6.5 4h7A1.5 1.5 0 0 1 15 5.5V21", "M15 10h3a1.5 1.5 0 0 1 1.5 1.5V21", "M8 8h1.5", "M10.5 8H12", "M8 11.5h1.5", "M10.5 11.5H12", "M8 15h1.5", "M10.5 15H12", "M9 21v-2.5h2V21"],
+  sun: ["M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"],
 };
 
 export const HEX = "M14 1.6 24.8 7.8v12.4L14 26.4 3.2 20.2V7.8z";
