@@ -1,0 +1,22 @@
+{
+  "name": "server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=../.env src/index.ts",
+    "start": "node --env-file-if-exists=../.env src/index.ts",
+    "create-admin": "node --env-file-if-exists=../.env src/cli/createAdmin.ts",
+    "test": "node --test test/",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@fastify/static": "10.1.11",
+    "fastify": "5.12.8",
+    "socket.io": "4.8.4",
+    "zca-js": "2.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2"
+  }
+}

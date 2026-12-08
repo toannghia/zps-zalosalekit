@@ -1,0 +1,10 @@
+{
+  "name": "zps-media",
+  "private": true,
+  "type": "module",
+  "description": "Công cụ dựng ảnh chụp, PDF hướng dẫn và video giới thiệu (không thuộc ứng dụng).",
+  "dependencies": {
+    "marked": "18.2.1",
+    "playwright-core": "1.65.1"
+  }
+}

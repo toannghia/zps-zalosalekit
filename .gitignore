@@ -1,0 +1,12 @@
+node_modules/
+dist/
+data/
+.env
+*.log
+data-demo/
+.env.demo
+docs/_media/media.env
+docs/_media/node_modules/
+docs/_media/seed.out.json
+docs/_media/video-build/
+docs/_media/tts-cache/

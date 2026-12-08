@@ -1,0 +1,524 @@
+# Hướng dẫn sử dụng ZPS SaleKit – Chat Zalo cho cả đội
+
+*Phiên bản 2.0 · Áp dụng cho quản trị viên (chủ shop) và nhân viên*
+
+> Ảnh minh hoạ trong tài liệu dùng dữ liệu mẫu. Tên khách hàng và số điện thoại là hư cấu.
+>
+> 🎬 Xem nhanh video giới thiệu: [gioi-thieu-zps-salekit.mp4](../video/gioi-thieu-zps-salekit.mp4) · 📄 Tài liệu giới thiệu giải pháp: [gioi-thieu](../gioi-thieu/README.md)
+
+---
+
+## Mục lục
+
+1. [ZPS SaleKit là gì?](#1-zps-salekit-là-gì)
+2. [Các khái niệm cần biết](#2-các-khái-niệm-cần-biết)
+3. [Đăng nhập](#3-đăng-nhập)
+4. [Dành cho quản trị viên](#4-dành-cho-quản-trị-viên)
+   - 4.1 [Liên kết số Zalo](#41-liên-kết-số-zalo)
+   - 4.2 [Thêm nhân viên](#42-thêm-nhân-viên)
+   - 4.3 [Phân quyền](#43-phân-quyền)
+   - 4.4 [Từ khoá cấm](#44-từ-khoá-cấm)
+   - 4.5 [Khi nhân viên nghỉ việc: bàn giao khách và khoá tài khoản](#45-khi-nhân-viên-nghỉ-việc-bàn-giao-khách-và-khoá-tài-khoản)
+   - 4.6 [Chăm sóc khách tự động](#46-chăm-sóc-khách-tự-động)
+   - 4.7 [Dịch vụ, lần mua và chu kỳ nhắc](#47-dịch-vụ-lần-mua-và-chu-kỳ-nhắc)
+   - 4.8 [Cài đặt an toàn khi gửi tự động](#48-cài-đặt-an-toàn-khi-gửi-tự-động)
+   - 4.9 [Giới thiệu bạn bè và kết nối máy bán hàng (POS)](#49-giới-thiệu-bạn-bè-và-kết-nối-máy-bán-hàng-pos)
+   - 4.10 [Quản lý mã ưu đãi](#410-quản-lý-mã-ưu-đãi)
+   - 4.11 [Quản lý nhóm Zalo](#411-quản-lý-nhóm-zalo)
+5. [Dành cho nhân viên](#5-dành-cho-nhân-viên)
+   - 5.1 [Màn hình tin nhắn](#51-màn-hình-tin-nhắn)
+   - 5.2 [Trả lời khách](#52-trả-lời-khách)
+   - 5.3 [Nhận khách và giao khách](#53-nhận-khách-và-giao-khách)
+   - 5.4 [Ghi chú và biệt danh khách hàng](#54-ghi-chú-và-biệt-danh-khách-hàng)
+   - 5.5 [Chăm sóc khách ngay trong khung chat](#55-chăm-sóc-khách-ngay-trong-khung-chat)
+   - 5.6 [Xác nhận mã ưu đãi tại quầy](#56-xác-nhận-mã-ưu-đãi-tại-quầy)
+   - 5.7 [Làm việc với nhóm Zalo](#57-làm-việc-với-nhóm-zalo)
+6. [Quy trình mẫu](#6-quy-trình-mẫu)
+7. [Câu hỏi thường gặp và xử lý sự cố](#7-câu-hỏi-thường-gặp-và-xử-lý-sự-cố)
+8. [Lưu ý an toàn](#8-lưu-ý-an-toàn)
+
+---
+
+## 1. ZPS SaleKit là gì?
+
+ZPS SaleKit giúp **cả đội cùng chăm sóc khách hàng qua các số Zalo cá nhân của shop**, mà không phải chuyền tay điện thoại hay đưa mật khẩu Zalo cho nhân viên.
+
+- Chủ shop **liên kết số Zalo một lần** bằng cách quét mã QR.
+- Mỗi nhân viên đăng nhập bằng **tài khoản riêng** và chỉ thấy **những khách được giao** cho mình.
+- Mọi tin nhắn gửi đi đều **ghi rõ nhân viên nào đã gửi**.
+- Có thể **che số điện thoại** của khách, **chặn tin chứa từ khoá cấm** và **bàn giao khách** khi nhân viên nghỉ việc.
+- **Tự động chăm sóc khách cũ**: chúc mừng sinh nhật, hỏi thăm sau khi mua, nhắc quay lại theo chu kỳ dịch vụ, kèm **mã ưu đãi riêng** cho từng khách. Tin được gửi giãn nhịp an toàn, qua chính số Zalo đang chăm khách.
+- **Mã ưu đãi và giới thiệu bạn bè**: thu ngân xác nhận mã ngay tại quầy, quản lý xem báo cáo hiệu quả. Có thể kết nối với phần mềm bán hàng (POS).
+- **Quản lý nhóm Zalo**: xem thành viên, duyệt người vào nhóm, gửi tin hay bình chọn vào nhiều nhóm cùng lúc.
+
+## 2. Các khái niệm cần biết
+
+| Khái niệm | Ý nghĩa |
+|---|---|
+| **Quản trị viên** | Chủ shop hoặc quản lý. Thấy và làm được mọi thứ: liên kết Zalo, tạo nhân viên, phân quyền. |
+| **Nhân viên** | Người trực chat (sale, kỹ thuật viên, lễ tân…). Chỉ thấy những gì được cấp quyền. |
+| **Số Zalo** | Một tài khoản Zalo cá nhân của shop đã liên kết vào hệ thống. |
+| **Người phụ trách** | Nhân viên được giao chăm sóc một khách. Một khách có thể có nhiều người phụ trách, ví dụ cả sale và kỹ thuật viên. |
+| **Khách chưa phân công** | Khách chưa có ai phụ trách, thường là khách mới nhắn tới. |
+| **Một khách, nhiều số Zalo** | Nếu cùng một số điện thoại nhắn tới nhiều số Zalo của shop, hệ thống coi đó là **một khách**: lần mua, ngày sinh, mã ưu đãi dùng chung; tin tự động chỉ gửi một lần. |
+| **Kịch bản chăm sóc** | Quy tắc tự nhắn cho một nhóm khách, ví dụ "Chúc mừng sinh nhật" hay "Nhắc quay lại theo chu kỳ". |
+| **Mã ưu đãi** | Mã dạng `ZPS-XXXXXX`, gắn với **một khách**, có hạn dùng và điều kiện hoá đơn tối thiểu. |
+
+**Ai thấy khách nào?**
+
+- Quản trị viên thấy **tất cả**.
+- Nhân viên chỉ thấy khách trên **số Zalo được cấp**, và trong số đó:
+  - luôn thấy khách **mình phụ trách**;
+  - thấy thêm **khách chưa phân công** nếu được bật quyền "Thấy khách chưa phân công";
+  - **không** thấy khách mà người khác đang phụ trách.
+
+## 3. Đăng nhập
+
+Mở địa chỉ hệ thống do quản trị viên cung cấp, nhập **tên đăng nhập** và **mật khẩu** rồi bấm **Đăng nhập**.
+
+![Màn hình đăng nhập](images/01-dang-nhap.png)
+
+> Nhập sai mật khẩu quá 10 lần thì tài khoản bị tạm chặn đăng nhập 15 phút.
+
+Thanh bên trái gồm:
+
+- 💬 **Tin nhắn** và 🎟 **Mã ưu đãi**: tất cả mọi người đều thấy.
+- 📱 **Số Zalo**, 👥 **Nhân viên & phân quyền**, 🚫 **Từ khoá cấm**, 🤖 **Chăm sóc tự động**, 🫂 **Nhóm Zalo**: chỉ quản trị viên thấy.
+- ⏱ **Phản hồi khách** và chuông 🔔 nhắc khách chờ trả lời: xem [phan-hoi-khach.md](../phan-hoi-khach.md).
+- **Ảnh đại diện** ở góc dưới: bấm vào để **đăng xuất**.
+
+---
+
+## 4. Dành cho quản trị viên
+
+### 4.1 Liên kết số Zalo
+
+1. Vào **📱 Số Zalo** rồi bấm **+ Liên kết số Zalo**.
+2. Một mã QR hiện ra. Trên **điện thoại của số Zalo cần liên kết**: mở app Zalo, bấm biểu tượng **quét mã QR**, quét mã trên màn hình rồi bấm **Đăng nhập**.
+3. Màn hình báo **"Liên kết thành công"**. Số Zalo xuất hiện trong danh sách với trạng thái **● Đang kết nối** (chấm xanh).
+
+![Hộp thoại liên kết bằng mã QR](images/03-lien-ket-qr.png)
+
+> Mã QR tự làm mới nếu hết hạn. **Không chụp hay gửi mã QR cho người khác**: ai quét mã đó cũng có thể liên kết Zalo của họ vào hệ thống của bạn.
+
+![Danh sách số Zalo đã liên kết](images/02-so-zalo.png)
+
+**Ý nghĩa các trạng thái**
+
+| Trạng thái | Ý nghĩa | Cần làm |
+|---|---|---|
+| ● Đang kết nối (xanh) | Hoạt động bình thường | — |
+| ● Đang kết nối lại… (cam) | Mạng chập chờn, hệ thống đang tự kết nối lại | Chờ 1–2 phút |
+| ● Đã ngắt (xám) | Quản trị viên đã tạm ngắt hoặc gỡ liên kết | Bấm **Kết nối lại** hoặc **Liên kết lại** |
+| ● Hết phiên (đỏ) | Zalo đã đăng xuất phiên này, thường do chủ tài khoản đăng nhập **Zalo Web** ở nơi khác | Bấm **Liên kết lại** và quét QR lần nữa |
+
+**Các nút thao tác**
+
+- **Tạm ngắt**: ngừng nhận và gửi tin qua số này, vẫn giữ phiên đăng nhập. Bấm **Kết nối lại** để dùng tiếp.
+- **Gỡ liên kết**: xoá phiên đăng nhập Zalo khỏi hệ thống. **Lịch sử hội thoại vẫn được giữ.** Muốn dùng lại phải quét QR.
+
+### 4.2 Thêm nhân viên
+
+1. Vào **👥 Nhân viên & phân quyền** rồi bấm **+ Thêm nhân viên**.
+2. Điền **Tên hiển thị** (khách không thấy, chỉ dùng nội bộ), **Tên đăng nhập** và **Mật khẩu ban đầu** (ít nhất 8 ký tự).
+3. Chọn **Vai trò**: *Nhân viên*, hoặc *Quản trị viên* nếu cần toàn quyền.
+4. Bấm **Tạo**, rồi gửi tên đăng nhập và mật khẩu cho nhân viên.
+
+![Form thêm nhân viên](images/05-them-nhan-vien.png)
+
+![Danh sách nhân viên](images/04-nhan-vien.png)
+
+> Nhân viên mới tạo **chưa thấy gì** cho tới khi bạn cấp số Zalo ở bước Phân quyền.
+
+### 4.3 Phân quyền
+
+Bấm **Phân quyền** ở dòng của nhân viên. Mỗi số Zalo là một ô riêng:
+
+1. **Tick vào số Zalo** để cho nhân viên dùng số đó.
+2. Chọn nhanh một **mẫu quyền**, rồi chỉnh thêm từng quyền nếu cần.
+3. Bấm **Lưu**. Màn hình của nhân viên **tự cập nhật ngay**, không cần đăng nhập lại.
+
+![Hộp thoại phân quyền](images/06-phan-quyen.png)
+
+**Sáu quyền trên mỗi số Zalo**
+
+| Quyền | Bật | Tắt |
+|---|---|---|
+| **Thấy khách chưa phân công** | Thấy cả khách mới, chưa ai nhận | Chỉ thấy khách mình phụ trách |
+| **Gửi tin** | Nhắn tin cho khách | Chỉ xem, ô nhập tin bị khoá |
+| **Xem số điện thoại** | Thấy đầy đủ SĐT | SĐT bị che, ví dụ `•••••••777`, **kể cả số khách gõ trong tin nhắn** |
+| **Nhận / giao khách** | Tự nhận khách, giao khách cho người khác, gỡ người phụ trách | Không đổi được người phụ trách |
+| **Quản lý nhóm Zalo** | Thêm, xoá, duyệt thành viên; đổi tên, cài đặt và link mời của nhóm mình thấy | Chỉ xem danh sách thành viên |
+| **Xác nhận mã ưu đãi** | Tra và xác nhận mã của **mọi khách** trên số Zalo này, kể cả khách không phụ trách. Dành cho thu ngân, lễ tân | Chỉ xác nhận được mã của khách mình thấy (nếu có quyền Gửi tin) |
+
+**Ba mẫu quyền có sẵn**
+
+| Mẫu | Dùng cho | Quyền bật |
+|---|---|---|
+| **Sale / KTV** | Người chỉ chăm sóc khách của mình | Gửi tin |
+| **Lễ tân / CSKH trực** | Người nhận khách mới, chia khách, thu ngân | Tất cả 6 quyền |
+| **Giám sát (chỉ xem)** | Quản lý ca, kiểm tra chất lượng | Thấy khách chưa phân công, xem SĐT |
+
+### 4.4 Từ khoá cấm
+
+Dùng để **ngăn nhân viên gửi nội dung không được phép**, ví dụ mời khách chuyển khoản riêng hoặc xin Zalo riêng.
+
+1. Vào **🚫 Từ khoá cấm**.
+2. Nhập từ khoá, **mỗi dòng một từ**, rồi chọn áp dụng cho **mọi số Zalo** hay một số cụ thể. Bấm **Thêm**.
+3. Khi nhân viên gửi tin có chứa từ khoá, **tin bị chặn, không tới được khách**. Nhân viên thấy thông báo đỏ, và lần vi phạm được ghi vào bảng **"Tin nhắn đã bị chặn gần đây"**.
+
+![Trang từ khoá cấm](images/13-tu-khoa-cam.png)
+
+> Hệ thống so khớp **không phân biệt hoa thường và dấu tiếng Việt**: từ khoá "chuyển khoản riêng" chặn được cả "CHUYEN KHOAN RIENG".
+
+### 4.5 Khi nhân viên nghỉ việc: bàn giao khách và khoá tài khoản
+
+**Bước 1. Bàn giao khách**
+
+1. Ở dòng của nhân viên, bấm **Bàn giao khách**.
+2. Chọn **người nhận**. Có thể giới hạn chỉ bàn giao khách trên một số Zalo.
+3. Bấm **Bàn giao**. Toàn bộ khách của người cũ chuyển sang người mới, có ghi lịch sử.
+
+![Bàn giao khách](images/14-ban-giao.png)
+
+> Nếu người nhận là nhân viên, họ phải **được cấp quyền vào số Zalo** của những khách đó. Nếu chưa, hệ thống sẽ báo để bạn cấp quyền trước.
+
+**Bước 2. Khoá tài khoản**
+
+Bấm **Khoá**. Nhân viên bị **đăng xuất ngay lập tức** trên mọi thiết bị. Bấm **Mở khoá** để cho dùng lại.
+
+**Đổi mật khẩu cho nhân viên:** bấm **Đổi mật khẩu**. Phiên đăng nhập cũ của người đó hết hiệu lực ngay.
+
+### 4.6 Chăm sóc khách tự động
+
+Vào **🤖 Chăm sóc tự động**. Hệ thống tự chia khách thành từng nhóm, rồi nhắn qua **chính số Zalo đang chăm khách đó**:
+
+| Nhóm khách | Ai thuộc nhóm |
+|---|---|
+| Sinh nhật hôm nay | Khách có ngày sinh là hôm nay |
+| Hỏi thăm sau khi mua | Khách vừa mua 1–3 ngày trước |
+| Chuỗi chăm sóc sau mua (nhiều bước) | Tin theo mốc D+1, D+7, D+30… tính từ lần mua gần nhất |
+| Đến hạn quay lại | Đã đến chu kỳ của dịch vụ khách mua (VD gội đầu 21 ngày) |
+| Đã hỏi nhưng chưa chốt | Khách hỏi, shop đã trả lời, khách im lặng 3–14 ngày và chưa mua |
+| Mới mua 1 lần | Mua lần đầu 30–179 ngày trước, chưa quay lại |
+| Lâu chưa quay lại | Lần mua gần nhất 90–179 ngày trước |
+| Ngủ đông | Lần mua gần nhất từ 180 ngày trở lên |
+| Cảm ơn người giới thiệu | Gửi khi người được giới thiệu mua lần đầu (xem mục 4.9) |
+
+**Tab Tổng quan** cho biết số tin đã gửi, đang chờ, bị bỏ qua; số khách trong từng nhóm; và **hiệu quả theo kịch bản**: bao nhiêu khách phản hồi trong 7 ngày, bao nhiêu khách quay lại mua trong 90 ngày, bao nhiêu mã ưu đãi đã dùng.
+
+![Tổng quan chăm sóc tự động](images/15-cham-soc-tong-quan.png)
+
+**Tạo kịch bản** (tab **Kịch bản** → **+ Tạo kịch bản**):
+
+1. Đặt **tên**, chọn **nhóm khách**.
+2. **Gửi qua số Zalo**: để mặc định "Mọi số" thì khách nhắn với số nào sẽ được nhắn lại bằng số đó.
+3. **Kiểu**:
+   - **Tự động**: hệ thống quét định kỳ và gửi cho khách mới vào nhóm.
+   - **Chiến dịch**: chỉ gửi khi bạn bấm **Chạy ngay**.
+4. Viết **nội dung**. Nên viết **ít nhất 3 biến thể**; mỗi khách nhận ngẫu nhiên một biến thể để tin không bị rập khuôn. Dùng biến để cá nhân hoá:
+
+   | Biến | Được thay bằng |
+   |---|---|
+   | `{ten}` | Tên khách (chữ cuối của tên, hoặc biệt danh) |
+   | `{dich_vu}` | Dịch vụ mua gần nhất |
+   | `{so_ngay}` | Số ngày kể từ lần mua |
+   | `{voucher}` `{uu_dai}` `{han_dung}` | Mã ưu đãi, mô tả ưu đãi ("giảm 15%"), hạn dùng |
+   | `{ma_gioi_thieu}` | Mã giới thiệu bạn bè của khách |
+
+5. Muốn tặng quà, tick **🎁 Kèm mã ưu đãi riêng cho từng khách** và chọn mức giảm (% hoặc số tiền), hạn dùng, hoá đơn tối thiểu. **Mã chỉ được tạo khi tin thật sự gửi đi**; gửi lỗi thì mã tự huỷ.
+6. Bấm **👁 Xem trước người nhận** để xem ai sẽ nhận và nội dung cụ thể, **chưa gửi gì**. Sau đó bấm **Lưu**.
+
+![Sửa kịch bản nhắc quay lại theo chu kỳ](images/16-kich-ban.png)
+
+**Chuỗi nhiều bước sau mua**: chọn nhóm "Chuỗi chăm sóc sau mua". Mỗi bước có **số ngày sau khi mua** và nội dung riêng, ví dụ D+1 hỏi cảm nhận, D+7 hỏi thăm, D+30 tặng mã mời quay lại. Khách mua lại thì chuỗi bắt đầu lại từ đầu. Tick **"Khách đã trả lời ở bước trước thì dừng các bước sau"** để không làm phiền khách đang trò chuyện.
+
+![Chuỗi chăm sóc 3 bước sau mua](images/17-chuoi-sau-mua.png)
+
+**Tab Hàng đợi & lịch sử** liệt kê từng tin: **chờ gửi**, **đã gửi**, **bỏ qua** (kèm lý do), **đã huỷ**. Bấm **↻ Quét & gửi ngay** để chạy một lượt ngay thay vì đợi lịch. Tin đang chờ có thể huỷ từng tin.
+
+![Hàng đợi và lịch sử tin tự động](images/18-hang-doi.png)
+
+> **Khách nhắn lại thì tin đang chờ tự huỷ** để nhân viên trực tiếp trò chuyện. Khách nhắn "dừng", "stop", "không nhận tin"… thì hệ thống **ngưng hẳn** gửi tin tự động cho khách đó.
+
+### 4.7 Dịch vụ, lần mua và chu kỳ nhắc
+
+Tin "đến hạn quay lại", "sau khi mua" và chuỗi nhiều bước cần biết **khách đã mua gì, lúc nào**. Có 4 cách ghi lần mua:
+
+1. **Tab Dịch vụ & lần mua → Nhập lần mua từ file (CSV)**: mỗi dòng `số điện thoại, dịch vụ, ngày, số tiền`. Hệ thống khớp khách theo SĐT đã lưu trong hội thoại; nhập lại cùng file không bị trùng.
+2. Nhân viên bấm **+ Ghi nhận** trong panel chăm sóc ở khung chat (mục 5.5).
+3. Khi **xác nhận mã ưu đãi**, hệ thống tự ghi một lần mua.
+4. **Máy bán hàng (POS)** tự gửi đơn sang (mục 4.9).
+
+Trong bảng dịch vụ, cột **Chu kỳ** là số ngày sau đó sẽ nhắc khách quay lại (VD gội đầu 21 ngày, chăm sóc da 30 ngày). Để trống nếu dịch vụ không cần nhắc.
+
+![Dịch vụ, chu kỳ nhắc và nhập lần mua](images/19-dich-vu-lan-mua.png)
+
+### 4.8 Cài đặt an toàn khi gửi tự động
+
+Zalo cá nhân **không có kênh gửi tin chính thức** cho phần mềm. Gửi dồn dập dễ bị Zalo hạn chế số. Tab **Cài đặt an toàn** có sẵn các giới hạn mặc định hợp lý:
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| Công tắc tổng | Bật | Tắt để **dừng khẩn** mọi tin tự động |
+| Giờ yên lặng | 20:00 – 08:30 | Không gửi trong khoảng này |
+| Tối đa mỗi số Zalo / ngày | 40 tin | |
+| Giãn cách giữa 2 tin | 45–120 giây (ngẫu nhiên) | |
+| Tối đa mỗi khách / 7 ngày | 2 tin | |
+| Nghỉ giữa 2 kịch bản khác nhau | 30 ngày | Trừ tin sinh nhật |
+| Không chen vào cuộc trò chuyện | 48 giờ | Khách hoặc nhân viên vừa nhắn thì chưa gửi |
+| Tin chờ quá lâu thì bỏ | 72 giờ | |
+| Từ khoá từ chối nhận tin | dừng, stop, huỷ… | Khách nhắn đúng câu này thì ngưng gửi |
+
+Số Zalo nào **lỗi gửi 3 lần liên tiếp** sẽ tự tạm dừng gửi tự động. Kiểm tra số đó trên điện thoại rồi bấm **Bật lại**.
+
+![Cài đặt an toàn](images/20-cai-dat-an-toan.png)
+
+### 4.9 Giới thiệu bạn bè và kết nối máy bán hàng (POS)
+
+**Giới thiệu bạn bè** (tab **Giới thiệu bạn & POS**):
+
+1. Bật chương trình và đặt **quà chào mừng cho bạn mới** và **quà cảm ơn cho người giới thiệu** (mức giảm, hạn dùng), cùng số lượt tối đa mỗi tháng cho một người giới thiệu.
+2. Mỗi khách có một **mã giới thiệu** riêng (xem trong panel chăm sóc ở khung chat, hoặc chèn vào tin bằng biến `{ma_gioi_thieu}`).
+3. Khi bạn mới nhắn tới và đưa mã, nhân viên nhập mã vào panel chăm sóc của bạn mới. Bạn mới nhận **quà chào mừng ngay**.
+4. Khi bạn mới **mua lần đầu**, người giới thiệu tự nhận **quà cảm ơn**. Nếu bật kịch bản "Cảm ơn người giới thiệu", hệ thống tự nhắn kèm mã quà.
+
+**Kết nối POS**: bấm **Tạo khoá** để lấy khoá kết nối (chỉ hiện một lần), rồi đưa cho bên cung cấp phần mềm bán hàng. Mỗi khi khách thanh toán, POS gửi đơn sang SaleKit: hệ thống ghi lần mua, đánh dấu mã ưu đãi đã dùng và ghi nhận giới thiệu. Chi tiết kỹ thuật: [tich-hop-pos.md](../tich-hop-pos.md).
+
+![Giới thiệu bạn bè và kết nối POS](images/21-gioi-thieu-pos.png)
+
+### 4.10 Quản lý mã ưu đãi
+
+Vào **🎟 Mã ưu đãi**. Quản trị viên có thêm hai tab:
+
+**📋 Danh sách mã**: lọc theo trạng thái (còn hiệu lực, đã dùng, hết hạn, đã huỷ), nguồn cấp, ngày cấp hoặc ngày dùng; tìm theo mã hoặc tên khách; **⬇ Xuất Excel (CSV)**.
+
+![Danh sách mã ưu đãi](images/24-danh-sach-ma.png)
+
+Bấm **Chi tiết** để xem **lịch sử của mã** (ai cấp, ai xác nhận, hoàn tác, gia hạn, huỷ) và thao tác:
+
+| Thao tác | Dùng khi |
+|---|---|
+| **Xác nhận dùng** | Khách dùng mã nhưng chưa ai xác nhận |
+| **⏳ Gia hạn** | Khách xin thêm thời gian. Dùng được cả cho mã **đã hết hạn** |
+| **Huỷ mã** | Cấp nhầm. Cần ghi lý do |
+| **↩️ Hoàn tác lần dùng** | Thu ngân xác nhận nhầm. Mã trở lại chưa dùng, lần mua ghi lúc xác nhận bị xoá. Cần ghi lý do |
+
+![Chi tiết và lịch sử một mã](images/25-chi-tiet-ma.png)
+
+**📊 Báo cáo**: số mã đã cấp, đã dùng, tỉ lệ dùng, doanh thu hoá đơn có mã, tổng tiền đã giảm; chia **theo nguồn cấp mã** (kịch bản nào kéo khách quay lại tốt) và **theo người xác nhận** (đối soát thu ngân).
+
+![Báo cáo mã ưu đãi](images/26-bao-cao-ma.png)
+
+> Cấp mã tay cho một khách: mở hội thoại của khách, panel chăm sóc → **+ Cấp mã**.
+
+### 4.11 Quản lý nhóm Zalo
+
+Vào **🫂 Nhóm Zalo**:
+
+- **Danh sách nhóm**: bấm **↻ Đồng bộ** để lấy các nhóm mà số Zalo đang tham gia. Bảng cho biết số thành viên, **vai trò của shop** (trưởng nhóm, phó nhóm hay thành viên) và số yêu cầu vào nhóm đang chờ duyệt. Bấm **+ Tạo nhóm** để lập nhóm mới từ danh sách SĐT.
+- **Gửi vào nhiều nhóm**: soạn **tin nhắn**, **bình chọn** hoặc **ghi chú** (có thể ghim), chọn nhóm, gửi ngay hoặc hẹn giờ. Hệ thống gửi **cách nhau 1–3 phút** trên mỗi số Zalo, tối đa 30 nhóm/ngày; theo dõi tiến độ và huỷ phần chưa gửi được.
+- **Nhật ký**: mọi thao tác trên nhóm (ai làm, lúc nào, kết quả).
+- **Giới hạn an toàn**: số người được thêm vào nhóm mỗi ngày, khoảng cách giữa các lần gửi.
+
+![Danh sách nhóm Zalo](images/28-trang-nhom-zalo.png)
+
+![Gửi bình chọn vào nhiều nhóm](images/29-gui-nhieu-nhom.png)
+
+> Phần lớn thao tác quản lý (thêm/xoá người, duyệt, cài đặt) cần số Zalo của shop là **trưởng hoặc phó nhóm**.
+
+---
+
+## 5. Dành cho nhân viên
+
+### 5.1 Màn hình tin nhắn
+
+![Màn hình tin nhắn](images/07-hop-thu.png)
+
+**Cột trái là danh sách khách:**
+
+- **Hàng chip trên cùng**: chọn xem **tất cả số Zalo** hoặc chỉ một số. Chấm xanh nghĩa là số đó đang kết nối.
+- **Ô tìm kiếm**: tìm theo tên hoặc biệt danh khách.
+- **Bộ lọc**:
+  - **Tất cả**
+  - **Chưa đọc**: khách có tin mới
+  - **Chưa trả lời**: tin cuối cùng là của khách
+  - **Của tôi**: khách mình phụ trách
+  - **Chưa phân công**: khách chưa ai nhận
+- Mỗi khách hiển thị số tin chưa đọc (chấm đỏ), số Zalo mà khách nhắn tới, và **thẻ tên người phụ trách**. Thẻ tô xanh là chính bạn.
+
+**Bên phải là nội dung hội thoại.** Tin nhắn mới hiện ngay, không cần tải lại trang.
+
+- Dưới mỗi tin **shop gửi đi** có ghi:
+  - **👤 Tên nhân viên** nếu gửi qua hệ thống;
+  - **📱 Từ điện thoại** nếu gửi trực tiếp từ app Zalo trên điện thoại.
+
+### 5.2 Trả lời khách
+
+Gõ nội dung vào ô dưới cùng:
+
+- **Enter** để gửi.
+- **Shift + Enter** để xuống dòng.
+
+Những trường hợp không gửi được:
+
+| Thông báo | Nguyên nhân | Cách xử lý |
+|---|---|---|
+| 🔒 *Bạn chỉ có quyền xem hội thoại trên số Zalo này* | Bạn không có quyền Gửi tin | Liên hệ quản trị viên |
+| *Tin nhắn chứa từ khoá bị cấm: "…"* | Tin có từ khoá bị cấm | Sửa lại nội dung |
+| *Số Zalo này đang mất kết nối…* | Số Zalo đang mất kết nối | Báo quản trị viên liên kết lại |
+
+![Tin nhắn bị chặn vì chứa từ khoá cấm](images/12-chan-tu-khoa.png)
+
+Nếu không có quyền xem số điện thoại, bạn sẽ thấy SĐT bị che như `•••••••777`, cả trên đầu hội thoại lẫn trong nội dung tin nhắn.
+
+![Nhân viên chỉ thấy khách của mình, SĐT bị che](images/11-nhan-vien-chi-thay-khach-minh.png)
+
+### 5.3 Nhận khách và giao khách
+
+*Chỉ dành cho người có quyền "Nhận / giao khách".* Thanh **Phụ trách** nằm ngay trên ô nhập tin:
+
+- **✋ Nhận khách**: nhận khách về cho mình.
+- **+ Giao cho…**: chọn người khác để giao khách. Danh sách chỉ gồm những người có quyền vào số Zalo đó.
+- **×** cạnh tên một người: gỡ người đó khỏi khách.
+
+![Giao khách cho nhân viên](images/08-giao-khach.png)
+
+> Sau khi bạn giao khách cho người khác, nếu bạn không phải người phụ trách thì khách sẽ **biến khỏi danh sách của bạn**. Đây là hành vi đúng, không phải lỗi.
+
+### 5.4 Ghi chú và biệt danh khách hàng
+
+Bấm biểu tượng **ⓘ** ở góc trên bên phải hội thoại:
+
+- **Biệt danh nội bộ**: ví dụ *"Chị Thảo – trị mụn 6 buổi"*. Biệt danh hiện thay cho tên trong danh sách. **Khách không thấy.**
+- **Ghi chú**: nhu cầu, lịch hẹn, lưu ý khi chăm sóc.
+- **Lịch sử phân công**: ai đã giao khách cho ai, vào lúc nào.
+
+![Thông tin khách hàng](images/09-thong-tin-khach.png)
+
+### 5.5 Chăm sóc khách ngay trong khung chat
+
+Bấm **ⓘ** rồi kéo xuống phần **🤖 Chăm sóc khách**:
+
+- **Ngày sinh**: nhập để khách nhận lời chúc sinh nhật.
+- **Không nhận tin tự động**: tick khi khách không muốn nhận tin chăm sóc.
+- **Lần mua / dịch vụ**: bấm **+ Ghi nhận** sau khi khách mua, chọn dịch vụ, ngày, số tiền. Lần mua quyết định khi nào khách được nhắc quay lại.
+- **Mã ưu đãi** của khách: còn hiệu lực hay đã dùng. Bấm **Dùng** khi khách thanh toán bằng mã.
+- **Giới thiệu bạn bè**: **mã giới thiệu** của khách để khách gửi cho bạn bè; ô nhập mã nếu khách là người được giới thiệu.
+- **Tin tự động**: các tin đang chờ gửi và đã gửi cho khách này.
+
+![Panel chăm sóc khách trong khung chat](images/22-panel-cham-soc.png)
+
+> Dòng **🔗 Cùng khách** cho biết khách này cũng nhắn với số Zalo khác của shop. Lần mua, ngày sinh, mã ưu đãi dùng chung giữa các hội thoại đó.
+
+### 5.6 Xác nhận mã ưu đãi tại quầy
+
+1. Vào **🎟 Mã ưu đãi**, tab **✅ Xác nhận mã**.
+2. Nhập mã khách đưa (VD `ZPS-7KQ2MD`), bấm **Kiểm tra**. Màn hình hiện tên khách, ưu đãi, hạn dùng, trạng thái.
+3. Nhập **tổng hoá đơn** (trước giảm) và ghi chú (số hoá đơn, dịch vụ). Hệ thống tính ngay **số tiền giảm** và **số khách phải trả**.
+4. Bấm **Xác nhận dùng mã**.
+
+![Xác nhận mã ưu đãi tại quầy](images/23-xac-nhan-ma.png)
+
+Hệ thống tự từ chối mã **không đúng khách, đã dùng, hết hạn, đã huỷ**, hoặc hoá đơn **chưa đủ mức tối thiểu**. Tab **🧾 Đã xác nhận** liệt kê các mã bạn đã xác nhận trong ngày, kèm tổng tiền, để **đối soát cuối ca**.
+
+> Báo "Không tìm thấy mã" dù khách đưa đúng mã? Bạn chưa có quyền với khách đó. Nhờ quản trị viên bật quyền **Xác nhận mã ưu đãi** trên số Zalo của khách.
+
+### 5.7 Làm việc với nhóm Zalo
+
+Mở một **hội thoại nhóm** rồi bấm **ⓘ**. Phần **🫂 Nhóm Zalo** cho thấy số thành viên, vai trò của số Zalo shop trong nhóm và danh sách thành viên (👑 trưởng nhóm, ⭐ phó nhóm).
+
+![Quản lý nhóm ngay trong khung chat](images/27-nhom-trong-chat.png)
+
+Nếu bạn có quyền **Quản lý nhóm Zalo** và số Zalo là trưởng/phó nhóm:
+
+- **+ Thêm người** theo số điện thoại.
+- **Chờ duyệt**: duyệt hoặc từ chối người xin vào nhóm.
+- Menu **⋯** cạnh thành viên: **💬 Nhắn riêng**, **làm phó nhóm** (chỉ trưởng nhóm), **xoá khỏi nhóm**, **chặn**.
+- **⚙ Cài đặt**: đổi tên nhóm, chỉ trưởng/phó được nhắn, duyệt thành viên mới, bật/tắt **link mời**.
+- **📜 Nhật ký thao tác** của nhóm.
+
+---
+
+## 6. Quy trình mẫu
+
+### 6.1 Lễ tân chia khách, sale chăm sóc
+
+**Thiết lập một lần (quản trị viên):**
+
+| Người | Số Zalo | Mẫu quyền |
+|---|---|---|
+| Lễ tân | Tất cả các số | Lễ tân / CSKH trực |
+| Sale, kỹ thuật viên | Số của chi nhánh mình | Sale / KTV |
+| Quản lý ca | Tất cả các số | Giám sát (chỉ xem) |
+
+**Hằng ngày:**
+
+1. Khách mới nhắn tới → nằm ở mục **Chưa phân công**. Chỉ lễ tân (và quản trị viên) thấy.
+2. Lễ tân chào khách, hỏi nhu cầu, rồi bấm **+ Giao cho…** để chọn sale phù hợp.
+3. Khách xuất hiện ngay trong danh sách của sale. Sale tư vấn, ghi chú và đặt biệt danh.
+4. Khi khách đến làm dịch vụ, giao thêm cho **kỹ thuật viên** để cùng chăm sóc sau điều trị.
+5. Cuối ngày, quản lý lọc **Chưa trả lời** để kiểm tra khách nào bị bỏ sót.
+
+![Lễ tân xem khách chưa phân công](images/10-le-tan-nhan-khach.png)
+
+### 6.2 Kéo khách cũ quay lại
+
+**Thiết lập một lần (quản trị viên):**
+
+1. Tab **Dịch vụ & lần mua**: khai báo dịch vụ và **chu kỳ nhắc**; nhập lần mua cũ từ file CSV (xuất từ phần mềm bán hàng hoặc sổ sách).
+2. Tab **Kịch bản**: bật 3 kịch bản cơ bản: **Chúc mừng sinh nhật** (kèm mã 15%), **Nhắc quay lại theo chu kỳ**, **Chuỗi chăm sóc sau mua** (D+1, D+7, D+30 kèm mã 10%).
+3. Phân quyền **Xác nhận mã ưu đãi** cho thu ngân.
+
+**Hằng ngày:**
+
+1. Nhân viên **ghi nhận lần mua** và **ngày sinh** khi chăm sóc khách (hoặc để POS tự gửi).
+2. Hệ thống tự nhắn đúng khách, đúng lúc, giãn nhịp an toàn. Khách trả lời thì nhân viên tiếp tục trò chuyện như bình thường.
+3. Khách đến shop đưa mã: thu ngân **xác nhận mã**, hệ thống ghi lần mua và tính tiền giảm.
+4. Cuối tháng, quản lý xem **Tổng quan** (tỉ lệ phản hồi, quay lại mua) và **Báo cáo mã ưu đãi** để giữ kịch bản hiệu quả, sửa kịch bản kém.
+
+---
+
+## 7. Câu hỏi thường gặp và xử lý sự cố
+
+**Nhân viên đăng nhập nhưng không thấy khách nào?**
+Kiểm tra: (1) đã cấp số Zalo cho nhân viên chưa; (2) nhân viên đã được giao khách nào chưa; (3) nếu cần thấy khách mới, đã bật quyền "Thấy khách chưa phân công" chưa.
+
+**Số Zalo báo "Hết phiên"?**
+Thường do chủ tài khoản đăng nhập **Zalo Web** (chat.zalo.me) ở trình duyệt khác, hoặc đăng xuất thiết bị lạ trong app Zalo. Vào **Số Zalo**, bấm **Liên kết lại** và quét QR.
+
+**Khách có thấy tên nhân viên không?**
+Không. Khách chỉ thấy tin nhắn đến từ số Zalo của shop. Tên nhân viên chỉ hiện trong hệ thống để quản lý.
+
+**Tin tôi nhắn từ app Zalo trên điện thoại có hiện trong hệ thống không?**
+Có, kèm nhãn **📱 Từ điện thoại**.
+
+**Hệ thống có tin nhắn cũ trước khi liên kết không?**
+Chưa. Hệ thống lưu tin **từ lúc liên kết trở đi**.
+
+**Tin tự động có gửi lúc nửa đêm không?**
+Không. Hệ thống không gửi trong **giờ yên lặng** (mặc định 20:00 – 08:30); tin đến hạn sẽ chờ tới sáng.
+
+**Khách đang nói chuyện với nhân viên thì có bị chen tin tự động không?**
+Không. Khách hoặc nhân viên vừa nhắn trong 48 giờ thì tin tự động chưa gửi; khách nhắn lại thì tin đang chờ tự huỷ.
+
+**Khách báo không muốn nhận tin nữa?**
+Khách nhắn "dừng" là hệ thống tự ngưng. Nhân viên cũng có thể tick **Không nhận tin tự động** trong panel chăm sóc.
+
+**Muốn dừng gấp mọi tin tự động?**
+Vào **Cài đặt an toàn**, tắt công tắc **Đang BẬT gửi tin tự động**.
+
+**Thu ngân xác nhận nhầm mã?**
+Quản trị viên mở mã trong **Danh sách mã** → **Chi tiết** → **↩️ Hoàn tác lần dùng**.
+
+**Gửi được ảnh, file không?**
+Phiên bản hiện tại gửi được **tin văn bản**. Ảnh và file khách gửi tới vẫn được hiển thị.
+
+## 8. Lưu ý an toàn
+
+- Kết nối Zalo cá nhân dùng **công nghệ không chính thức** (giả lập Zalo Web). Zalo có thể hạn chế tài khoản nếu **gửi tin hàng loạt hoặc quá nhanh**. Hãy nhắn tin như cách bạn vẫn nhắn bình thường.
+- Không chụp hay gửi **mã QR liên kết** cho người ngoài.
+- Mỗi nhân viên dùng **tài khoản riêng**, không dùng chung mật khẩu. Khi nhân viên nghỉ: **bàn giao khách trước, rồi khoá tài khoản**.
+- Chỉ bật **"Xem số điện thoại"** cho người thực sự cần, để hạn chế rủi ro lộ dữ liệu khách hàng.
+- Giữ các **giới hạn an toàn** mặc định của tin tự động và gửi vào nhóm. Viết nhiều biến thể nội dung; không gửi cùng một câu cho hàng trăm khách.
+- Chỉ nhắn tự động cho khách **đã từng nhắn với shop**, và tôn trọng khách xin dừng nhận tin.

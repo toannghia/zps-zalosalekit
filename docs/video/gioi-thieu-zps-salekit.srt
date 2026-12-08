@@ -1,0 +1,159 @@
+1
+00:00:00,400 --> 00:00:04,178
+Giới thiệu ZPS SaleKit, giải pháp chat Zalo cá nhân cho cả đội,
+
+2
+00:00:04,178 --> 00:00:05,492
+có phân quyền nhân viên.
+
+3
+00:00:06,591 --> 00:00:08,865
+Nhiều cửa hàng chăm sóc khách qua Zalo cá nhân.
+
+4
+00:00:09,291 --> 00:00:12,795
+Nhưng chuyền tay điện thoại, đưa mật khẩu cho nhân viên thì rất khó kiểm soát.
+
+5
+00:00:13,221 --> 00:00:16,285
+Không biết ai đã trả lời khách nào, khách dễ bị bỏ sót,
+
+6
+00:00:16,285 --> 00:00:18,347
+dữ liệu khách hàng có thể bị mang đi.
+
+7
+00:00:18,771 --> 00:00:21,569
+Còn khách cũ thì không quay lại, vì chẳng ai nhớ để nhắc.
+
+8
+00:00:22,669 --> 00:00:26,079
+Với ZPS SaleKit, chủ shop chỉ cần liên kết số Zalo một lần,
+
+9
+00:00:26,079 --> 00:00:29,594
+bằng cách quét mã trên màn hình bằng ứng dụng Zalo trên điện thoại.
+
+10
+00:00:30,019 --> 00:00:32,412
+Bấm đăng nhập, và số Zalo đã sẵn sàng.
+
+11
+00:00:33,916 --> 00:00:35,041
+Tiếp theo là phân quyền.
+
+12
+00:00:35,466 --> 00:00:39,521
+Mỗi nhân viên có tài khoản riêng, được cấp từng số Zalo, với quyền gửi tin,
+
+13
+00:00:39,521 --> 00:00:41,305
+xem số điện thoại hay nhận khách.
+
+14
+00:00:41,726 --> 00:00:44,259
+Các mẫu quyền có sẵn giúp thiết lập chỉ trong vài giây.
+
+15
+00:00:45,359 --> 00:00:48,947
+Tin nhắn từ mọi số Zalo đổ về một hộp thư chung, theo thời gian thực.
+
+16
+00:00:49,369 --> 00:00:53,360
+Bộ lọc giúp tìm nhanh khách chưa đọc, chưa trả lời, hay chưa có người phụ trách.
+
+17
+00:00:54,698 --> 00:00:57,685
+Lễ tân chào khách mới, rồi giao cho nhân viên sale phù hợp.
+
+18
+00:00:58,108 --> 00:01:00,085
+Mỗi tin gửi đi đều ghi rõ ai đã gửi.
+
+19
+00:01:00,508 --> 00:01:03,427
+Sau khi giao, khách chuyển sang danh sách của người phụ trách.
+
+20
+00:01:10,465 --> 00:01:12,451
+Nhân viên sale chỉ thấy đúng khách của mình.
+
+21
+00:01:12,875 --> 00:01:16,620
+Số điện thoại của khách được che lại, kể cả khi khách gõ trong tin nhắn,
+
+22
+00:01:16,620 --> 00:01:18,233
+giúp bảo vệ dữ liệu khách hàng.
+
+23
+00:01:22,712 --> 00:01:25,770
+Tin nhắn chứa từ khoá cấm, như mời khách chuyển khoản riêng,
+
+24
+00:01:25,770 --> 00:01:29,185
+sẽ bị chặn trước khi tới khách, và được ghi lại để quản lý xem xét.
+
+25
+00:01:30,527 --> 00:01:34,551
+Khi nhân viên nghỉ việc, chỉ một thao tác là bàn giao toàn bộ khách sang người khác,
+
+26
+00:01:34,551 --> 00:01:35,270
+có lưu lịch sử.
+
+27
+00:01:35,657 --> 00:01:38,061
+Khoá tài khoản, nhân viên bị đăng xuất ngay lập tức.
+
+28
+00:01:39,254 --> 00:01:40,684
+Khách cũ được chăm sóc tự động.
+
+29
+00:01:41,094 --> 00:01:43,738
+Hệ thống chúc mừng sinh nhật, hỏi thăm sau khi mua,
+
+30
+00:01:43,738 --> 00:01:47,056
+và nhắc khách quay lại đúng chu kỳ dịch vụ, kèm mã ưu đãi riêng.
+
+31
+00:01:47,484 --> 00:01:51,104
+Tin được gửi giãn nhịp an toàn, qua chính số Zalo đang chăm khách,
+
+32
+00:01:51,104 --> 00:01:52,695
+và tự dừng khi khách trả lời.
+
+33
+00:01:54,377 --> 00:01:56,186
+Khách đến shop và đưa mã ưu đãi.
+
+34
+00:01:56,607 --> 00:02:00,790
+Thu ngân nhập mã, hệ thống kiểm tra đúng khách, còn hạn, đủ giá trị hoá đơn,
+
+35
+00:02:00,790 --> 00:02:02,166
+rồi tự tính số tiền giảm.
+
+36
+00:02:02,587 --> 00:02:06,231
+Bấm xác nhận là xong, lần mua được ghi lại để lần sau nhắc khách quay lại.
+
+37
+00:02:07,333 --> 00:02:10,603
+Các nhóm Zalo của shop cũng được quản lý tập trung: xem thành viên,
+
+38
+00:02:10,603 --> 00:02:14,507
+duyệt người xin vào nhóm, và gửi tin nhắn hay bình chọn vào nhiều nhóm cùng lúc.
+
+39
+00:02:18,549 --> 00:02:22,071
+ZPS SaleKit. Một số Zalo, cả đội cùng chăm sóc khách.
+
+40
+00:02:22,499 --> 00:02:25,258
+Khách cũ tự quay lại, mọi thứ đều trong tầm kiểm soát.

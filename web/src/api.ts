@@ -1,0 +1,149 @@
+import { io, type Socket } from "socket.io-client";
+
+export type Role = "admin" | "staff";
+export type User = { id: number; username: string; displayName: string; role: Role };
+
+export type Assignee = { id: number; name: string };
+export type Conversation = {
+  id: number;
+  zaloAccountId: number;
+  accountName: string;
+  threadType: "user" | "group";
+  name: string;
+  nickname: string | null;
+  avatar: string | null;
+  phone: string | null;
+  note: string | null;
+  lastMessageAt: number | null;
+  lastMessagePreview: string | null;
+  lastMessageDir: "in" | "out" | null;
+  unreadCount: number;
+  birthDate: string | null;
+  careOptOut: boolean;
+  /** Khách đang chờ trả lời từ lúc này (NULL = không chờ). */
+  waitingSince: number | null;
+  assignees: Assignee[];
+  perms: { canSend: boolean; canAssign: boolean; canSeePhone: boolean; canManageGroup: boolean; isAssignee: boolean };
+};
+
+export type Message = {
+  id: number;
+  conversationId: number;
+  direction: "in" | "out";
+  senderName: string | null;
+  sentBy: { id: number; name: string | null } | null;
+  via: "app" | "native";
+  /** Tin do chăm sóc tự động gửi */
+  auto: boolean;
+  msgType: string;
+  text: string | null;
+  attachment: { title?: string; description?: string; href?: string; thumb?: string } | null;
+  ts: number;
+};
+
+export type AccountAccess = { canViewUnassigned: boolean; canSend: boolean; canSeePhone: boolean; canAssign: boolean; canManageGroups: boolean; canRedeemVouchers: boolean };
+
+export type ZaloAccount = {
+  id: number;
+  displayName: string;
+  avatar: string | null;
+  status: "connecting" | "connected" | "disconnected" | "expired";
+  // chỉ admin
+  zaloUid?: string;
+  phone?: string | null;
+  enabled?: boolean;
+  hasSession?: boolean;
+  lastError?: string | null;
+  staffCount?: number;
+  conversationCount?: number;
+  updatedAt?: number;
+  // chỉ nhân viên
+  access?: AccountAccess;
+};
+
+export type Staff = {
+  id: number;
+  username: string;
+  displayName: string;
+  role: Role;
+  active: boolean;
+  createdAt: number;
+  access: (AccountAccess & { zaloAccountId: number })[];
+  assignedCount: number;
+};
+
+export type LinkState = {
+  id: string;
+  status: "starting" | "qr" | "scanned" | "success" | "failed" | "expired" | "cancelled";
+  qr: string | null;
+  scannedName: string | null;
+  accountId: number | null;
+  error: string | null;
+};
+
+const TOKEN_KEY = "zps.token";
+
+export function getToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+export function setToken(t: string | null) {
+  try {
+    if (t) localStorage.setItem(TOKEN_KEY, t);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* bỏ qua */
+  }
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+export async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers.authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const res = await fetch(`/api${url}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401 && url !== "/auth/login") onUnauthorized();
+    throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? `Lỗi ${res.status}`);
+  }
+  return data as T;
+}
+
+export function connectSocket(): Socket {
+  return io({ auth: { token: getToken() }, transports: ["websocket", "polling"] });
+}
+
+export function fmtTime(ts: number | null): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+}
+
+export function fmtDateTime(ts: number): string {
+  return new Date(ts).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+export function fmtDate(ts: number): string {
+  return new Date(ts).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+export const fmtVnd = (n: number | null | undefined) => (n == null ? "" : `${n.toLocaleString("vi-VN")}₫`);

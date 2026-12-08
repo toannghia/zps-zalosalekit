@@ -1,0 +1,158 @@
+import crypto from "node:crypto";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { AppDeps } from "../app.ts";
+import type { CareEngine } from "../care/engine.ts";
+import type { ReferralService } from "../care/referral.ts";
+import { checkRedeem, logVoucherEvent } from "../care/voucher.ts";
+import { inList, loadGroups } from "../care/customers.ts";
+import { now, tx } from "../db.ts";
+import { HttpError, bad, requireAdmin } from "../http.ts";
+import { parseDate } from "./care.ts";
+
+/**
+ * Cổng nhận dữ liệu bán hàng từ phần mềm POS (VD ZENPOS): mỗi đơn → một lần mua của khách (khớp theo SĐT),
+ * kèm mã ưu đãi đã dùng (nếu có). Xác thực bằng khoá bí mật trong header `x-api-key`.
+ * Tài liệu cho bên tích hợp: docs/tich-hop-pos.md
+ */
+const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
+const normPhone = (p: string) => p.replace(/\D/g, "").replace(/^84/, "0");
+
+type IntegrationSetting = { tokenHash: string; last4: string; createdAt: number };
+
+export async function integrationRoutes(app: FastifyInstance, deps: AppDeps & { care: CareEngine; referral: ReferralService }) {
+  const { db, care, referral } = deps;
+
+  const getSetting = () => {
+    const r = db.prepare("SELECT value FROM settings WHERE key = 'integration'").get() as { value: string } | undefined;
+    return r ? (JSON.parse(r.value) as IntegrationSetting) : null;
+  };
+
+  const requireKey = (req: FastifyRequest) => {
+    const key = req.headers["x-api-key"];
+    const s = getSetting();
+    if (!s || typeof key !== "string" || !key) throw new HttpError(401, "Thiếu hoặc sai khoá tích hợp");
+    const a = Buffer.from(sha256(key));
+    const b = Buffer.from(s.tokenHash);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new HttpError(401, "Thiếu hoặc sai khoá tích hợp");
+  };
+
+  app.get("/care/integration", async (req) => {
+    requireAdmin(req);
+    const s = getSetting();
+    return s ? { enabled: true, last4: s.last4, createdAt: s.createdAt } : { enabled: false };
+  });
+
+  /** Tạo khoá mới (khoá cũ hết hiệu lực). Khoá chỉ hiện MỘT lần. */
+  app.post("/care/integration/token", async (req) => {
+    requireAdmin(req);
+    const token = `zps_${crypto.randomBytes(24).toString("base64url")}`;
+    const s: IntegrationSetting = { tokenHash: sha256(token), last4: token.slice(-4), createdAt: now() };
+    db.prepare("INSERT INTO settings (key, value) VALUES ('integration', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(s));
+    return { token, last4: s.last4, createdAt: s.createdAt };
+  });
+
+  app.delete("/care/integration/token", async (req) => {
+    requireAdmin(req);
+    db.prepare("DELETE FROM settings WHERE key = 'integration'").run();
+    return { ok: true };
+  });
+
+  app.post("/integrations/purchases", async (req) => {
+    requireKey(req);
+    const b = req.body as { orders?: unknown } | null;
+    const orders = b && Array.isArray(b.orders) ? b.orders : null;
+    if (!orders) throw bad('Cần trường "orders" là danh sách đơn hàng');
+    if (orders.length > 500) throw bad("Tối đa 500 đơn mỗi lần gửi");
+
+    const convsByPhone = db.prepare("SELECT id, phone FROM conversations WHERE thread_type = 0 AND phone IS NOT NULL").all() as { id: number; phone: string }[];
+    const groups = loadGroups(db);
+    const services = db.prepare("SELECT id, name FROM services").all() as { id: number; name: string }[];
+    const ins = db.prepare(
+      `INSERT OR IGNORE INTO purchases (conversation_id, service_id, amount_vnd, performed_at, note, source, external_ref, created_at)
+       VALUES (?, ?, ?, ?, ?, 'pos', ?, ?)`,
+    );
+    const results: { ref: string; status: "created" | "duplicate" | "no_customer" | "invalid"; error?: string; voucher?: string }[] = [];
+
+    for (const raw of orders) {
+      const o = (raw ?? {}) as Record<string, unknown>;
+      const ref = typeof o.ref === "string" || typeof o.ref === "number" ? String(o.ref).slice(0, 100) : "";
+      const phone = typeof o.phone === "string" ? normPhone(o.phone) : "";
+      const amount = o.amountVnd === undefined || o.amountVnd === null ? null : Number(o.amountVnd);
+      const at = orderTime(o);
+      if (!ref || !phone || at === null || (amount !== null && (!Number.isFinite(amount) || amount < 0))) {
+        results.push({ ref, status: "invalid", error: "Cần ref, phone, date (hoặc performedAt) hợp lệ" });
+        continue;
+      }
+      const match = convsByPhone.find((c) => normPhone(c.phone) === phone);
+      if (!match) {
+        results.push({ ref, status: "no_customer" });
+        continue;
+      }
+      const svcName = typeof o.service === "string" ? o.service.trim().slice(0, 200) : "";
+      let svc = svcName ? services.find((s) => s.name.toLowerCase() === svcName.toLowerCase()) : undefined;
+      if (!svc && svcName) {
+        svc = db.prepare("INSERT INTO services (name, created_at) VALUES (?, ?) RETURNING id, name").get(svcName, now()) as { id: number; name: string };
+        services.push(svc);
+      }
+      // Một SĐT = một khách (dù nhắn với nhiều số Zalo): ghi MỘT lần mua vào hội thoại chính (khách nhắn gần nhất)
+      const ids = groups.groupOf(match.id);
+      const cid = groups.primaryOf(match.id);
+      const key = `${ref}|g${groups.anchorOf(match.id)}`;
+      // Chống trùng cả với dữ liệu cũ (trước khi gộp khách, khoá có dạng <ref>|c<id hội thoại>)
+      const dup = db
+        .prepare(`SELECT 1 FROM purchases WHERE source = 'pos' AND external_ref IN (?, ${inList(ids)})`)
+        .get(key, ...ids.map((i) => `${ref}|c${i}`));
+      const created = dup ? 0 : Number(ins.run(cid, svc?.id ?? null, amount, at, `Đơn POS ${ref}`, key, now()).changes);
+      if (created && at <= now()) referral.onPurchase(cid);
+      const r: (typeof results)[number] = { ref, status: created ? "created" : "duplicate" };
+      // Đơn có dùng mã ưu đãi: đánh dấu đã dùng (chỉ khi mã thuộc đúng khách và còn hiệu lực)
+      const code = typeof o.voucherCode === "string" ? o.voucherCode.trim().toUpperCase() : "";
+      if (code && created) {
+        const v = db.prepare("SELECT * FROM vouchers WHERE code = ?").get(code) as
+          | { id: number; conversation_id: number; kind: "percent" | "amount"; value: number; min_spend_vnd: number; status: "issued" | "redeemed" | "expired" | "void"; expires_at: number }
+          | undefined;
+        try {
+          if (!v || !ids.includes(v.conversation_id)) throw new Error("Mã không thuộc khách này");
+          const bill = Number(o.billVnd ?? amount ?? 0);
+          const { discountVnd } = checkRedeem(
+            { conversationId: v.conversation_id, kind: v.kind, value: v.value, minSpendVnd: v.min_spend_vnd, status: v.status, expiresAt: v.expires_at },
+            null,
+            bill,
+            now(),
+          );
+          tx(db, () => {
+            const t = now();
+            db.prepare("UPDATE vouchers SET status = 'redeemed', redeemed_at = ?, bill_vnd = ?, discount_vnd = ?, redeem_source = 'pos', redeem_note = ? WHERE id = ? AND status = 'issued'").run(
+              t,
+              bill,
+              discountVnd,
+              `Đơn POS ${ref}`,
+              v.id,
+            );
+            logVoucherEvent(db, v.id, "redeemed", null, { source: "pos", ref, billVnd: bill, discountVnd }, t);
+          });
+          r.voucher = "redeemed";
+        } catch (e) {
+          r.voucher = `rejected: ${e instanceof Error ? e.message : String(e)}`;
+        }
+      }
+      results.push(r);
+    }
+    care.expireVouchers();
+    return {
+      received: orders.length,
+      created: results.filter((r) => r.status === "created").length,
+      results,
+    };
+  });
+}
+
+/** Thời điểm đơn: performedAt (ms), hoặc date "YYYY-MM-DD" / "DD/MM/YYYY" / ISO đầy đủ có giờ. */
+function orderTime(o: Record<string, unknown>): number | null {
+  if (typeof o.performedAt === "number" && Number.isFinite(o.performedAt)) return o.performedAt;
+  if (typeof o.date !== "string") return null;
+  const d = o.date.trim();
+  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(d) || /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(d)) return parseDate(d);
+  const t = Date.parse(d);
+  return Number.isNaN(t) ? null : t;
+}

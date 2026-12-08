@@ -1,0 +1,114 @@
+import type { DB } from "./db.ts";
+import { conversationPerms, maskPhone, maskPhones, type ConversationPerms, type Viewer } from "./permissions.ts";
+
+export type ConversationRow = {
+  id: number;
+  zalo_account_id: number;
+  thread_id: string;
+  thread_type: number;
+  name: string;
+  avatar: string | null;
+  nickname: string | null;
+  phone: string | null;
+  note: string | null;
+  last_message_at: number | null;
+  last_message_preview: string | null;
+  last_message_dir: "in" | "out" | null;
+  unread_count: number;
+  birth_date?: string | null;
+  care_opt_out_at?: number | null;
+  waiting_since?: number | null;
+  account_name?: string;
+};
+
+export type MessageRow = {
+  id: number;
+  conversation_id: number;
+  zalo_msg_id: string | null;
+  direction: "in" | "out";
+  sender_uid: string | null;
+  sender_name: string | null;
+  sent_by_user_id: number | null;
+  sent_by_name?: string | null;
+  via: "app" | "native";
+  msg_type: string;
+  text: string | null;
+  attachment_json: string | null;
+  ts: number;
+  care_send_id?: number | null;
+};
+
+export function assigneesOf(db: DB, conversationId: number) {
+  return db
+    .prepare(
+      `SELECT u.id, u.display_name AS name FROM conversation_assignees a JOIN users u ON u.id = a.user_id
+       WHERE a.conversation_id = ? ORDER BY a.assigned_at`,
+    )
+    .all(conversationId) as { id: number; name: string }[];
+}
+
+export function conversationView(db: DB, row: ConversationRow, perms: ConversationPerms) {
+  const seePhone = perms.canSeePhone;
+  const accountName =
+    row.account_name ??
+    ((db.prepare("SELECT display_name FROM zalo_accounts WHERE id = ?").get(row.zalo_account_id) as { display_name: string } | undefined)
+      ?.display_name ?? "");
+  return {
+    id: row.id,
+    zaloAccountId: row.zalo_account_id,
+    accountName,
+    threadType: row.thread_type === 1 ? "group" : "user",
+    name: seePhone ? row.name : maskPhones(row.name),
+    nickname: row.nickname && (seePhone ? row.nickname : maskPhones(row.nickname)),
+    avatar: row.avatar,
+    phone: seePhone ? row.phone : maskPhone(row.phone),
+    note: row.note && (seePhone ? row.note : maskPhones(row.note)),
+    lastMessageAt: row.last_message_at,
+    lastMessagePreview: row.last_message_preview && (seePhone ? row.last_message_preview : maskPhones(row.last_message_preview)),
+    lastMessageDir: row.last_message_dir,
+    unreadCount: row.unread_count,
+    birthDate: row.birth_date ?? null,
+    careOptOut: !!row.care_opt_out_at,
+    waitingSince: row.waiting_since ?? null,
+    assignees: assigneesOf(db, row.id),
+    perms: { canSend: perms.canSend, canAssign: perms.canAssign, canSeePhone: perms.canSeePhone, canManageGroup: perms.canManageGroup, isAssignee: perms.isAssignee },
+  };
+}
+
+export function messageView(row: MessageRow, canSeePhone: boolean) {
+  let attachment: unknown = null;
+  if (row.attachment_json) {
+    try {
+      attachment = JSON.parse(row.attachment_json);
+    } catch {
+      attachment = null;
+    }
+  }
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    direction: row.direction,
+    senderName: row.sender_name,
+    sentBy: row.sent_by_user_id ? { id: row.sent_by_user_id, name: row.sent_by_name ?? null } : null,
+    via: row.via,
+    auto: !!row.care_send_id,
+    msgType: row.msg_type,
+    text: row.text && (canSeePhone ? row.text : maskPhones(row.text)),
+    attachment,
+    ts: row.ts,
+  };
+}
+
+export const MESSAGE_SELECT = `SELECT m.*, u.display_name AS sent_by_name FROM messages m LEFT JOIN users u ON u.id = m.sent_by_user_id`;
+
+export function loadConversationFor(db: DB, viewer: Viewer, conversationId: number) {
+  const perms = conversationPerms(db, viewer, conversationId);
+  if (!perms.visible) return null;
+  const row = db
+    .prepare(
+      `SELECT c.*, z.display_name AS account_name FROM conversations c JOIN zalo_accounts z ON z.id = c.zalo_account_id WHERE c.id = ?`,
+    )
+    .get(conversationId) as ConversationRow | undefined;
+  if (!row) return null;
+  return { row, perms, view: conversationView(db, row, perms) };
+}

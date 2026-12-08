@@ -1,0 +1,15 @@
+{
+  "name": "zps-salekit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:server": "pnpm --filter server dev",
+    "dev:web": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "start": "pnpm --filter server start",
+    "test": "pnpm --filter server test",
+    "typecheck": "pnpm -r typecheck",
+    "create-admin": "pnpm --filter server create-admin"
+  },
+  "packageManager": "pnpm@11.0.0"
+}

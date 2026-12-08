@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "salekit-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=.env.demo",
+        "server/src/index.ts"
+      ],
+      "port": 4000
+    },
+    {
+      "name": "salekit-media",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=docs/_media/media.env",
+        "server/src/index.ts"
+      ],
+      "port": 4100
+    }
+  ]
+}
