@@ -26,9 +26,10 @@ type Store = { scope: Scope; tx?: TxHolder };
 
 const als = new AsyncLocalStorage<Store>();
 const SYSTEM: Scope = { kind: "system" };
+let defaultScope: Scope = SYSTEM;
 
 export function currentScope(): Scope {
-  return als.getStore()?.scope ?? SYSTEM;
+  return als.getStore()?.scope ?? defaultScope;
 }
 /** Đơn vị của phạm vi hiện tại (null nếu là system/none). */
 export function currentUnitId(): number | null {
@@ -40,6 +41,13 @@ export function runInUnit<T>(unitId: number, fn: () => T): T {
 }
 export function runAsSystem<T>(fn: () => T): T {
   return als.run({ scope: SYSTEM }, fn);
+}
+/**
+ * Phạm vi dùng khi mã chạy ngoài mọi phạm vi (mặc định: system). Chỉ test đặt lại thành một đơn vị;
+ * ứng dụng thật không gọi hàm này.
+ */
+export function setDefaultScope(scope: Scope) {
+  defaultScope = scope;
 }
 
 /** Store phạm vi cho một yêu cầu HTTP (đổi được sau khi xác thực). */
@@ -196,7 +204,7 @@ export class Database {
     const store = als.getStore();
     const tx = store?.tx;
     if (tx && !tx.done) return fn(tx.client);
-    const scope = store?.scope ?? SYSTEM;
+    const scope = store?.scope ?? defaultScope;
     const client = await this.pool.connect();
     try {
       const key = scopeKey(scope);
@@ -214,7 +222,7 @@ export class Database {
   async tx<T>(fn: () => Promise<T>): Promise<T> {
     const store = als.getStore();
     if (store?.tx && !store.tx.done) return fn();
-    const scope = store?.scope ?? SYSTEM;
+    const scope = store?.scope ?? defaultScope;
     const client = await this.pool.connect();
     const holder: TxHolder = { client, done: false };
     let broken = false;

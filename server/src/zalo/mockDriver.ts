@@ -362,20 +362,27 @@ export function createMockDriver(opts: { traffic: boolean; scanDelayMs?: number;
   const scanDelay = opts.scanDelayMs ?? 4000;
   return {
     name: "mock",
-    async loginQR(onEvent: (e: LinkEvent) => void, signal: AbortSignal): Promise<LinkResult> {
-      const usedNames = await (opts.usedNames?.() ?? []);
+    loginQR(onEvent: (e: LinkEvent) => void, signal: AbortSignal): Promise<LinkResult> {
       return new Promise((resolve, reject) => {
         const n = Math.floor(Math.random() * 900 + 100);
+        const profile: AccountProfile = { uid: `mock-acc-${n}`, name: `Zalo thử nghiệm ${n}`, avatar: null, phone: `0909000${n}` };
         // Tên demo đầu tiên chưa có trong hệ thống (không bị trùng kể cả sau khi khởi động lại).
-        const used = new Set(usedNames);
-        const name = DEMO_ACCOUNT_NAMES.find((x) => !used.has(x)) ?? `Zalo thử nghiệm ${n}`;
-        const profile: AccountProfile = { uid: `mock-acc-${n}`, name, avatar: null, phone: `0909000${n}` };
+        const named = Promise.resolve(opts.usedNames?.() ?? [])
+          .then((names) => {
+            const used = new Set(names);
+            profile.name = DEMO_ACCOUNT_NAMES.find((x) => !used.has(x)) ?? profile.name;
+          })
+          .catch(() => {});
         onEvent({ type: "qr", image: qrSvg(profile.uid) });
-        const t1 = setTimeout(() => onEvent({ type: "scanned", name: profile.name, avatar: null }), scanDelay / 2);
+        const t1 = setTimeout(() => void named.then(() => onEvent({ type: "scanned", name: profile.name, avatar: null })), scanDelay / 2);
         const t2 = setTimeout(() => {
-          const session = new MockSession(profile, opts.traffic);
-          resolve({ session, credentials: session.exportCredentials() });
+          void named.then(() => {
+            if (signal.aborted) return;
+            const session = new MockSession(profile, opts.traffic);
+            resolve({ session, credentials: session.exportCredentials() });
+          });
         }, scanDelay);
+
         signal.addEventListener("abort", () => {
           clearTimeout(t1);
           clearTimeout(t2);

@@ -2,15 +2,18 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { buildApp } from "../src/app.ts";
 import { createSecretBox, createTokenService, hashPassword } from "../src/crypto.ts";
-import { now, openDb } from "../src/db.ts";
+import { now } from "../src/db.ts";
 import { ZaloManager } from "../src/zalo/manager.ts";
 import { createMockDriver, MockSession } from "../src/zalo/mockDriver.ts";
+import { testDb } from "./helpers/pg.ts";
+
+const tdb = await testDb();
 
 const SECRET = "test-secret-test-secret-test-secret!!";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("Quản lý & xác nhận mã ưu đãi – API", () => {
-  const db = openDb(":memory:");
+  const db = tdb.db;
   const manager = new ZaloManager(db, createMockDriver({ traffic: false, scanDelayMs: 20 }), createSecretBox(SECRET), () => {});
   let app: Awaited<ReturnType<typeof buildApp>>;
   const tok: Record<string, string> = {};
@@ -28,11 +31,11 @@ describe("Quản lý & xác nhận mã ưu đãi – API", () => {
     }
     return { status: res.statusCode, json, body: res.body, headers: res.headers };
   };
-  const purchases = () => (db.prepare("SELECT COUNT(*) AS n FROM purchases WHERE conversation_id = ?").get(conv) as { n: number }).n;
+  const purchases = async () => (await db.prepare("SELECT COUNT(*) AS n FROM purchases WHERE conversation_id = ?").get(conv) as { n: number }).n;
 
   before(async () => {
     app = await buildApp({ db, manager, tokens: createTokenService(SECRET), tokenTtlHours: 1, revokeRealtime: () => {} });
-    db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
+    await db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
     tok.boss = (await call(null, "POST", "/api/auth/login", { username: "boss", password: "boss-password" })).json.token;
     const ids: Record<string, number> = {};
     for (const u of ["sale", "viewer", "cashier"]) {
@@ -56,15 +59,17 @@ describe("Quản lý & xác nhận mã ưu đãi – API", () => {
     await call("boss", "PUT", `/api/staff/${ids.cashier}/access`, access({ unassigned: false, send: false, redeem: true }));
     (manager.getSession(accountId) as MockSession).simulateIncoming("u-hoa", "Chào shop", "Đỗ Thị Hoa", 0, "0906000001");
     await sleep(20);
-    conv = (db.prepare("SELECT id FROM conversations WHERE thread_type = 0").get() as { id: number }).id;
+    await manager.idle();
+    conv = (await db.prepare("SELECT id FROM conversations WHERE thread_type = 0").get() as { id: number }).id;
     const v = await call("boss", "POST", `/api/conversations/${conv}/vouchers`, { kind: "amount", value: 50000, validDays: 30, minSpendVnd: 200000, note: "Khách quen" });
     assert.equal(v.status, 200);
     code = v.json.code;
   });
 
   after(async () => {
-    manager.shutdown();
+    await manager.shutdown();
     await app.close();
+    await tdb.close();
   });
 
   it("phân quyền tra mã: không thấy khách → 404; chỉ xem → không xác nhận được; thu ngân → xác nhận được", async () => {
@@ -99,7 +104,7 @@ describe("Quản lý & xác nhận mã ưu đãi – API", () => {
       r.json.events.map((e: { action: string }) => e.action),
       ["issued", "redeemed"],
     );
-    assert.equal(purchases(), 1);
+    assert.equal((await purchases()), 1);
     assert.equal((await call("cashier", "POST", `/api/vouchers/${code}/redeem`, { billVnd: 300000 })).status, 409);
   });
 
@@ -120,7 +125,7 @@ describe("Quản lý & xác nhận mã ưu đãi – API", () => {
     assert.equal(r.status, 200);
     assert.equal(r.json.status, "issued");
     assert.equal(r.json.discountVnd, null);
-    assert.equal(purchases(), 0);
+    assert.equal((await purchases()), 0);
     const last = r.json.events.at(-1);
     assert.equal(last.action, "unredeemed");
     assert.equal(last.detail.reason, "Thu ngân bấm nhầm khách");
@@ -129,7 +134,7 @@ describe("Quản lý & xác nhận mã ưu đãi – API", () => {
   });
 
   it("gia hạn mã hết hạn, huỷ mã; mã đã huỷ không gia hạn/dùng được", async () => {
-    db.prepare("UPDATE vouchers SET expires_at = ? WHERE code = ?").run(now() - 1000, code);
+    await db.prepare("UPDATE vouchers SET expires_at = ? WHERE code = ?").run(now() - 1000, code);
     assert.equal((await call("boss", "GET", `/api/vouchers/${code}`)).json.status, "expired");
     assert.equal((await call("cashier", "POST", `/api/vouchers/${code}/redeem`, { billVnd: 300000 })).status, 409);
     assert.equal((await call("boss", "POST", `/api/vouchers/${code}/extend`, { days: 0 })).status, 400);

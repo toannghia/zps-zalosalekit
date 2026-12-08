@@ -101,7 +101,8 @@ export class CareEngine {
   private nextAllowed = new Map<number, number>();
   private failStreak = new Map<number, number>();
   private timers: NodeJS.Timeout[] = [];
-  private draining = false;
+  private drainTail: Promise<void> = Promise.resolve();
+  private drainWaiting: Promise<{ sent: number }> | null = null;
   /** Lấy (hoặc tạo) mã giới thiệu của khách — do ReferralService gắn vào. */
   referralCodeOf: ((conversationId: number) => Promise<string>) | null = null;
 
@@ -484,15 +485,21 @@ export class CareEngine {
   // ---------------- Gửi ----------------
 
   /** Gửi các tin đến hạn (lần lượt từng đơn vị, mỗi đơn vị theo cài đặt riêng). */
-  async drain() {
-    if (this.draining) return { sent: 0 };
-    this.draining = true;
-    try {
+  drain(): Promise<{ sent: number }> {
+    // Các lượt gửi chạy nối tiếp: gọi khi đang có lượt chạy thì chờ lượt đó xong rồi chạy lượt mới
+    // (nhiều lời gọi trong lúc chờ dùng chung một lượt).
+    if (this.drainWaiting) return this.drainWaiting;
+    const p = this.drainTail.then(async () => {
+      this.drainWaiting = null;
       const sent = await eachUnit(this.db, () => this.drainUnit());
       return { sent: sent.reduce((a, b) => a + b, 0) };
-    } finally {
-      this.draining = false;
-    }
+    });
+    this.drainWaiting = p;
+    this.drainTail = p.then(
+      () => {},
+      () => {},
+    );
+    return p;
   }
 
   private async drainUnit() {

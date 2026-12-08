@@ -3,15 +3,18 @@ import { after, before, describe, it } from "node:test";
 import { buildApp } from "../src/app.ts";
 import { GroupService } from "../src/groups/service.ts";
 import { createSecretBox, createTokenService, hashPassword } from "../src/crypto.ts";
-import { now, openDb } from "../src/db.ts";
+import { now } from "../src/db.ts";
 import { ZaloManager } from "../src/zalo/manager.ts";
 import { createMockDriver, MockSession } from "../src/zalo/mockDriver.ts";
+import { testDb } from "./helpers/pg.ts";
+
+const tdb = await testDb();
 
 const SECRET = "test-secret-test-secret-test-secret!!";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("Quản lý nhóm Zalo – API (mock Zalo)", () => {
-  const db = openDb(":memory:");
+  const db = tdb.db;
   const manager = new ZaloManager(db, createMockDriver({ traffic: false, scanDelayMs: 20 }), createSecretBox(SECRET), () => {});
   let T = Date.now();
   const groups = new GroupService(db, manager, { now: () => T, random: () => 0 });
@@ -29,7 +32,7 @@ describe("Quản lý nhóm Zalo – API (mock Zalo)", () => {
 
   before(async () => {
     app = await buildApp({ db, manager, groups, tokens: createTokenService(SECRET), tokenTtlHours: 1, revokeRealtime: () => {} });
-    db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
+    await db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
     tok.boss = (await call(null, "POST", "/api/auth/login", { username: "boss", password: "boss-password" })).json.token;
     const ids: Record<string, number> = {};
     for (const u of ["sale", "mod"]) {
@@ -50,13 +53,16 @@ describe("Quản lý nhóm Zalo – API (mock Zalo)", () => {
     await call("boss", "PUT", `/api/staff/${ids.mod}/access`, access(true));
     // Khách nhắn riêng (để thêm vào nhóm theo SĐT / theo hội thoại)
     session.simulateIncoming("u-lan", "Chào shop", "Ngô Thị Lan", 0, "0905000001");
+    await manager.idle();
     session.simulateIncoming("u-minh", "Chào shop", "Trịnh Minh", 0, "0905000002");
+    await manager.idle();
     await sleep(20);
   });
 
   after(async () => {
-    manager.shutdown();
+    await manager.shutdown();
     await app.close();
+    await tdb.close();
   });
 
   it("đồng bộ danh sách nhóm; nhân viên thấy nhóm theo quyền", async () => {
@@ -87,7 +93,7 @@ describe("Quản lý nhóm Zalo – API (mock Zalo)", () => {
   });
 
   it("thêm thành viên theo SĐT và theo hội thoại; giới hạn mỗi ngày; ghi nhật ký", async () => {
-    const lan = (db.prepare("SELECT id FROM conversations WHERE thread_id = 'u-lan'").get() as { id: number }).id;
+    const lan = (await db.prepare("SELECT id FROM conversations WHERE thread_id = 'u-lan'").get() as { id: number }).id;
     const r = await call("mod", "POST", `/api/conversations/${g.vip}/group/members`, { phones: ["0905 000 002", "0999999999"], conversationIds: [lan] });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.deepEqual(r.json.ok.sort(), ["u-lan", "u-minh"]);
@@ -131,7 +137,7 @@ describe("Quản lý nhóm Zalo – API (mock Zalo)", () => {
 
   it("đổi tên, cài đặt, link mời", async () => {
     assert.equal((await call("mod", "PUT", `/api/conversations/${g.vip}/group/name`, { name: "VIP 2027" })).status, 200);
-    assert.equal((db.prepare("SELECT name FROM conversations WHERE id = ?").get(g.vip) as { name: string }).name, "VIP 2027");
+    assert.equal((await db.prepare("SELECT name FROM conversations WHERE id = ?").get(g.vip) as { name: string }).name, "VIP 2027");
     const s = await call("mod", "PUT", `/api/conversations/${g.vip}/group/settings`, { lockSendMsg: true, joinAppr: false, nope: true });
     assert.equal(s.json.lockSendMsg, true);
     assert.equal(s.json.joinAppr, false);
@@ -153,12 +159,12 @@ describe("Quản lý nhóm Zalo – API (mock Zalo)", () => {
   });
 
   it("tạo nhóm mới từ khách đã nhắn riêng", async () => {
-    const lan = (db.prepare("SELECT id FROM conversations WHERE thread_id = 'u-lan'").get() as { id: number }).id;
+    const lan = (await db.prepare("SELECT id FROM conversations WHERE thread_id = 'u-lan'").get() as { id: number }).id;
     assert.equal((await call("mod", "POST", "/api/groups", { zaloAccountId: accountId, name: "X", conversationIds: [lan] })).status, 403);
     const r = await call("boss", "POST", "/api/groups", { zaloAccountId: accountId, name: "Lớp chăm sóc da tháng 12", conversationIds: [lan], phones: ["0905000002"] });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     g.created = r.json.conversationId;
-    const c = db.prepare("SELECT thread_type, name FROM conversations WHERE id = ?").get(g.created) as { thread_type: number; name: string };
+    const c = await db.prepare("SELECT thread_type, name FROM conversations WHERE id = ?").get(g.created) as { thread_type: number; name: string };
     assert.deepEqual({ ...c }, { thread_type: 1, name: "Lớp chăm sóc da tháng 12" });
     assert.equal((await members(g.created)).length, 3);
   });
@@ -189,7 +195,7 @@ describe("Quản lý nhóm Zalo – API (mock Zalo)", () => {
     assert.equal(d.sent, 3);
     assert.equal(d.status, "done");
     await sleep(80);
-    const msg = db.prepare("SELECT sent_by_user_id, text FROM messages WHERE conversation_id = ? AND direction = 'out' ORDER BY id DESC").get(g.vip) as {
+    const msg = await db.prepare("SELECT sent_by_user_id, text FROM messages WHERE conversation_id = ? AND direction = 'out' ORDER BY id DESC").get(g.vip) as {
       sent_by_user_id: number;
       text: string;
     };

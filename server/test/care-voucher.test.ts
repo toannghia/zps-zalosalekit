@@ -6,9 +6,12 @@ import { newReferralCode, ReferralService, validateReferral } from "../src/care/
 import { buildSegments, DAY, vnDayStart, vnParts } from "../src/care/segments.ts";
 import { checkRedeem, describeOffer, expiryFor, fillVoucher, validateSpec, VOUCHER_TOKEN, type VoucherState } from "../src/care/voucher.ts";
 import { createSecretBox, createTokenService, hashPassword } from "../src/crypto.ts";
-import { now, openDb } from "../src/db.ts";
+import { now } from "../src/db.ts";
 import { ZaloManager } from "../src/zalo/manager.ts";
 import { createMockDriver, MockSession } from "../src/zalo/mockDriver.ts";
+import { testDb } from "./helpers/pg.ts";
+
+const tdb = await testDb();
 
 const SECRET = "test-secret-test-secret-test-secret!!";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -76,7 +79,7 @@ describe("Voucher & giới thiệu – hàm thuần", () => {
 });
 
 describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
-  const db = openDb(":memory:");
+  const db = tdb.db;
   const manager = new ZaloManager(db, createMockDriver({ traffic: false, scanDelayMs: 20 }), createSecretBox(SECRET), () => {});
   let T = vnAt(Date.now() + 10 * DAY, 10);
   const care = new CareEngine(db, manager, { now: () => T, random: () => 0 });
@@ -97,11 +100,11 @@ describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
     }
     await sleep(80);
   };
-  const vouchersOf = (k: string) => db.prepare("SELECT * FROM vouchers WHERE conversation_id = ? ORDER BY id").all(conv[k]!) as { code: string; status: string; rule_id: number | null; void_reason: string | null }[];
+  const vouchersOf = async (k: string) => await db.prepare("SELECT * FROM vouchers WHERE conversation_id = ? ORDER BY id").all(conv[k]!) as { code: string; status: string; rule_id: number | null; void_reason: string | null }[];
 
   before(async () => {
     app = await buildApp({ db, manager, care, referral, tokens: createTokenService(SECRET), tokenTtlHours: 1, revokeRealtime: () => {} });
-    db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
+    await db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
     tok.boss = (await call(null, "POST", "/api/auth/login", { username: "boss", password: "boss-password" })).json.token;
     const ids: Record<string, number> = {};
     for (const u of ["sale", "ktv"]) {
@@ -124,7 +127,8 @@ describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
       ["dung", "Phạm Thu Dung", "0902000004"],
     ] as const) session.simulateIncoming(`t-${k}`, "Chào shop", name, 0, phone);
     await sleep(20);
-    for (const r of db.prepare("SELECT id, thread_id FROM conversations").all() as { id: number; thread_id: string }[]) conv[r.thread_id.replace("t-", "")] = r.id;
+    await manager.idle();
+    for (const r of await db.prepare("SELECT id, thread_id FROM conversations").all() as { id: number; thread_id: string }[]) conv[r.thread_id.replace("t-", "")] = r.id;
 
     const svc = (await call("boss", "POST", "/api/care/services", { name: "Chăm sóc da", recallDays: 400 })).json.id;
     // An: 2 lần mua, lần cuối 100 ngày trước → "lâu chưa quay lại 90–179" (không phải "mới mua 1 lần")
@@ -134,8 +138,9 @@ describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
   });
 
   after(async () => {
-    manager.shutdown();
+    await manager.shutdown();
     await app.close();
+    await tdb.close();
   });
 
   it("kịch bản có ưu đãi: bắt buộc {voucher} trong mọi biến thể; ưu đãi sai bị từ chối", async () => {
@@ -145,7 +150,7 @@ describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
     assert.equal((await call("boss", "POST", "/api/care/rules", { ...base, variants: ["Mã {voucher}"], voucher: { kind: "percent", value: 70 } })).status, 400);
     const pv = await call("boss", "POST", "/api/care/preview", { segment: "dormant_90", variants: ["{ten} ơi, tặng mã {voucher} ({uu_dai}) hạn {han_dung}"], voucher: { kind: "percent", value: 20, validDays: 30 } });
     assert.match(pv.json.members[0].text, /^An ơi, tặng mã ZPS-XXXXXX \(giảm 20%\) hạn \d\d\/\d\d\/\d{4}$/);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM vouchers").get()!.n, 0, "xem trước không phát mã");
+    assert.equal(((await db.prepare("SELECT COUNT(*) AS n FROM vouchers").get()) as { n: number }).n, 0, "xem trước không phát mã");
   });
 
   it("đầu-cuối 'lâu chưa quay lại': mã chỉ được phát khi tin thật sự gửi, tin chờ không lộ mã", async () => {
@@ -159,13 +164,13 @@ describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
     assert.equal(r.status, 200, JSON.stringify(r.json));
     T = vnAt(T, 22); // giờ yên lặng: xếp hàng nhưng chưa gửi
     assert.equal((await call("boss", "POST", "/api/care/tick")).json.queued, 1);
-    assert.equal(vouchersOf("an").length, 0, "chưa gửi thì chưa phát mã");
+    assert.equal((await vouchersOf("an")).length, 0, "chưa gửi thì chưa phát mã");
     const queued = (await call("boss", "GET", "/api/care/sends?status=queued")).json;
     assert.match(queued[0].text, /\[mã ưu đãi\]/);
 
     T = vnAt(T + DAY, 10);
     await drainAll();
-    const vs = vouchersOf("an");
+    const vs = await vouchersOf("an");
     assert.equal(vs.length, 1);
     assert.equal(vs[0]!.status, "issued");
     const msg = (await call("boss", "GET", `/api/conversations/${conv.an}/messages`)).json.at(-1);
@@ -173,7 +178,7 @@ describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
     assert.ok(msg.text.includes(vs[0]!.code), msg.text);
     assert.match(msg.text, /giảm 20%/);
     assert.ok(!msg.text.includes("⟦"));
-    const send = db.prepare("SELECT voucher_code, text FROM care_sends WHERE conversation_id = ?").get(conv.an) as { voucher_code: string; text: string };
+    const send = await db.prepare("SELECT voucher_code, text FROM care_sends WHERE conversation_id = ?").get(conv.an) as { voucher_code: string; text: string };
     assert.equal(send.voucher_code, vs[0]!.code);
   });
 
@@ -194,14 +199,14 @@ describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
     T += 60_000;
     await care.drain();
     session.sendText = original;
-    assert.deepEqual(vouchersOf("binh").map((v) => v.status), ["void"]);
+    assert.deepEqual((await vouchersOf("binh")).map((v) => v.status), ["void"]);
     T += 15 * 60_000;
     await drainAll();
-    assert.deepEqual(vouchersOf("binh").map((v) => v.status), ["void", "issued"]);
+    assert.deepEqual((await vouchersOf("binh")).map((v) => v.status), ["void", "issued"]);
   });
 
   it("nhân viên tra và dùng mã cho khách mình thấy; mã chỉ dùng 1 lần; người không có quyền không thấy", async () => {
-    const code = vouchersOf("an")[0]!.code;
+    const code = (await vouchersOf("an"))[0]!.code;
     assert.equal((await call("ktv", "GET", `/api/vouchers/${code}`)).status, 404);
     const look = await call("sale", "GET", `/api/vouchers/${code.toLowerCase()}`);
     assert.equal(look.status, 200);
@@ -223,12 +228,12 @@ describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
   it("cấp mã thủ công, huỷ mã, mã hết hạn không dùng được", async () => {
     assert.equal((await call("sale", "POST", `/api/conversations/${conv.dung}/vouchers`, { kind: "percent", value: 10 })).status, 403);
     const m = await call("boss", "POST", `/api/conversations/${conv.dung}/vouchers`, { kind: "percent", value: 10, validDays: 1, note: "Khách VIP" });
-    assert.equal(m.status, 200);
+    assert.equal(m.status, 200, JSON.stringify(m.json));
     const m2 = (await call("boss", "POST", `/api/conversations/${conv.dung}/vouchers`, { kind: "amount", value: 20000 })).json;
     assert.equal((await call("boss", "POST", `/api/vouchers/${m2.code}/void`, { reason: "Cấp nhầm" })).json.status, "void");
     assert.equal((await call("sale", "POST", `/api/vouchers/${m2.code}/redeem`, { billVnd: 100000 })).status, 409);
     T += 3 * DAY;
-    care.expireVouchers();
+    await care.expireVouchers();
     assert.equal((await call("boss", "GET", `/api/vouchers/${m.json.code}`)).json.status, "expired");
     assert.equal((await call("sale", "POST", `/api/vouchers/${m.json.code}/redeem`, { billVnd: 100000 })).status, 409);
   });
@@ -246,23 +251,23 @@ describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
     const ok = await call("sale", "POST", `/api/conversations/${conv.chau}/referral`, { code: code.toLowerCase() });
     assert.equal(ok.status, 200, JSON.stringify(ok.json));
     assert.equal(ok.json.referredBy.referrerName, "Nguyễn Văn An");
-    assert.equal(vouchersOf("chau").length, 1, "voucher chào mừng");
+    assert.equal((await vouchersOf("chau")).length, 1, "voucher chào mừng");
     assert.equal((await call("sale", "POST", `/api/conversations/${conv.chau}/referral`, { code })).status, 409, "không ghi nhận 2 lần");
     assert.equal((await call("sale", "POST", `/api/conversations/${conv.dung}/referral`, { code })).status, 409, "quá 1 lượt/tháng");
 
-    const before = vouchersOf("an").length;
+    const before = (await vouchersOf("an")).length;
     const bought = await call("sale", "POST", `/api/conversations/${conv.chau}/purchases`, { date: isoVn(Date.now() - DAY) });
     assert.equal(bought.status, 200, JSON.stringify(bought.json));
-    assert.equal(vouchersOf("an").length, before + 1, "người giới thiệu nhận voucher cảm ơn");
+    assert.equal((await vouchersOf("an")).length, before + 1, "người giới thiệu nhận voucher cảm ơn");
     const info = (await call("sale", "GET", `/api/conversations/${conv.an}/referral`)).json;
     assert.equal(info.referred[0].status, "rewarded");
     // Mua lần 2 không thưởng thêm
     await call("sale", "POST", `/api/conversations/${conv.chau}/purchases`, { date: isoVn(Date.now() - DAY) });
-    assert.equal(vouchersOf("an").length, before + 1);
+    assert.equal((await vouchersOf("an")).length, before + 1);
   });
 
   it("webhook POS: cần khoá; tạo lần mua theo SĐT, dùng mã ưu đãi, không trùng khi gửi lại", async () => {
-    const orders = [{ ref: "HD-001", phone: "+84 902 000 003", service: "Gội đầu", amountVnd: 300000, date: isoVn(Date.now() - DAY), voucherCode: vouchersOf("chau")[0]!.code }];
+    const orders = [{ ref: "HD-001", phone: "+84 902 000 003", service: "Gội đầu", amountVnd: 300000, date: isoVn(Date.now() - DAY), voucherCode: (await vouchersOf("chau"))[0]!.code }];
     assert.equal((await call(null, "POST", "/api/integrations/purchases", { orders })).status, 401);
     assert.equal((await call("sale", "POST", "/api/care/integration/token")).status, 403);
     const key = (await call("boss", "POST", "/api/care/integration/token")).json.token as string;
@@ -271,7 +276,7 @@ describe("Voucher, giới thiệu bạn bè, POS – API (mock Zalo)", () => {
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.deepEqual(r.json.results.map((x: { status: string }) => x.status), ["created", "no_customer", "invalid"]);
     assert.equal(r.json.results[0].voucher, "redeemed");
-    assert.equal(vouchersOf("chau")[0]!.status, "redeemed");
+    assert.equal((await vouchersOf("chau"))[0]!.status, "redeemed");
     const again = await call(null, "POST", "/api/integrations/purchases", { orders }, { "x-api-key": key });
     assert.equal(again.json.results[0].status, "duplicate");
     // Tạo khoá mới thì khoá cũ hết hiệu lực

@@ -112,9 +112,12 @@ export class ZaloManager {
   async shutdown() {
     if (this.persistTimer) clearInterval(this.persistTimer);
     await this.persistAll();
-    for (const s of this.sessions.values()) s.stop();
+    // Bỏ khỏi danh sách trước khi dừng: sự kiện "mất kết nối" lúc dừng không ghi vào database nữa
+    const all = [...this.sessions.values()];
     this.sessions.clear();
+    for (const s of all) s.stop();
     for (const l of this.links.values()) l.ctrl.abort();
+    await this.idle();
   }
 
   /** Chờ xử lý xong các tin đến đang trong hàng đợi (dùng trong test). */

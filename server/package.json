@@ -6,7 +6,7 @@
     "dev": "node --watch --env-file-if-exists=../.env src/index.ts",
     "start": "node --env-file-if-exists=../.env src/index.ts",
     "create-admin": "node --env-file-if-exists=../.env src/cli/createAdmin.ts",
-    "test": "node --test test/",
+    "test": "node --env-file-if-exists=../.env --test test/",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {

@@ -2,17 +2,20 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { buildApp } from "../src/app.ts";
 import { createSecretBox, createTokenService, hashPassword } from "../src/crypto.ts";
-import { now, openDb } from "../src/db.ts";
+import { now } from "../src/db.ts";
 import { maskPhones } from "../src/permissions.ts";
 import { normalize } from "../src/routes/keywords.ts";
 import { ZaloManager } from "../src/zalo/manager.ts";
 import { createMockDriver, MockSession } from "../src/zalo/mockDriver.ts";
+import { testDb } from "./helpers/pg.ts";
+
+const tdb = await testDb();
 
 const SECRET = "test-secret-test-secret-test-secret!!";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("Phân quyền chat Zalo", () => {
-  const db = openDb(":memory:");
+  const db = tdb.db;
   const events: { userId: number; event: string; payload: unknown }[] = [];
   const revoked: number[] = [];
   const manager = new ZaloManager(db, createMockDriver({ traffic: false, scanDelayMs: 20 }), createSecretBox(SECRET), (userId, event, payload) =>
@@ -37,7 +40,7 @@ describe("Phân quyền chat Zalo", () => {
 
   before(async () => {
     app = await buildApp({ db, manager, tokens: createTokenService(SECRET), tokenTtlHours: 1, revokeRealtime: (id) => revoked.push(id) });
-    db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(
+    await db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(
       hashPassword("boss-password"),
       now(),
     );
@@ -54,8 +57,9 @@ describe("Phân quyền chat Zalo", () => {
   });
 
   after(async () => {
-    manager.shutdown();
+    await manager.shutdown();
     await app.close();
+    await tdb.close();
   });
 
   it("đăng nhập sai bị từ chối, chưa đăng nhập thì 401", async () => {
@@ -84,7 +88,7 @@ describe("Phân quyền chat Zalo", () => {
     assert.equal(accounts[0].status, "connected");
     assert.equal(accounts[0].hasSession, true);
     // Phiên được lưu ở dạng mã hoá, không phải JSON thô.
-    const raw = db.prepare("SELECT credentials_enc FROM zalo_accounts WHERE id = ?").get(accountId) as { credentials_enc: string };
+    const raw = await db.prepare("SELECT credentials_enc FROM zalo_accounts WHERE id = ?").get(accountId) as { credentials_enc: string };
     assert.ok(raw.credentials_enc.startsWith("v1."));
     session = manager.getSession(accountId) as MockSession;
   });
@@ -99,7 +103,9 @@ describe("Phân quyền chat Zalo", () => {
 
   it("khách nhắn tới → chỉ người được phép mới thấy", async () => {
     session.simulateIncoming("mock-c1", "Chào shop, SĐT mình 0901 234 567", "Nguyễn Văn An");
+    await manager.idle();
     session.simulateIncoming("mock-c2", "Cho mình đặt lịch", "Trần Thị Bình");
+    await manager.idle();
     await sleep(5);
 
     assert.equal((await convsOf("boss")).length, 2);
@@ -181,6 +187,7 @@ describe("Phân quyền chat Zalo", () => {
       text: "Gửi từ điện thoại",
       attachment: null,
     });
+    await manager.idle();
     const msgs = (await call("boss", "GET", `/api/conversations/${c1.id}/messages`)).json as { text: string; via: string; sentBy: unknown }[];
     const m = msgs.find((x) => x.text === "Gửi từ điện thoại")!;
     assert.equal(m.via, "native");

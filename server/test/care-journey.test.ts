@@ -6,9 +6,12 @@ import { CareEngine } from "../src/care/engine.ts";
 import { ReferralService } from "../src/care/referral.ts";
 import { DAY, journeyDue, vnDayStart, type SegConversation } from "../src/care/segments.ts";
 import { createSecretBox, createTokenService, hashPassword } from "../src/crypto.ts";
-import { now, openDb } from "../src/db.ts";
+import { now } from "../src/db.ts";
 import { ZaloManager } from "../src/zalo/manager.ts";
 import { createMockDriver, MockSession } from "../src/zalo/mockDriver.ts";
+import { testDb } from "./helpers/pg.ts";
+
+const tdb = await testDb();
 
 const SECRET = "test-secret-test-secret-test-secret!!";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -64,7 +67,7 @@ describe("Gộp khách & chuỗi tin – hàm thuần", () => {
 });
 
 describe("Gộp khách theo SĐT, chuỗi tin, cảm ơn người giới thiệu – API (mock Zalo)", () => {
-  const db = openDb(":memory:");
+  const db = tdb.db;
   const manager = new ZaloManager(db, createMockDriver({ traffic: false, scanDelayMs: 20 }), createSecretBox(SECRET), () => {});
   let T = vnDayStart(Date.now() + 10 * DAY) + 10 * H;
   const care = new CareEngine(db, manager, { now: () => T, random: () => 0 });
@@ -86,8 +89,8 @@ describe("Gộp khách theo SĐT, chuỗi tin, cảm ơn người giới thiệu
     }
     await sleep(80);
   };
-  const sendsOf = (ids: number[]) =>
-    db.prepare(`SELECT * FROM care_sends WHERE conversation_id IN (${ids.join(",")}) ORDER BY id`).all() as {
+  const sendsOf = async (ids: number[]) =>
+    await db.prepare(`SELECT * FROM care_sends WHERE conversation_id IN (${ids.join(",")}) ORDER BY id`).all() as {
       id: number;
       conversation_id: number;
       rule_id: number;
@@ -112,15 +115,16 @@ describe("Gộp khách theo SĐT, chuỗi tin, cảm ơn người giới thiệu
   const incoming = async (account: string, thread: string, text: string, name: string, phone: string | null = null) => {
     sess[account]!.simulateIncoming(thread, text, name, 0, phone);
     await sleep(20);
-    const id = (db.prepare("SELECT id FROM conversations WHERE zalo_account_id = ? AND thread_id = ?").get(acc[account]!, thread) as { id: number }).id;
-    db.prepare("UPDATE messages SET ts = ? WHERE id = (SELECT MAX(id) FROM messages WHERE conversation_id = ?)").run(T, id);
-    db.prepare("UPDATE conversations SET last_inbound_at = ?, last_message_at = ? WHERE id = ?").run(T, T, id);
+    await manager.idle();
+    const id = (await db.prepare("SELECT id FROM conversations WHERE zalo_account_id = ? AND thread_id = ?").get(acc[account]!, thread) as { id: number }).id;
+    await db.prepare("UPDATE messages SET ts = ? WHERE id = (SELECT MAX(id) FROM messages WHERE conversation_id = ?)").run(T, id);
+    await db.prepare("UPDATE conversations SET last_inbound_at = ?, last_message_at = ? WHERE id = ?").run(T, T, id);
     return id;
   };
 
   before(async () => {
     app = await buildApp({ db, manager, care, referral, tokens: createTokenService(SECRET), tokenTtlHours: 1, revokeRealtime: () => {} });
-    db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
+    await db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
     tok.boss = (await call(null, "POST", "/api/auth/login", { username: "boss", password: "boss-password" })).json.token;
     const saleId = (await call("boss", "POST", "/api/staff", { username: "sale", displayName: "sale", password: "password123" })).json.id;
     tok.sale = (await call(null, "POST", "/api/auth/login", { username: "sale", password: "password123" })).json.token;
@@ -139,8 +143,9 @@ describe("Gộp khách theo SĐT, chuỗi tin, cảm ơn người giới thiệu
   });
 
   after(async () => {
-    manager.shutdown();
+    await manager.shutdown();
     await app.close();
+    await tdb.close();
   });
 
   it("gộp khách: hai hội thoại cùng SĐT dùng chung lần mua, ngày sinh, từ chối nhận tin", async () => {
@@ -154,11 +159,11 @@ describe("Gộp khách theo SĐT, chuỗi tin, cảm ơn người giới thiệu
     );
 
     assert.equal((await call("sale", "PATCH", `/api/conversations/${conv.haA}/care`, { birthDate: "1995-03-08", optOut: true })).status, 200);
-    const b = db.prepare("SELECT birth_date, care_opt_out_at FROM conversations WHERE id = ?").get(conv.haB) as { birth_date: string; care_opt_out_at: number | null };
+    const b = await db.prepare("SELECT birth_date, care_opt_out_at FROM conversations WHERE id = ?").get(conv.haB) as { birth_date: string; care_opt_out_at: number | null };
     assert.equal(b.birth_date, "1995-03-08");
     assert.ok(b.care_opt_out_at, "từ chối ở số A thì số B cũng ngưng");
     await call("sale", "PATCH", `/api/conversations/${conv.haA}/care`, { optOut: false });
-    assert.equal((db.prepare("SELECT care_opt_out_at AS t FROM conversations WHERE id = ?").get(conv.haB) as { t: number | null }).t, null);
+    assert.equal((await db.prepare("SELECT care_opt_out_at AS t FROM conversations WHERE id = ?").get(conv.haB) as { t: number | null }).t, null);
   });
 
   it("gộp khách: chỉ MỘT tin tự động qua hội thoại chính; khách nhắn số kia thì huỷ tin chờ", async () => {
@@ -174,16 +179,16 @@ describe("Gộp khách theo SĐT, chuỗi tin, cảm ơn người giới thiệu
     // Tin chờ (đang giờ yên lặng) → khách nhắn qua số A → huỷ
     const rule = (await call("boss", "POST", "/api/care/rules", { name: "Hỏi thăm", segment: "after_purchase", variants: ["{ten} ơi, dùng {dich_vu} ổn không ạ?"], enabled: true })).json;
     T = vnDayStart(T) + 22 * H;
-    assert.equal(care.enqueueAll(), 1);
-    assert.equal(care.enqueueAll(), 0, "không xếp trùng");
+    assert.equal(await care.enqueueAll(), 1);
+    assert.equal(await care.enqueueAll(), 0, "không xếp trùng");
     await care.drain();
     assert.deepEqual(
-      sendsOf([conv.haA, conv.haB]).map((s) => [s.conversation_id, s.status, s.reason]),
+      (await sendsOf([conv.haA, conv.haB])).map((s) => [s.conversation_id, s.status, s.reason]),
       [[conv.haB, "queued", "QUIET_HOURS"]],
     );
     await incoming("A", "t-ha", "Mình ổn nha", "Vũ Thu Hà");
     assert.deepEqual(
-      sendsOf([conv.haA, conv.haB]).map((s) => [s.status, s.reason]),
+      (await sendsOf([conv.haA, conv.haB])).map((s) => [s.status, s.reason]),
       [["cancelled", "CUSTOMER_REPLIED"]],
     );
     await call("boss", "DELETE", `/api/care/rules/${rule.id}`);
@@ -196,7 +201,7 @@ describe("Gộp khách theo SĐT, chuỗi tin, cảm ơn người giới thiệu
     const r = await call(null, "POST", "/api/integrations/purchases", { orders }, { "x-api-key": key });
     assert.equal(r.json.results[0].status, "created");
     assert.equal((await call(null, "POST", "/api/integrations/purchases", { orders }, { "x-api-key": key })).json.results[0].status, "duplicate");
-    const rows = db.prepare(`SELECT conversation_id FROM purchases WHERE source = 'pos'`).all() as { conversation_id: number }[];
+    const rows = await db.prepare(`SELECT conversation_id FROM purchases WHERE source = 'pos'`).all() as { conversation_id: number }[];
     assert.deepEqual(
       rows.map((x) => x.conversation_id),
       [conv.haA],
@@ -247,30 +252,30 @@ describe("Gộp khách theo SĐT, chuỗi tin, cảm ơn người giới thiệu
       [[conv.khoa, 0, "Cảm ơn Khoa đã ghé ạ"]],
     );
 
-    care.enqueueAll();
+    await care.enqueueAll();
     await drainAll();
     assert.deepEqual(
-      sendsOf([conv.khoa]).map((s) => [s.step, s.status]),
+      (await sendsOf([conv.khoa])).map((s) => [s.step, s.status]),
       [[0, "sent"]],
     );
-    care.enqueueAll();
-    assert.equal(sendsOf([conv.khoa]).length, 1, "mỗi bước một lần");
+    await care.enqueueAll();
+    assert.equal((await sendsOf([conv.khoa])).length, 1, "mỗi bước một lần");
 
     T = vnDayStart(T) + 6 * DAY + 10 * H; // D+7
-    care.enqueueAll();
+    await care.enqueueAll();
     await drainAll();
-    const s1 = sendsOf([conv.khoa])[1]!;
+    const s1 = (await sendsOf([conv.khoa]))[1]!;
     assert.equal(s1.step, 1);
     assert.equal(s1.status, "sent");
     assert.match(s1.text, /^Khoa ơi, tặng mã ZPS-[A-Z0-9]{6} \(giảm 15%\) đến \d\d\/\d\d\/\d{4}$/);
-    assert.equal((db.prepare("SELECT rule_id FROM vouchers WHERE code = ?").get(s1.voucher_code) as { rule_id: number }).rule_id, rule.id);
+    assert.equal((await db.prepare("SELECT rule_id FROM vouchers WHERE code = ?").get(s1.voucher_code) as { rule_id: number }).rule_id, rule.id);
 
     T += H;
     await incoming("A", "t-khoa", "Cảm ơn shop", "Đặng Minh Khoa");
     T = vnDayStart(T) + 23 * DAY + 10 * H; // D+30
-    care.enqueueAll();
+    await care.enqueueAll();
     assert.deepEqual(
-      sendsOf([conv.khoa]).map((s) => [s.step, s.status, s.reason]),
+      (await sendsOf([conv.khoa])).map((s) => [s.step, s.status, s.reason]),
       [
         [0, "sent", null],
         [1, "sent", null],
@@ -298,7 +303,7 @@ describe("Gộp khách theo SĐT, chuỗi tin, cảm ơn người giới thiệu
       variants: ["Cảm ơn {ten} đã giới thiệu {ban} ạ! Shop tặng {ten} mã {voucher} ({uu_dai}), dùng đến {han_dung}."],
     });
     assert.equal(rule.status, 200, JSON.stringify(rule.json));
-    assert.equal(care.runRule(rule.json.id), 0, "không quét theo nhóm");
+    assert.equal(await care.runRule(rule.json.id), 0, "không quét theo nhóm");
 
     await call("boss", "PUT", "/api/care/referral/settings", { enabled: true });
     // Hà có 2 hội thoại: dùng chung một mã giới thiệu
@@ -308,21 +313,21 @@ describe("Gộp khách theo SĐT, chuỗi tin, cảm ơn người giới thiệu
     const code = (await call("sale", "GET", `/api/conversations/${conv.khoa}/referral`)).json.code;
     assert.equal((await call("sale", "POST", `/api/conversations/${conv.lan}/referral`, { code })).status, 200);
     await call("sale", "POST", `/api/conversations/${conv.lan}/purchases`, { date: isoVn(Date.now() - DAY) }); // so với giờ thật: lần mua đã xảy ra
-    const thanks = sendsOf([conv.khoa]).filter((s) => s.rule_id === rule.json.id);
+    const thanks = (await sendsOf([conv.khoa])).filter((s) => s.rule_id === rule.json.id);
     assert.equal(thanks.length, 1);
-    const reward = db.prepare("SELECT reward_voucher_code AS c FROM referrals").get() as { c: string };
+    const reward = await db.prepare("SELECT reward_voucher_code AS c FROM referrals").get() as { c: string };
     assert.match(thanks[0]!.text, new RegExp(`^Cảm ơn Khoa đã giới thiệu Ngô Thị Lan ạ! Shop tặng Khoa mã ${reward.c} \\(giảm 50\\.000₫\\), dùng đến \\d\\d/\\d\\d/\\d{4}\\.$`));
     await drainAll();
-    assert.equal(sendsOf([conv.khoa]).find((s) => s.id === thanks[0]!.id)!.status, "sent");
+    assert.equal((await sendsOf([conv.khoa])).find((s) => s.id === thanks[0]!.id)!.status, "sent");
 
     // Tắt kịch bản cảm ơn → vẫn thưởng mã nhưng không nhắn
     await call("boss", "PUT", `/api/care/rules/${rule.json.id}`, { ...rule.json, enabled: false });
-    const n = sendsOf([conv.khoa]).length;
+    const n = (await sendsOf([conv.khoa])).length;
     const dung = await incoming("A", "t-dung", "Chào", "Phạm Dung", "0903000004");
     await call("boss", "PUT", "/api/care/referral/settings", { maxPerMonth: 5 });
     assert.equal((await call("sale", "POST", `/api/conversations/${dung}/referral`, { code })).status, 200);
     await call("sale", "POST", `/api/conversations/${dung}/purchases`, { date: isoVn(Date.now() - DAY) }); // so với giờ thật: lần mua đã xảy ra
-    assert.equal(sendsOf([conv.khoa]).length, n);
-    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM referrals WHERE status = 'rewarded'").get() as { n: number }).n, 2);
+    assert.equal((await sendsOf([conv.khoa])).length, n);
+    assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM referrals WHERE status = 'rewarded'").get() as { n: number }).n, 2);
   });
 });

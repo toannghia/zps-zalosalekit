@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { buildApp } from "../src/app.ts";
 import { createSecretBox, createTokenService, hashPassword } from "../src/crypto.ts";
-import { now, openDb } from "../src/db.ts";
+import { now } from "../src/db.ts";
 import { businessMs, SlaService } from "../src/sla/service.ts";
 import { ZaloManager } from "../src/zalo/manager.ts";
 import { createMockDriver, MockSession } from "../src/zalo/mockDriver.ts";
+import { testDb } from "./helpers/pg.ts";
+
+const tdb = await testDb();
 
 const SECRET = "test-secret-test-secret-test-secret!!";
 const MIN = 60_000;
@@ -33,7 +36,7 @@ describe("businessMs – chỉ tính giờ làm việc", () => {
 });
 
 describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo)", () => {
-  const db = openDb(":memory:");
+  const db = tdb.db;
   const sent: { uid: number; event: string; payload: { conversationId?: number; kind?: string } }[] = [];
   const manager = new ZaloManager(db, createMockDriver({ traffic: false, scanDelayMs: 20 }), createSecretBox(SECRET), (uid, event, payload) =>
     sent.push({ uid, event, payload: payload as { conversationId?: number } }),
@@ -51,8 +54,8 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
     const res = await app.inject({ method: method as "GET", url, payload: payload as object, headers: who ? { authorization: `Bearer ${tok[who]}` } : {} });
     return { status: res.statusCode, json: res.body ? JSON.parse(res.body) : null };
   };
-  const wait = (c: number) =>
-    db.prepare("SELECT * FROM reply_waits WHERE conversation_id = ? ORDER BY id DESC LIMIT 1").get(c) as {
+  const wait = async (c: number) =>
+    await db.prepare("SELECT * FROM reply_waits WHERE conversation_id = ? ORDER BY id DESC LIMIT 1").get(c) as {
       id: number;
       status: string;
       level: number;
@@ -65,14 +68,15 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
   const alertsOf = (who: string) => sent.filter((x) => x.uid === ids[who] && x.event === "sla:alert");
   const customer = async (key: string, name: string) => {
     session.simulateIncoming(`u-${key}`, "Shop ơi cho mình hỏi", name, 0, null);
+    await manager.idle();
     await sleep(15);
-    conv[key] = (db.prepare("SELECT id FROM conversations WHERE thread_id = ?").get(`u-${key}`) as { id: number }).id;
+    conv[key] = (await db.prepare("SELECT id FROM conversations WHERE thread_id = ?").get(`u-${key}`) as { id: number }).id;
   };
   const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
   before(async () => {
     app = await buildApp({ db, manager, sla, tokens: createTokenService(SECRET), tokenTtlHours: 1, revokeRealtime: () => {} });
-    db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
+    await db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
     tok.boss = (await call(null, "POST", "/api/auth/login", { username: "boss", password: "boss-password" })).json.token;
     ids.boss = 1;
     for (const u of ["sale", "duty", "viewer"]) {
@@ -99,8 +103,9 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
   });
 
   after(async () => {
-    manager.shutdown();
+    await manager.shutdown();
     await app.close();
+    await tdb.close();
   });
 
   it("cài đặt: chỉ admin; kiểm tra mốc phút và giờ làm việc", async () => {
@@ -117,8 +122,9 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
   it("khách nhắn nhiều tin → một lượt chờ; hội thoại hiện 'đang chờ từ'", async () => {
     await customer("an", "Khách An");
     session.simulateIncoming("u-an", "Còn đó không shop?", "Khách An");
+    await manager.idle();
     await sleep(15);
-    const w = wait(conv.an!);
+    const w = await wait(conv.an!);
     assert.equal(w.status, "open");
     assert.equal(w.in_count, 2);
     const c = (await call("boss", "GET", `/api/conversations/${conv.an}`)).json;
@@ -126,14 +132,14 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
   });
 
   it("chưa ai phụ trách: quá 5 phút nhắc người trực (không nhắc người chỉ xem / sale khác)", async () => {
-    T = wait(conv.an!).started_at + 4 * MIN;
-    assert.equal(sla.tick(), 0);
-    T = wait(conv.an!).started_at + 6 * MIN;
-    assert.equal(sla.tick(), 1);
+    T = (await wait(conv.an!)).started_at + 4 * MIN;
+    assert.equal(await sla.tick(), 0);
+    T = (await wait(conv.an!)).started_at + 6 * MIN;
+    assert.equal(await sla.tick(), 1);
     assert.equal(alertsOf("duty").length, 1);
     assert.equal(alertsOf("duty")[0]!.payload.kind, "warn");
     assert.equal(alertsOf("viewer").length + alertsOf("sale").length + alertsOf("boss").length, 0);
-    assert.equal(sla.tick(), 0, "không nhắc lại");
+    assert.equal(await sla.tick(), 0, "không nhắc lại");
     const a = (await call("duty", "GET", "/api/alerts")).json;
     assert.equal(a.unread, 1);
     assert.equal(a.items[0].conversationName, "Khách An");
@@ -143,17 +149,17 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
   it("có người phụ trách: nhắc người đó; quá 15 phút báo admin; trả lời thì xoá nhắc", async () => {
     await customer("binh", "Khách Bình");
     assert.equal((await call("boss", "PUT", `/api/conversations/${conv.binh}/assignees/${ids.sale}`)).status, 200);
-    const t0 = wait(conv.binh!).started_at;
+    const t0 = (await wait(conv.binh!)).started_at;
     T = t0 + 6 * MIN;
-    sla.tick();
+    await sla.tick();
     assert.equal(alertsOf("sale").length, 1);
     assert.equal(alertsOf("duty").length, 1, "người trực không bị nhắc khách đã có người phụ trách");
     T = t0 + 16 * MIN;
-    sla.tick();
+    await sla.tick();
     const bossBinh = alertsOf("boss").filter((x) => x.payload.conversationId === conv.binh);
     assert.equal(bossBinh.length, 1);
     assert.equal(bossBinh[0]!.payload.kind, "escalate");
-    assert.equal(wait(conv.binh!).level, 2);
+    assert.equal((await wait(conv.binh!)).level, 2);
     // Sale chỉ thấy khách mình phụ trách trong bảng "đang chờ"; admin thấy tất cả
     const mine = (await call("sale", "GET", "/api/sla/open")).json as { conversationId: number }[];
     assert.deepEqual(
@@ -164,7 +170,7 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
 
     assert.equal((await call("sale", "POST", `/api/conversations/${conv.binh}/messages`, { text: "Dạ shop đây ạ" })).status, 200);
     await sleep(20);
-    const w = wait(conv.binh!);
+    const w = await wait(conv.binh!);
     assert.equal(w.status, "answered");
     assert.equal(w.answered_by, ids.sale);
     assert.equal(w.answered_via, "app");
@@ -174,8 +180,8 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
   });
 
   it("tin chăm sóc tự động không tính là trả lời; trả lời từ điện thoại có tính; tiếng vọng gắn đúng người gửi", async () => {
-    sla.onMessage({ conversationId: conv.an!, direction: "out", ts: Date.now(), userId: null, via: "app", automated: true, isGroup: false });
-    assert.equal(wait(conv.an!).status, "open");
+    await sla.onMessage({ conversationId: conv.an!, direction: "out", ts: Date.now(), userId: null, via: "app", automated: true, isGroup: false });
+    assert.equal((await wait(conv.an!)).status, "open");
     session.emit("message", {
       msgId: crypto.randomUUID(),
       threadId: "u-an",
@@ -188,14 +194,15 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
       text: "Dạ có ạ",
       attachment: null,
     });
+    await manager.idle();
     await sleep(15);
-    let w = wait(conv.an!);
+    let w = await wait(conv.an!);
     assert.equal(w.status, "answered");
     assert.equal(w.answered_by, null);
     assert.equal(w.answered_via, "native");
     // Tin gửi qua hệ thống mà tiếng vọng tới trước: gắn lại người gửi
-    sla.onMessage({ conversationId: conv.an!, direction: "out", ts: Date.now(), userId: ids.duty!, via: "app", automated: false, isGroup: false });
-    w = wait(conv.an!);
+    await sla.onMessage({ conversationId: conv.an!, direction: "out", ts: Date.now(), userId: ids.duty!, via: "app", automated: false, isGroup: false });
+    w = await wait(conv.an!);
     assert.equal(w.answered_by, ids.duty);
     assert.equal(w.answered_via, "app");
   });
@@ -205,24 +212,24 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
     assert.equal((await call("viewer", "POST", `/api/conversations/${conv.chi}/sla/dismiss`)).status, 403);
     assert.equal((await call("sale", "POST", `/api/conversations/${conv.chi}/sla/dismiss`)).status, 404);
     assert.equal((await call("duty", "POST", `/api/conversations/${conv.chi}/sla/dismiss`)).status, 200);
-    assert.equal(wait(conv.chi!).status, "dismissed");
+    assert.equal((await wait(conv.chi!)).status, "dismissed");
     assert.equal((await call("duty", "POST", `/api/conversations/${conv.chi}/sla/dismiss`)).status, 400);
   });
 
   it("khởi động lại: tạo lượt chờ cho khách đang chờ, không nhắc dồn", async () => {
     await customer("dung", "Khách Dũng");
-    db.prepare("DELETE FROM reply_waits WHERE conversation_id = ?").run(conv.dung);
-    db.prepare("UPDATE conversations SET waiting_since = NULL WHERE id = ?").run(conv.dung);
-    assert.equal(sla.backfill(), 1);
-    assert.equal(sla.backfill(), 0);
-    const w = wait(conv.dung!);
+    await db.prepare("DELETE FROM reply_waits WHERE conversation_id = ?").run(conv.dung);
+    await db.prepare("UPDATE conversations SET waiting_since = NULL WHERE id = ?").run(conv.dung);
+    assert.equal(await sla.backfill(), 1);
+    assert.equal(await sla.backfill(), 0);
+    const w = await wait(conv.dung!);
     assert.equal(w.level, 9);
     const before = sent.length;
     T = w.started_at + 60 * MIN;
-    sla.tick();
+    await sla.tick();
     assert.equal(sent.filter((x) => x.event === "sla:alert").length, sent.slice(0, before).filter((x) => x.event === "sla:alert").length);
     // Đóng lại để thống kê bên dưới gọn
-    sla.dismiss(conv.dung!, ids.boss!);
+    await sla.dismiss(conv.dung!, ids.boss!);
   });
 
   it("thống kê theo nhân viên: số khách trả lời, đúng hạn, bị nhắc; chỉ admin", async () => {
@@ -233,9 +240,9 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
     ] as const) {
       await customer(key, `Khách ${key}`);
       await call("boss", "PUT", `/api/conversations/${conv[key]}/assignees/${ids.sale}`);
-      const w = wait(conv[key]!);
-      sla.onMessage({ conversationId: conv[key]!, direction: "out", ts: w.started_at + mins * MIN, userId: ids.sale!, via: "app", automated: false, isGroup: false });
-      assert.equal(wait(conv[key]!).business_ms, mins * MIN);
+      const w = await wait(conv[key]!);
+      await sla.onMessage({ conversationId: conv[key]!, direction: "out", ts: w.started_at + mins * MIN, userId: ids.sale!, via: "app", automated: false, isGroup: false });
+      assert.equal((await wait(conv[key]!)).business_ms, mins * MIN);
     }
     assert.equal((await call("sale", "GET", "/api/sla/stats")).status, 403);
     const s = (await call("boss", "GET", `/api/sla/stats?from=${today}&to=${today}`)).json;
@@ -264,8 +271,8 @@ describe("Thời gian phản hồi & nhắc nhở nhân viên – API (mock Zalo
 
   it("đánh dấu đã đọc nhắc nhở", async () => {
     await customer("hoa", "Khách Hoa");
-    T = wait(conv.hoa!).started_at + 6 * MIN;
-    sla.tick();
+    T = (await wait(conv.hoa!)).started_at + 6 * MIN;
+    await sla.tick();
     assert.equal((await call("duty", "GET", "/api/alerts")).json.unread, 1);
     assert.equal((await call("duty", "POST", "/api/alerts/read-all")).json.unread, 0);
     const items = (await call("duty", "GET", "/api/alerts")).json.items as { readAt: number | null }[];

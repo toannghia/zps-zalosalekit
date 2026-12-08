@@ -6,10 +6,13 @@ import { decide, DEFAULT_SETTINGS, inQuietHours, nextQuietEnd, type GuardInput }
 import { isOptOutMessage, renderText } from "../src/care/render.ts";
 import { buildSegments, DAY, vnDayStart, vnParts } from "../src/care/segments.ts";
 import { createSecretBox, createTokenService, hashPassword } from "../src/crypto.ts";
-import { now, openDb } from "../src/db.ts";
+import { now } from "../src/db.ts";
 import { parseDate } from "../src/routes/care.ts";
 import { ZaloManager } from "../src/zalo/manager.ts";
 import { createMockDriver, MockSession } from "../src/zalo/mockDriver.ts";
+import { testDb } from "./helpers/pg.ts";
+
+const tdb = await testDb();
 
 const SECRET = "test-secret-test-secret-test-secret!!";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -144,7 +147,7 @@ describe("Chăm sóc tự động – hàm thuần", () => {
 });
 
 describe("Chăm sóc tự động – API + gửi qua Zalo (mock)", () => {
-  const db = openDb(":memory:");
+  const db = tdb.db;
   const manager = new ZaloManager(db, createMockDriver({ traffic: false, scanDelayMs: 20 }), createSecretBox(SECRET), () => {});
   // Đồng hồ giả: 10 ngày sau, 10:00 sáng giờ VN (tin khách thật nhắn "bây giờ" nên không bị coi là đang trò chuyện)
   let T = vnAt(Date.now() + 10 * DAY, 10);
@@ -159,8 +162,8 @@ describe("Chăm sóc tự động – API + gửi qua Zalo (mock)", () => {
     const res = await app.inject({ method: method as "GET", url, payload: payload as object, headers: who ? { authorization: `Bearer ${tok[who]}` } : {} });
     return { status: res.statusCode, json: res.body ? JSON.parse(res.body) : null };
   };
-  const sends = () =>
-    db.prepare("SELECT s.*, c.thread_id FROM care_sends s JOIN conversations c ON c.id = s.conversation_id ORDER BY s.id").all() as {
+  const sends = async () =>
+    await db.prepare("SELECT s.*, c.thread_id FROM care_sends s JOIN conversations c ON c.id = s.conversation_id ORDER BY s.id").all() as {
       id: number;
       thread_id: string;
       segment: string;
@@ -179,7 +182,7 @@ describe("Chăm sóc tự động – API + gửi qua Zalo (mock)", () => {
 
   before(async () => {
     app = await buildApp({ db, manager, care, tokens: createTokenService(SECRET), tokenTtlHours: 1, revokeRealtime: () => {} });
-    db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
+    await db.prepare("INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES ('boss','Chủ shop',?,'admin',?)").run(hashPassword("boss-password"), now());
     tok.boss = (await call(null, "POST", "/api/auth/login", { username: "boss", password: "boss-password" })).json.token;
     const st = await call("boss", "POST", "/api/staff", { username: "sale", displayName: "Lan Sale", password: "password123" });
     tok.sale = (await call(null, "POST", "/api/auth/login", { username: "sale", password: "password123" })).json.token;
@@ -202,15 +205,18 @@ describe("Chăm sóc tự động – API + gửi qua Zalo (mock)", () => {
       ["dung", "Phạm Thu Dung", "0901000004"],
     ] as const) {
       session.simulateIncoming(`t-${k}`, "Chào shop", name, 0, phone);
+      await manager.idle();
     }
     session.simulateIncoming("g-1", "Nhóm chat", "Nhóm khách VIP", 1);
+    await manager.idle();
     await sleep(20);
-    for (const r of db.prepare("SELECT id, thread_id FROM conversations").all() as { id: number; thread_id: string }[]) conv[r.thread_id.replace("t-", "")] = r.id;
+    for (const r of await db.prepare("SELECT id, thread_id FROM conversations").all() as { id: number; thread_id: string }[]) conv[r.thread_id.replace("t-", "")] = r.id;
   });
 
   after(async () => {
-    manager.shutdown();
+    await manager.shutdown();
     await app.close();
+    await tdb.close();
   });
 
   it("nhân viên không vào được màn quản trị chăm sóc, nhưng ghi nhận được lần mua cho khách mình thấy", async () => {
@@ -246,7 +252,7 @@ describe("Chăm sóc tự động – API + gửi qua Zalo (mock)", () => {
     const pv = await call("boss", "POST", "/api/care/preview", { segment: "recall_due", variants: ["Chào {ten}, đã {so_ngay} ngày từ lần {dich_vu} rồi ạ"] });
     assert.equal(pv.json.willSend, 1);
     assert.match(pv.json.members[0].text, /^Chào An, đã 3[45] ngày từ lần Gội đầu dưỡng sinh rồi ạ$/);
-    assert.equal(sends().length, 0);
+    assert.equal((await sends()).length, 0);
   });
 
   it("chạy tự động: mỗi khách 1 tin theo nhóm ưu tiên, gửi giãn nhịp, không gửi trùng", async () => {
@@ -260,13 +266,13 @@ describe("Chăm sóc tự động – API + gửi qua Zalo (mock)", () => {
     const tick = await call("boss", "POST", "/api/care/tick");
     assert.equal(tick.json.queued, 3, "An (chu kỳ), Châu (sinh nhật), Bình (mới mua 1 lần — ưu tiên hơn ngủ đông)");
     assert.equal(tick.json.sent, 1, "cùng một số Zalo: chỉ gửi 1 tin rồi giãn nhịp");
-    const byThread = Object.fromEntries(sends().map((s) => [s.thread_id, s]));
+    const byThread = Object.fromEntries((await sends()).map((s) => [s.thread_id, s]));
     assert.equal(byThread["t-binh"]!.segment, "never_returned");
     assert.equal(byThread["t-dung"], undefined, "Dung chưa mua, chưa có ngày sinh");
 
     await drainAll();
-    assert.deepEqual(sends().map((s) => s.status), ["sent", "sent", "sent"]);
-    const autoMsgs = db.prepare("SELECT COUNT(*) AS n FROM messages WHERE care_send_id IS NOT NULL").get() as { n: number };
+    assert.deepEqual((await sends()).map((s) => s.status), ["sent", "sent", "sent"]);
+    const autoMsgs = await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE care_send_id IS NOT NULL").get() as { n: number };
     assert.equal(autoMsgs.n, 3, "tiếng vọng của Zalo không tạo tin trùng");
     const msgs = (await call("boss", "GET", `/api/conversations/${conv.an}/messages`)).json as { auto: boolean; text: string }[];
     assert.equal(msgs.at(-1)!.auto, true);
@@ -280,14 +286,16 @@ describe("Chăm sóc tự động – API + gửi qua Zalo (mock)", () => {
     await call("boss", "PATCH", `/api/conversations/${conv.dung}/care`, { birthDate: `1990-${isoVn(T).slice(5)}` });
     T = vnAt(T, 21, 30);
     await call("boss", "POST", "/api/care/tick");
-    const s = sends().find((x) => x.thread_id === "t-dung")!;
+    const s = (await sends()).find((x) => x.thread_id === "t-dung")!;
     assert.equal(s.status, "queued");
     assert.equal(s.reason, "QUIET_HOURS");
     assert.equal(s.scheduled_at, vnAt(T, 8, 30) + DAY);
 
     session.simulateIncoming("t-dung", "Dừng", "Phạm Thu Dung");
+
+    await manager.idle();
     await sleep(10);
-    const after = sends().find((x) => x.thread_id === "t-dung")!;
+    const after = (await sends()).find((x) => x.thread_id === "t-dung")!;
     assert.equal(after.status, "cancelled");
     assert.equal(after.reason, "CUSTOMER_REPLIED");
     const info = (await call("boss", "GET", `/api/conversations/${conv.dung}/care`)).json;
@@ -313,7 +321,7 @@ describe("Chăm sóc tự động – API + gửi qua Zalo (mock)", () => {
     } finally {
       session.sendText = original;
     }
-    const s = sends().find((x) => x.thread_id === "t-dung" && x.segment === "never_returned")!;
+    const s = (await sends()).find((x) => x.thread_id === "t-dung" && x.segment === "never_returned")!;
     assert.equal(s.status, "failed");
     assert.equal(s.reason, "SEND_ERROR");
     const st = (await call("boss", "GET", "/api/care/settings")).json;
@@ -322,11 +330,12 @@ describe("Chăm sóc tự động – API + gửi qua Zalo (mock)", () => {
   });
 
   it("thống kê hiệu quả: tỉ lệ phản hồi và quay lại mua", async () => {
-    const sentAt = (db.prepare("SELECT sent_at FROM care_sends WHERE segment = 'recall_due'").get() as { sent_at: number }).sent_at;
+    const sentAt = (await db.prepare("SELECT sent_at FROM care_sends WHERE segment = 'recall_due'").get() as { sent_at: number }).sent_at;
     session.simulateIncoming("t-an", "Dạ mai em qua nhé", "Nguyễn Văn An");
+    await manager.idle();
     await sleep(10);
-    db.prepare("UPDATE messages SET ts = ? WHERE text = 'Dạ mai em qua nhé'").run(sentAt + H);
-    db.prepare("INSERT INTO purchases (conversation_id, performed_at, source, created_at) VALUES (?, ?, 'manual', ?)").run(conv.an, sentAt + 2 * DAY, now());
+    await db.prepare("UPDATE messages SET ts = ? WHERE text = 'Dạ mai em qua nhé'").run(sentAt + H);
+    await db.prepare("INSERT INTO purchases (conversation_id, performed_at, source, created_at) VALUES (?, ?, 'manual', ?)").run(conv.an, sentAt + 2 * DAY, now());
     const stats = (await call("boss", "GET", "/api/care/stats")).json;
     const recall = stats.rules.find((r: { segment: string }) => r.segment === "recall_due");
     assert.equal(recall.sent, 1);
@@ -345,12 +354,13 @@ describe("Chăm sóc tự động – API + gửi qua Zalo (mock)", () => {
     T = vnAt(T + 31 * DAY, 22); // giờ yên lặng: tin được xếp nhưng hoãn tới sáng
     const run = await call("boss", "POST", `/api/care/rules/${dormant.id}/run`);
     assert.equal(run.json.queued, 1, "Bình: hết 30 ngày nghỉ, giờ thuộc nhóm ngủ đông");
-    await sleep(5);
-    assert.equal(sends().find((x) => x.segment === "dormant_90")!.reason, "QUIET_HOURS");
+    // /run gửi ngay ở nền: chờ lượt gửi đó hoãn tin vì giờ yên lặng
+    for (let i = 0; i < 100 && !(await sends()).find((x) => x.segment === "dormant_90")!.reason; i++) await sleep(10);
+    assert.equal((await sends()).find((x) => x.segment === "dormant_90")!.reason, "QUIET_HOURS");
     await call("boss", "PUT", `/api/care/rules/${dormant.id}`, { ...dormant, enabled: false });
     T = vnAt(T + DAY, 9);
     await care.drain();
-    const s = sends().find((x) => x.segment === "dormant_90")!;
+    const s = (await sends()).find((x) => x.segment === "dormant_90")!;
     assert.equal(s.status, "cancelled");
     assert.equal(s.reason, "RULE_DISABLED");
   });
