@@ -16,6 +16,7 @@ import { CareEngine } from "./care/engine.ts";
 import { ReferralService } from "./care/referral.ts";
 import { integrationRoutes } from "./routes/integration.ts";
 import { voucherRoutes } from "./routes/vouchers.ts";
+import { promotionRoutes } from "./routes/promotions.ts";
 import { groupRoutes } from "./routes/groups.ts";
 import { GroupService } from "./groups/service.ts";
 import { SlaService } from "./sla/service.ts";
@@ -70,6 +71,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       await careRoutes(api, { ...deps, care, referral });
       await integrationRoutes(api, { ...deps, care, referral });
       await voucherRoutes(api, { ...deps, care, referral });
+      await promotionRoutes(api, { ...deps, referral });
       await groupRoutes(api, { ...deps, groups });
       await slaRoutes(api, { ...deps, sla });
       api.get("/health", async () => ({ ok: true, driver: deps.manager.driverName }));

@@ -4,6 +4,7 @@ import type { AppDeps } from "../app.ts";
 import type { CareEngine } from "../care/engine.ts";
 import type { ReferralService } from "../care/referral.ts";
 import { checkRedeem, logVoucherEvent } from "../care/voucher.ts";
+import { checkPromoUse, findPromoByCode, insertPromoUse } from "../care/promotion.ts";
 import { inList, loadGroups } from "../care/customers.ts";
 import { now, tx } from "../db.ts";
 import { HttpError, bad, requireAdmin } from "../http.ts";
@@ -111,29 +112,45 @@ export async function integrationRoutes(app: FastifyInstance, deps: AppDeps & { 
         const v = db.prepare("SELECT * FROM vouchers WHERE code = ?").get(code) as
           | { id: number; conversation_id: number; kind: "percent" | "amount"; value: number; min_spend_vnd: number; status: "issued" | "redeemed" | "expired" | "void"; expires_at: number }
           | undefined;
-        try {
-          if (!v || !ids.includes(v.conversation_id)) throw new Error("Mã không thuộc khách này");
-          const bill = Number(o.billVnd ?? amount ?? 0);
-          const { discountVnd } = checkRedeem(
-            { conversationId: v.conversation_id, kind: v.kind, value: v.value, minSpendVnd: v.min_spend_vnd, status: v.status, expiresAt: v.expires_at },
-            null,
-            bill,
-            now(),
-          );
-          tx(db, () => {
-            const t = now();
-            db.prepare("UPDATE vouchers SET status = 'redeemed', redeemed_at = ?, bill_vnd = ?, discount_vnd = ?, redeem_source = 'pos', redeem_note = ? WHERE id = ? AND status = 'issued'").run(
-              t,
+        const promo = v ? undefined : findPromoByCode(db, code);
+        if (promo) {
+          // Mã chung của chương trình khuyến mãi: ghi một lượt dùng (đơn POS giữ nguyên nếu sau này hoàn tác)
+          try {
+            const bill = Number(o.billVnd ?? amount ?? 0);
+            tx(db, () => {
+              const t = now();
+              const { discountVnd } = checkPromoUse(db, promo, cid, bill, t);
+              insertPromoUse(db, { promotionId: promo.id, conversationId: cid, billVnd: bill, discountVnd, purchaseId: null, note: `Đơn POS ${ref}`, source: "pos", externalRef: ref, usedBy: null, at: t });
+            });
+            r.voucher = "redeemed";
+          } catch (e) {
+            r.voucher = `rejected: ${e instanceof Error ? e.message : String(e)}`;
+          }
+        } else {
+          try {
+            if (!v || !ids.includes(v.conversation_id)) throw new Error("Mã không thuộc khách này");
+            const bill = Number(o.billVnd ?? amount ?? 0);
+            const { discountVnd } = checkRedeem(
+              { conversationId: v.conversation_id, kind: v.kind, value: v.value, minSpendVnd: v.min_spend_vnd, status: v.status, expiresAt: v.expires_at },
+              null,
               bill,
-              discountVnd,
-              `Đơn POS ${ref}`,
-              v.id,
+              now(),
             );
-            logVoucherEvent(db, v.id, "redeemed", null, { source: "pos", ref, billVnd: bill, discountVnd }, t);
-          });
-          r.voucher = "redeemed";
-        } catch (e) {
-          r.voucher = `rejected: ${e instanceof Error ? e.message : String(e)}`;
+            tx(db, () => {
+              const t = now();
+              db.prepare("UPDATE vouchers SET status = 'redeemed', redeemed_at = ?, bill_vnd = ?, discount_vnd = ?, redeem_source = 'pos', redeem_note = ? WHERE id = ? AND status = 'issued'").run(
+                t,
+                bill,
+                discountVnd,
+                `Đơn POS ${ref}`,
+                v.id,
+              );
+              logVoucherEvent(db, v.id, "redeemed", null, { source: "pos", ref, billVnd: bill, discountVnd }, t);
+            });
+            r.voucher = "redeemed";
+          } catch (e) {
+            r.voucher = `rejected: ${e instanceof Error ? e.message : String(e)}`;
+          }
         }
       }
       results.push(r);

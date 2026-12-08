@@ -45,7 +45,7 @@ x-api-key: zps_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 | `date` hoặc `performedAt` | ✔ | Thời điểm mua. `date` nhận `YYYY-MM-DD`, `DD/MM/YYYY` (hiểu là 12:00 giờ VN) hoặc ISO đầy đủ. `performedAt` là mili-giây epoch. |
 | `service` | | Tên dịch vụ/sản phẩm chính. Nếu chưa có trong danh mục, SaleKit tự tạo (chưa có chu kỳ nhắc; admin đặt sau ở tab **Dịch vụ & lần mua**). |
 | `amountVnd` | | Số tiền khách trả (sau giảm giá). |
-| `voucherCode` | | Mã ưu đãi SaleKit khách đã dùng cho đơn này. |
+| `voucherCode` | | Mã ưu đãi SaleKit khách đã dùng cho đơn này: mã riêng của khách, hoặc mã chung của một chương trình khuyến mãi (ghi một lượt dùng cho khách theo SĐT, kiểm tra thời gian và giới hạn lượt). |
 | `billVnd` | | Giá trị hoá đơn **trước** giảm, dùng để kiểm điều kiện "hoá đơn tối thiểu" của mã. Nếu không gửi, SaleKit dùng `amountVnd`. |
 
 Mỗi lần gửi được tối đa **500 đơn**. Nên gửi ngay khi thanh toán xong, hoặc gửi theo lô vài phút một lần.

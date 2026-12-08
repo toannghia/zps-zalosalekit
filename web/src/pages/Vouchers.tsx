@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { NavIcon } from "../components/icons.tsx";
-import { api, fmtDate, fmtDateTime, fmtVnd, getToken, type User } from "../api.ts";
+import { api, ApiError, fmtDate, fmtDateTime, fmtVnd, getToken, type User } from "../api.ts";
+import { PromoRedeem, PromotionsTab, type Promotion, type PromoUse } from "./Promotions.tsx";
 import { errText, Modal, useToast } from "../components/ui.tsx";
 import { RedeemModal, VOUCHER_STATUS, VoucherStatus, type Voucher, type VoucherDetail, type VoucherEvent } from "./admin/CareVouchers.tsx";
 
-type Tab = "confirm" | "today" | "list" | "report";
+type Tab = "confirm" | "today" | "list" | "promos" | "report";
 const TABS: { id: Tab; label: string; admin?: boolean }[] = [
   { id: "confirm", label: "✅ Xác nhận mã" },
   { id: "today", label: "🧾 Đã xác nhận" },
   { id: "list", label: "📋 Danh sách mã", admin: true },
+  { id: "promos", label: "🏷 Chương trình KM", admin: true },
   { id: "report", label: "📊 Báo cáo", admin: true },
 ];
 const today = () => new Date().toLocaleDateString("sv-SE");
@@ -44,7 +46,7 @@ export function VouchersPage({ user }: { user: User }) {
             Mã ưu đãi
           </h2>
           <p className="muted">
-            Khách đưa mã (VD <code>ZPS-7KQ2MD</code>) khi thanh toán: nhập mã, nhập tổng hoá đơn, bấm xác nhận. Hệ thống kiểm tra mã đúng khách, còn hạn, chưa dùng, đủ hoá đơn tối thiểu rồi tính số tiền giảm. Mọi
+            Khách đưa mã riêng (VD <code>ZPS-7KQ2MD</code>) hoặc mã khuyến mãi chung (VD <code>TET2027</code>) khi thanh toán: nhập mã, nhập tổng hoá đơn, bấm xác nhận. Hệ thống kiểm tra mã đúng khách, còn hạn, chưa dùng, đủ hoá đơn tối thiểu rồi tính số tiền giảm. Mọi
             lần cấp, xác nhận, hoàn tác, gia hạn, huỷ đều được ghi lại.
           </p>
         </div>
@@ -59,6 +61,7 @@ export function VouchersPage({ user }: { user: User }) {
       {tab === "confirm" && <ConfirmTab isAdmin={isAdmin} />}
       {tab === "today" && <TodayTab isAdmin={isAdmin} />}
       {tab === "list" && isAdmin && <ListTab />}
+      {tab === "promos" && isAdmin && <PromotionsTab />}
       {tab === "report" && isAdmin && <ReportTab />}
     </div>
   );
@@ -134,18 +137,32 @@ function ConfirmTab({ isAdmin }: { isAdmin: boolean }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<VoucherDetail | null>(null);
+  const [promo, setPromo] = useState<Promotion | null>(null);
+  const [promoDone, setPromoDone] = useState<PromoUse | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const lookup = useCallback(async (c: string) => {
     setErr(null);
     setV(null);
     setDone(null);
+    setPromo(null);
+    setPromoDone(null);
     if (!c.trim()) return;
+    const code = encodeURIComponent(c.trim().toUpperCase());
     try {
-      setV(await api<VoucherDetail>("GET", `/vouchers/${encodeURIComponent(c.trim().toUpperCase())}`));
+      setV(await api<VoucherDetail>("GET", `/vouchers/${code}`));
       setBill("");
       setNote("");
     } catch (e) {
+      // Không phải mã riêng của khách: thử mã khuyến mãi chung
+      if (e instanceof ApiError && e.status === 404) {
+        try {
+          setPromo(await api<Promotion>("GET", `/promo-codes/${code}`));
+          return;
+        } catch {
+          /* báo lỗi của mã riêng */
+        }
+      }
       setErr(errText(e));
     }
   }, []);
@@ -191,7 +208,7 @@ function ConfirmTab({ isAdmin }: { isAdmin: boolean }) {
           <label>
             Mã ưu đãi khách đưa
             <div className="row gap">
-              <input ref={input} className="voucher-input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ZPS-XXXXXX" autoComplete="off" />
+              <input ref={input} className="voucher-input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ZPS-XXXXXX / TET2027" autoComplete="off" />
               <button className="btn btn-primary" disabled={!code.trim()}>
                 Kiểm tra
               </button>
@@ -205,10 +222,28 @@ function ConfirmTab({ isAdmin }: { isAdmin: boolean }) {
             <b>{fmtVnd((done.billVnd ?? 0) - (done.discountVnd ?? 0))}</b>.
           </div>
         )}
+        {promoDone && (
+          <div className="banner banner-info">
+            ✅ Đã áp mã <b>{promoDone.code}</b> ({promoDone.promotionName}){promoDone.customerName ? ` cho ${promoDone.customerName}` : ""}. Hoá đơn {fmtVnd(promoDone.billVnd)}, giảm{" "}
+            <b>{fmtVnd(promoDone.discountVnd)}</b>, khách trả <b>{fmtVnd(promoDone.billVnd - promoDone.discountVnd)}</b>.
+          </div>
+        )}
         {!isAdmin && <div className="muted small">Không tìm thấy mã của khách không thuộc số Zalo bạn được cấp. Nhờ quản lý bật quyền “Xác nhận mã ưu đãi” nếu bạn làm thu ngân.</div>}
       </div>
       <div className="card">
-        {!v && !done && <div className="empty"><div className="empty-icon">🎟</div><div className="muted">Nhập mã để kiểm tra.</div></div>}
+        {promo && (
+          <PromoRedeem
+            key={promo.id}
+            p={promo}
+            onDone={(u) => {
+              setPromoDone(u);
+              setPromo(null);
+              setCode("");
+              input.current?.focus();
+            }}
+          />
+        )}
+        {!v && !done && !promo && <div className="empty"><div className="empty-icon">🎟</div><div className="muted">Nhập mã để kiểm tra.</div></div>}
         {done && !v && <VoucherInfo v={done} />}
         {v && (
           <>
@@ -244,7 +279,7 @@ function ConfirmTab({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-type Redemptions = { day: number; items: Voucher[]; count: number; billVnd: number; discountVnd: number };
+type Redemptions = { day: number; items: Voucher[]; promos: PromoUse[]; count: number; billVnd: number; discountVnd: number };
 
 function TodayTab({ isAdmin }: { isAdmin: boolean }) {
   const toast = useToast();
@@ -271,7 +306,7 @@ function TodayTab({ isAdmin }: { isAdmin: boolean }) {
           </span>
         )}
       </div>
-      {data && data.items.length === 0 ? (
+      {data && data.items.length + data.promos.length === 0 ? (
         <div className="muted small">{isAdmin && all ? "Chưa có mã nào được xác nhận trong ngày này." : "Bạn chưa xác nhận mã nào trong ngày này."}</div>
       ) : (
         <table className="table">
@@ -300,6 +335,21 @@ function TodayTab({ isAdmin }: { isAdmin: boolean }) {
                 </td>
                 <td className="small">{v.redeemSource === "pos" ? "Máy POS" : v.redeemedBy}</td>
                 <td className="small muted">{v.redeemNote}</td>
+              </tr>
+            ))}
+            {data?.promos.map((u) => (
+              <tr key={`p${u.id}`}>
+                <td className="small">{new Date(u.usedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</td>
+                <td>
+                  <code>{u.code}</code> <span className="tag">🏷 KM</span>
+                </td>
+                <td>{u.customerName ?? <span className="muted">Khách lẻ</span>}</td>
+                <td>{fmtVnd(u.billVnd)}</td>
+                <td>
+                  <b>{fmtVnd(u.discountVnd)}</b>
+                </td>
+                <td className="small">{u.usedBy}</td>
+                <td className="small muted">{u.note}</td>
               </tr>
             ))}
           </tbody>

@@ -9,6 +9,7 @@ import { now, tx } from "../db.ts";
 import { HttpError, bad, body, forbidden, intParam, me, notFound, requireAdmin, str } from "../http.ts";
 import { getAccess } from "../permissions.ts";
 import { loadConversationFor } from "../views.ts";
+import { promoUsesBetween } from "./promotions.ts";
 import { parseDate, stateOf, VOUCHER_SELECT, voucherOrigin, voucherView, type VoucherRow } from "./care.ts";
 
 /**
@@ -135,12 +136,14 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
         .prepare(`${VOUCHER_SELECT} WHERE v.status = 'redeemed' AND v.redeemed_at >= ? AND v.redeemed_at < ? ${mine ? "AND v.redeemed_by = ?" : ""} ORDER BY v.redeemed_at DESC`)
         .all(...[from, from + DAY, ...(mine ? [u.id] : [])]) as VoucherRow[]
     ).map(voucherView);
+    const promos = promoUsesBetween(db, from, from + DAY, mine ? u.id : null);
     return {
       day: from,
       items: rows,
-      count: rows.length,
-      billVnd: rows.reduce((s, r) => s + (r.billVnd ?? 0), 0),
-      discountVnd: rows.reduce((s, r) => s + (r.discountVnd ?? 0), 0),
+      promos,
+      count: rows.length + promos.length,
+      billVnd: rows.reduce((s, r) => s + (r.billVnd ?? 0), 0) + promos.reduce((s, r) => s + r.billVnd, 0),
+      discountVnd: rows.reduce((s, r) => s + (r.discountVnd ?? 0), 0) + promos.reduce((s, r) => s + r.discountVnd, 0),
     };
   });
 

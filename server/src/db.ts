@@ -350,6 +350,46 @@ const MIGRATIONS: string[] = [
   CREATE INDEX idx_alert_user ON staff_alerts(user_id, id);
   CREATE INDEX idx_alert_wait ON staff_alerts(wait_id);
   `,
+  // 9: chương trình khuyến mãi – MÃ CHUNG (VD TET2027) dùng cho nhiều khách, có thời gian & giới hạn lượt
+  `
+  CREATE TABLE promotions (
+    id               INTEGER PRIMARY KEY,
+    name             TEXT NOT NULL,
+    code             TEXT NOT NULL UNIQUE,
+    kind             TEXT NOT NULL CHECK (kind IN ('percent','amount')),
+    value            INTEGER NOT NULL,
+    max_discount_vnd INTEGER,                            -- trần số tiền giảm (ưu đãi %)
+    min_spend_vnd    INTEGER NOT NULL DEFAULT 0,
+    starts_at        INTEGER NOT NULL,
+    ends_at          INTEGER NOT NULL,
+    max_uses         INTEGER,                            -- NULL = không giới hạn
+    per_customer     INTEGER,                            -- NULL = không giới hạn
+    status           TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','ended')),
+    note             TEXT,
+    created_by       INTEGER REFERENCES users(id),
+    created_at       INTEGER NOT NULL,
+    updated_at       INTEGER NOT NULL
+  );
+
+  CREATE TABLE promotion_uses (
+    id              INTEGER PRIMARY KEY,
+    promotion_id    INTEGER NOT NULL REFERENCES promotions(id) ON DELETE CASCADE,
+    conversation_id INTEGER REFERENCES conversations(id) ON DELETE SET NULL,
+    bill_vnd        INTEGER NOT NULL,
+    discount_vnd    INTEGER NOT NULL,
+    purchase_id     INTEGER REFERENCES purchases(id) ON DELETE SET NULL,
+    note            TEXT,
+    source          TEXT NOT NULL CHECK (source IN ('salekit','pos')),
+    external_ref    TEXT,
+    used_by         INTEGER REFERENCES users(id),
+    used_at         INTEGER NOT NULL,
+    reverted_at     INTEGER,
+    reverted_by     INTEGER REFERENCES users(id),
+    revert_reason   TEXT
+  );
+  CREATE INDEX idx_promo_use ON promotion_uses(promotion_id, used_at);
+  CREATE INDEX idx_promo_use_conv ON promotion_uses(conversation_id);
+  `,
 ];
 
 export function openDb(file: string): DB {

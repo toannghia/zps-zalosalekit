@@ -312,7 +312,7 @@ Số Zalo nào **lỗi gửi 3 lần liên tiếp** sẽ tự tạm dừng gửi
 
 ### 4.10 Quản lý mã ưu đãi
 
-Vào **🎟 Mã ưu đãi**. Quản trị viên có thêm hai tab:
+Vào **🎟 Mã ưu đãi**. Quản trị viên có thêm ba tab:
 
 **📋 Danh sách mã**: lọc theo trạng thái (còn hiệu lực, đã dùng, hết hạn, đã huỷ), nguồn cấp, ngày cấp hoặc ngày dùng; tìm theo mã hoặc tên khách; **⬇ Xuất Excel (CSV)**.
 
@@ -334,6 +334,15 @@ Bấm **Chi tiết** để xem **lịch sử của mã** (ai cấp, ai xác nh�
 ![Báo cáo mã ưu đãi](images/26-bao-cao-ma.png)
 
 > Cấp mã tay cho một khách: mở hội thoại của khách, panel chăm sóc → **+ Cấp mã**.
+
+**🏷 Chương trình KM**: tạo chương trình khuyến mãi dùng **một mã chung** cho mọi khách (VD `TET2027`) để in poster, đăng fanpage, gửi nhóm Zalo.
+
+1. Bấm **+ Tạo chương trình**. Nhập tên, mã, ưu đãi (% có thể đặt mức giảm tối đa, hoặc số tiền), hoá đơn tối thiểu, từ ngày đến ngày, tổng số lượt và số lượt mỗi khách (bỏ trống = không giới hạn).
+2. Thu ngân nhập mã chung ở tab **✅ Xác nhận mã** như mã thường. Chọn khách (bắt buộc nếu giới hạn lượt mỗi khách), nhập hoá đơn, bấm **Xác nhận áp mã**.
+3. Trên danh sách: **Tạm dừng / Chạy tiếp**, **Kết thúc**, **Sửa**, **Xoá** (khi chưa có lượt dùng).
+4. Bấm **📊 Thống kê** để xem lượt dùng, số khách, khách mới, doanh thu, tiền đã giảm, theo ngày, theo người xác nhận; hoàn tác lượt dùng nhập nhầm; xuất CSV.
+
+Chi tiết: [Mã ưu đãi – mục 5](../ma-uu-dai.md#5-chương-trình-khuyến-mãi--mã-chung-admin-tạo-mọi-thu-ngân-áp-mã).
 
 ### 4.11 Quản lý nhóm Zalo
 
