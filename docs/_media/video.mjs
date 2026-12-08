@@ -17,9 +17,9 @@ fs.mkdirSync(path.dirname(FINAL), { recursive: true });
 
 const W = 1600, H = 900; // khung quay; xuất 1920x1080
 const LEAD = 0.4, TAIL = 0.7;
-const TTS_URL = process.env.TTS_URL || "http://127.0.0.1:8001";
-const TTS_VOICE = process.env.TTS_VOICE || "Ngọc Huyền";
-const TTS_SPEED = Number(process.env.TTS_SPEED || 1.0);
+const TTS_URL = ENV.TTS_URL || "http://127.0.0.1:8001";
+const TTS_VOICE = ENV.TTS_VOICE || "Ngọc Huyền";
+const TTS_SPEED = Number(ENV.TTS_SPEED || 1.0);
 const AI_LABEL = "Giọng đọc được tạo bằng AI (ZPS Voice TTS)";
 const CACHE = path.join(HERE, "tts-cache");
 fs.mkdirSync(CACHE, { recursive: true });
@@ -258,7 +258,7 @@ for (const s of SCENES) {
   else {
     const res = await fetch(TTS_URL + "/api/tts/generate-with-subtitles", {
       method: "POST",
-      headers: { "content-type": "application/json", ...(process.env.TTS_API_KEY ? { "x-api-key": process.env.TTS_API_KEY } : {}) },
+      headers: { "content-type": "application/json", ...(ENV.TTS_API_KEY ? { "x-api-key": ENV.TTS_API_KEY } : {}) },
       body: JSON.stringify({ text: spoken, voice_id: TTS_VOICE, speed: TTS_SPEED, format: "wav" }),
     });
     if (!res.ok) throw new Error(`TTS lỗi ${res.status} ở cảnh ${s.id}: ${await res.text()}`);

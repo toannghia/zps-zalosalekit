@@ -5,7 +5,9 @@
       "name": "salekit-demo",
       "runtimeExecutable": "node",
       "runtimeArgs": [
-        "--env-file=.env.demo",
+        "scripts/env.mjs",
+        "demo",
+        "node",
         "server/src/index.ts"
       ],
       "port": 4000
@@ -14,7 +16,9 @@
       "name": "salekit-media",
       "runtimeExecutable": "node",
       "runtimeArgs": [
-        "--env-file=docs/_media/media.env",
+        "scripts/env.mjs",
+        "media",
+        "node",
         "server/src/index.ts"
       ],
       "port": 4100

@@ -1,18 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { profileEnv } from "../../scripts/env.mjs";
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const BASE = "http://127.0.0.1:4100";
 export const PROJECT = path.resolve(HERE, "../.."); // gốc dự án
-
-export const ENV = Object.fromEntries(
-  fs
-    .readFileSync(path.join(HERE, "media.env"), "utf8")
-    .split("\n")
-    .filter((l) => l.includes("="))
-    .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
-);
+// Cấu hình lấy từ file .env DUY NHẤT ở gốc dự án, hồ sơ "media" (xem scripts/env.mjs)
+export const ENV = profileEnv("media");
+export const BASE = `http://127.0.0.1:${ENV.PORT}`;
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -42,6 +42,8 @@ pnpm build
 cp .env.example .env
 ```
 
+`.env` là **file cấu hình duy nhất** cho mọi cách chạy (production, Docker, chạy thử, dựng tài liệu); các mục được chia nhóm và giải thích ngay trong [.env.example](.env.example). Muốn chỉnh gì, chỉ sửa file này rồi khởi động lại.
+
 Mở `.env`, điền `APP_SECRET` (chuỗi ngẫu nhiên ≥ 32 ký tự):
 
 ```bash
@@ -70,11 +72,17 @@ Mở http://127.0.0.1:4000 rồi làm theo thứ tự:
 
 ### Chạy thử không cần Zalo thật
 
-`ZALO_DRIVER=mock` dùng Zalo giả lập: QR giả tự "được quét" sau vài giây, khách giả tự nhắn tin (`MOCK_TRAFFIC=1`). Bạn có thể tạo `.env.demo` theo mẫu `.env.example` với hai biến này, rồi chạy:
+Dùng Zalo giả lập (QR giả tự "được quét" sau vài giây, khách giả tự nhắn tin), dữ liệu để riêng ở `DEMO_DATA_DIR`, không đụng dữ liệu thật. Điền `DEMO_ADMIN_PASSWORD`, `DEMO_STAFF_PASSWORD` trong `.env`, rồi:
 
 ```bash
-node --env-file=.env.demo server/src/index.ts
+pnpm demo:admin
 ```
+
+```bash
+pnpm demo
+```
+
+Đăng nhập bằng `admin` và `DEMO_ADMIN_PASSWORD`, mở http://127.0.0.1:4000 (đổi bằng `DEMO_PORT`).
 
 ### Phát triển
 

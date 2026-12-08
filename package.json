@@ -9,7 +9,11 @@
     "start": "pnpm --filter server start",
     "test": "pnpm --filter server test",
     "typecheck": "pnpm -r typecheck",
-    "create-admin": "pnpm --filter server create-admin"
+    "create-admin": "pnpm --filter server create-admin",
+    "demo": "node scripts/env.mjs demo node server/src/index.ts",
+    "demo:admin": "node scripts/env.mjs demo:admin",
+    "media:reset": "node scripts/env.mjs media:reset",
+    "media:server": "node scripts/env.mjs media node server/src/index.ts"
   },
   "packageManager": "pnpm@11.0.0"
 }
