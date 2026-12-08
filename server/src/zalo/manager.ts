@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { currentUnitId, now, runAsSystem, runInUnit, tx, type DB } from "../db.ts";
 import { audienceFor, conversationPerms, type Viewer } from "../permissions.ts";
 import { MESSAGE_SELECT, loadConversationFor, messageView, type MessageRow } from "../views.ts";
-import { previewFor, type IncomingMessage, type ThreadKind, type ZaloDriver, type ZaloSession } from "./types.ts";
+import { previewFor, type IncomingMessage, type OutgoingFile, type ThreadKind, type ZaloDriver, type ZaloSession } from "./types.ts";
 
 export type EmitTo = (userId: number, event: string, payload: unknown) => void;
 export type StoredMessageEvent = {
@@ -365,6 +365,7 @@ export class ZaloManager {
     const conv = await this.ensureConversation(accountId, m.threadId, m.threadType, isGroup ? "" : m.isSelf ? "" : m.senderName);
     const direction = m.isSelf ? "out" : "in";
 
+    let updated: number | null = null;
     const inserted = await tx(this.db, async () => {
       const r = (await this.db
         .prepare(
@@ -382,7 +383,19 @@ export class ZaloManager {
           m.attachment ? JSON.stringify(m.attachment) : null,
           m.ts,
         )) as { id: number } | undefined;
-      if (!r) return null; // tin trùng: thường là "tiếng vọng" của tin vừa gửi qua hệ thống
+      if (!r) {
+        // "Tiếng vọng" của ảnh/tệp vừa gửi qua hệ thống: lúc gửi chưa có đường dẫn, giờ Zalo trả về thì cập nhật
+        if (m.attachment?.href) {
+          const u = (await this.db
+            .prepare(
+              `UPDATE messages SET attachment_json = ? WHERE conversation_id = ? AND zalo_msg_id = ?
+                 AND (attachment_json IS NULL OR (attachment_json::jsonb ->> 'href') IS NULL) RETURNING id`,
+            )
+            .get(JSON.stringify(m.attachment), conv.id, m.msgId)) as { id: number } | undefined;
+          if (u) updated = u.id;
+        }
+        return null;
+      }
       await this.db
         .prepare(
           `UPDATE conversations SET last_message_at = ?, last_message_preview = ?, last_message_dir = ?,
@@ -394,6 +407,7 @@ export class ZaloManager {
     });
 
     if (conv.created) void this.inUnit(accountId, () => this.refreshPeer(conv.id, session, m.threadId, m.threadType)).catch(() => {});
+    if (updated !== null) await this.broadcastMessage(conv.id, updated);
     if (inserted !== null) {
       if (direction === "in" && !isGroup) {
         await this.db.prepare("UPDATE conversations SET last_inbound_at = GREATEST(COALESCE(last_inbound_at, 0), ?) WHERE id = ?").run(m.ts, conv.id);
@@ -435,6 +449,38 @@ export class ZaloManager {
   /** Gửi tin văn bản thay mặt nhân viên. Route đã kiểm tra quyền và từ khoá cấm. */
   async sendText(conversationId: number, userId: number, text: string) {
     return this.sendAs(conversationId, text, { userId });
+  }
+
+  /** Gửi ảnh/tệp thay mặt nhân viên. Đường dẫn xem ảnh có khi Zalo "dội" tin về (selfListen). */
+  async sendFile(conversationId: number, userId: number, file: OutgoingFile) {
+    const conv = (await this.db
+      .prepare("SELECT zalo_account_id, thread_id, thread_type FROM conversations WHERE id = ?")
+      .get(conversationId)) as { zalo_account_id: number; thread_id: string; thread_type: ThreadKind } | undefined;
+    if (!conv) throw new Error("Không tìm thấy hội thoại");
+    const session = this.sessions.get(conv.zalo_account_id);
+    if (!session) throw new Error("Số Zalo này đang mất kết nối, chưa gửi được tin");
+    const { msgId } = await session.sendFile(conv.thread_id, conv.thread_type, file);
+    const t = now();
+    const senderName = ((await this.db.prepare("SELECT display_name FROM users WHERE id = ?").get(userId)) as { display_name: string }).display_name;
+    const msgType = file.kind === "image" ? "chat.photo" : "share.file";
+    const text = file.kind === "image" ? null : file.filename;
+    const row = await tx(this.db, async () => {
+      const r = (await this.db
+        .prepare(
+          `INSERT INTO messages (conversation_id, zalo_msg_id, direction, sender_uid, sender_name, sent_by_user_id, via, msg_type, text, attachment_json, ts)
+           VALUES (?, ?, 'out', ?, ?, ?, 'app', ?, ?, ?, ?)
+           ON CONFLICT(conversation_id, zalo_msg_id) DO UPDATE SET sent_by_user_id = excluded.sent_by_user_id, via = 'app', sender_name = excluded.sender_name
+           RETURNING id`,
+        )
+        .get(conversationId, msgId, session.profile.uid, senderName, userId, msgType, text, JSON.stringify({ title: file.filename, size: file.data.length }), t)) as { id: number };
+      await this.db
+        .prepare("UPDATE conversations SET last_message_at = ?, last_message_preview = ?, last_message_dir = 'out', unread_count = 0 WHERE id = ?")
+        .run(t, previewFor(msgType, text), conversationId);
+      return r;
+    });
+    await this.notifyStored({ conversationId, direction: "out", ts: t, userId, via: "app", automated: false, isGroup: conv.thread_type === 1 });
+    await this.broadcastMessage(conversationId, row.id);
+    return row.id;
   }
 
   /**

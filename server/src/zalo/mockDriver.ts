@@ -10,6 +10,7 @@ import type {
   IncomingMessage,
   LinkEvent,
   LinkResult,
+  OutgoingFile,
   PeerInfo,
   SessionEvents,
   ThreadKind,
@@ -337,6 +338,29 @@ export class MockSession extends EventEmitter<SessionEvents> implements ZaloSess
         msgType: "webchat",
         text,
         attachment: null,
+      });
+    }, 50);
+    return { msgId };
+  }
+
+  async sendFile(threadId: string, threadType: ThreadKind, file: OutgoingFile) {
+    const msgId = crypto.randomUUID();
+    // Zalo giả lập: ảnh nhỏ trả về dạng data URL để xem được ngay, tệp thì chỉ có tên
+    const ext = file.filename.split(".").pop()?.toLowerCase() ?? "";
+    const mime = ext === "png" ? "image/png" : ext === "gif" ? "image/gif" : ext === "webp" ? "image/webp" : "image/jpeg";
+    const href = file.kind === "image" && file.data.length <= 2_000_000 ? `data:${mime};base64,${file.data.toString("base64")}` : null;
+    setTimeout(() => {
+      this.emit("message", {
+        msgId,
+        threadId,
+        threadType,
+        isSelf: true,
+        senderUid: this.profile.uid,
+        senderName: this.profile.name,
+        ts: Date.now(),
+        msgType: file.kind === "image" ? "chat.photo" : "share.file",
+        text: file.kind === "image" ? null : file.filename,
+        attachment: { title: file.filename, href, thumb: href, size: file.data.length },
       });
     }, 50);
     return { msgId };

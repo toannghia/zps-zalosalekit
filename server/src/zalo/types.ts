@@ -16,6 +16,8 @@ export type IncomingMessage = {
   attachment: Record<string, unknown> | null;
 };
 
+export type OutgoingFile = { data: Buffer; filename: string; kind: "image" | "file"; width?: number; height?: number };
+
 export type PeerInfo = { name: string; avatar: string | null; phone: string | null };
 
 export type AccountProfile = { uid: string; name: string; avatar: string | null; phone: string | null };
@@ -89,6 +91,8 @@ export interface ZaloSession extends EventEmitter<SessionEvents> {
   start(): void;
   stop(): void;
   sendText(threadId: string, threadType: ThreadKind, text: string): Promise<{ msgId: string }>;
+  /** Gửi ảnh hoặc tệp (như nút Gửi hình ảnh / Đính kèm file của Zalo). */
+  sendFile(threadId: string, threadType: ThreadKind, file: OutgoingFile): Promise<{ msgId: string }>;
   getPeerInfo(threadId: string, threadType: ThreadKind): Promise<PeerInfo | null>;
   /** Phiên hiện tại (cookie có thể đã được Zalo làm mới) để lưu lại. */
   exportCredentials(): string;

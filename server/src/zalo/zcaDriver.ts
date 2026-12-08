@@ -20,6 +20,7 @@ import {
 import type {
   AccountProfile,
   IncomingMessage,
+  OutgoingFile,
   LinkEvent,
   LinkResult,
   PeerInfo,
@@ -268,6 +269,26 @@ class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSession {
   async sendText(threadId: string, threadType: ThreadKind, text: string) {
     const res = await this.api.sendMessage({ msg: text }, threadId, threadType === 1 ? ThreadType.Group : ThreadType.User);
     const id = res.message?.msgId;
+    if (id === undefined || id === null) throw new Error("Zalo không trả về mã tin nhắn");
+    return { msgId: String(id) };
+  }
+
+  async sendFile(threadId: string, threadType: ThreadKind, file: OutgoingFile) {
+    const res = await this.api.sendMessage(
+      {
+        msg: "",
+        attachments: [
+          {
+            data: file.data,
+            filename: file.filename as `${string}.${string}`,
+            metadata: { totalSize: file.data.length, ...(file.width ? { width: file.width, height: file.height } : {}) },
+          },
+        ],
+      },
+      threadId,
+      threadType === 1 ? ThreadType.Group : ThreadType.User,
+    );
+    const id = res.attachment?.[0]?.msgId ?? res.message?.msgId;
     if (id === undefined || id === null) throw new Error("Zalo không trả về mã tin nhắn");
     return { msgId: String(id) };
   }

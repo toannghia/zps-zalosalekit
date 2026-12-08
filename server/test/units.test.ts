@@ -135,6 +135,14 @@ describe("Nhiều đơn vị: dữ liệu tách biệt", () => {
     assert.equal((await call("b", "POST", `/api/promotions/${a.json.id}/status`, { status: "ended" })).status, 404);
   });
 
+  it("tin nhắn nhanh dùng chung chỉ có trong đơn vị đã tạo", async () => {
+    const a = await call("a", "POST", "/api/quick-replies", { shortcut: "bang-gia", text: "Bảng giá A", shared: true });
+    assert.equal(a.status, 200, JSON.stringify(a.json));
+    assert.deepEqual((await call("b", "GET", "/api/quick-replies")).json, []);
+    assert.equal((await call("b", "POST", "/api/quick-replies", { shortcut: "bang-gia", text: "Bảng giá B", shared: true })).status, 200);
+    assert.equal((await call("b", "DELETE", `/api/quick-replies/${a.json.id}`)).status, 404);
+  });
+
   it("cài đặt chăm sóc khách tách riêng theo đơn vị", async () => {
     const cur = (await call("a", "GET", "/api/care/settings")).json.settings;
     assert.equal((await call("a", "PUT", "/api/care/settings", { ...cur, accountDailyCap: 7 })).status, 200);

@@ -54,7 +54,20 @@ export async function conversationRoutes(app: FastifyInstance, deps: AppDeps) {
       )
       .all(params)) as ConversationRow[];
 
-    return Promise.all(rows.map(async (r) => conversationView(db, r, await conversationPerms(db, u, r.id))));
+    // Hội thoại đã ghim (như Zalo) luôn có ở trang đầu, dù tin cuối đã cũ
+    const pinned = new Set(((await db.prepare("SELECT conversation_id AS id FROM conversation_pins WHERE user_id = ?").all(u.id)) as { id: number }[]).map((p) => p.id));
+    if (!q.before && pinned.size) {
+      const have = new Set(rows.map((r) => r.id));
+      const missing = [...pinned].filter((id) => !have.has(id));
+      if (missing.length) {
+        const ps = db.prepare(
+          `SELECT c.*, z.display_name AS account_name FROM conversations c JOIN zalo_accounts z ON z.id = c.zalo_account_id
+           WHERE ${where.join(" AND ")} AND c.id IN (${missing.map((_, i) => `:pin${i}`).join(",")})`,
+        );
+        rows.push(...((await ps.all({ ...params, ...Object.fromEntries(missing.map((id, i) => [`pin${i}`, id])) })) as ConversationRow[]));
+      }
+    }
+    return Promise.all(rows.map(async (r) => ({ ...(await conversationView(db, r, await conversationPerms(db, u, r.id))), pinned: pinned.has(r.id) })));
   });
 
   app.get("/conversations/:id", async (req) => {
@@ -74,10 +87,67 @@ export async function conversationRoutes(app: FastifyInstance, deps: AppDeps) {
     return (await mustSee(req, id)).view;
   });
 
+  /** Ghim / bỏ ghim hội thoại lên đầu danh sách (riêng từng người, như Zalo). */
+  app.put("/conversations/:id/pin", async (req) => {
+    const id = intParam((req.params as { id: string }).id);
+    const { u } = await mustSee(req, id);
+    await db.prepare("INSERT OR IGNORE INTO conversation_pins (user_id, conversation_id, pinned_at) VALUES (?, ?, ?)").run(u.id, id, now());
+    return { pinned: true };
+  });
+  app.delete("/conversations/:id/pin", async (req) => {
+    const id = intParam((req.params as { id: string }).id);
+    const { u } = await mustSee(req, id);
+    await db.prepare("DELETE FROM conversation_pins WHERE user_id = ? AND conversation_id = ?").run(u.id, id);
+    return { pinned: false };
+  });
+
+  /** Ảnh, video, tệp đã gửi/nhận trong hội thoại (mục Ảnh/Video, File của bảng thông tin). */
+  app.get("/conversations/:id/media", async (req) => {
+    const id = intParam((req.params as { id: string }).id);
+    const { perms } = await mustSee(req, id);
+    const rows = (await db
+      .prepare(`${MESSAGE_SELECT} WHERE m.conversation_id = ? AND m.msg_type IN ('chat.photo','chat.video.msg','share.file','chat.gif') ORDER BY m.ts DESC LIMIT 120`)
+      .all(id)) as MessageRow[];
+    return rows.map((r) => messageView(r, perms.canSeePhone));
+  });
+
+  /** Gửi ảnh hoặc tệp. Nội dung gửi dạng base64 (tối đa 25 MB, ảnh 10 MB). */
+  app.post("/conversations/:id/attachments", { bodyLimit: 36_000_000 }, async (req) => {
+    const id = intParam((req.params as { id: string }).id);
+    const { u, perms } = await mustSee(req, id);
+    if (!perms.canSend) throw forbidden("Bạn không có quyền gửi tin trên số Zalo này");
+    const b = body(req);
+    const kind = b.kind === "image" ? "image" : "file";
+    const filename = str(b, "filename", { max: 200 }).replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+    if (!/\.[A-Za-z0-9]{1,8}$/.test(filename)) throw bad("Tên tệp cần có phần mở rộng (VD .jpg, .pdf)");
+    if (kind === "image" && !/\.(jpe?g|png|gif|webp)$/i.test(filename)) throw bad("Ảnh phải là JPG, PNG, GIF hoặc WEBP");
+    const data = Buffer.from(String(b.dataBase64 ?? ""), "base64");
+    if (!data.length) throw bad("Tệp rỗng");
+    const max = kind === "image" ? 10_000_000 : 25_000_000;
+    if (data.length > max) throw bad(`Tệp quá lớn (tối đa ${max / 1_000_000} MB)`);
+    const dim = (k: string) => (Number.isInteger(Number(b[k])) && Number(b[k]) > 0 ? Number(b[k]) : undefined);
+    try {
+      const messageId = await manager.sendFile(id, u.id, { data, filename, kind, width: dim("width"), height: dim("height") });
+      const msg = (await db.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).get(messageId)) as MessageRow;
+      return messageView(msg, perms.canSeePhone);
+    } catch (e) {
+      throw new HttpError(502, e instanceof Error ? e.message : "Gửi tệp thất bại");
+    }
+  });
+
   app.get("/conversations/:id/messages", async (req) => {
     const id = intParam((req.params as { id: string }).id);
     const { perms } = await mustSee(req, id);
     const q = req.query as Record<string, string | undefined>;
+    // Tìm tin nhắn trong hội thoại (nút kính lúp như Zalo)
+    if (q.q !== undefined) {
+      const term = q.q.trim().replace(/[%_]/g, "");
+      if (term.length < 2) return [];
+      const found = (await db
+        .prepare(`${MESSAGE_SELECT} WHERE m.conversation_id = ? AND m.text LIKE ? ORDER BY m.ts DESC LIMIT 50`)
+        .all(id, `%${term}%`)) as MessageRow[];
+      return found.map((r) => messageView(r, perms.canSeePhone));
+    }
     const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 200);
     const before = q.before ? intParam(q.before, "before") : null;
     const rows = (await db

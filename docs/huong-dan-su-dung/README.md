@@ -419,10 +419,25 @@ Vào **🫂 Nhóm Zalo**:
 
 ### 5.2 Trả lời khách
 
-Gõ nội dung vào ô dưới cùng:
+Ô soạn tin bố trí giống Zalo trên máy tính:
 
-- **Enter** để gửi.
-- **Shift + Enter** để xuống dòng.
+- **Enter** để gửi, **Shift + Enter** để xuống dòng. Ô trống thì nút bên phải là **👍**: bấm để gửi nhanh một biểu tượng thích.
+- Hàng nút phía trên ô nhập, từ trái sang:
+
+| Nút | Dùng để |
+|---|---|
+| 😊 **Biểu tượng cảm xúc** | Chèn emoji vào tin đang soạn |
+| 🖼 **Gửi hình ảnh** | Chọn một hay nhiều ảnh (JPG, PNG, GIF, WEBP, tối đa 10 MB/ảnh) để gửi |
+| 📎 **Đính kèm file** | Gửi tệp bất kỳ (tối đa 25 MB/tệp), VD bảng giá PDF |
+| ⚡ **Tin nhắn nhanh** | Mở danh sách câu trả lời mẫu (cũng mở được bằng cách gõ **/**) |
+
+- **Dán ảnh** (Ctrl/Cmd + V) vào ô nhập hoặc **kéo thả** ảnh, tệp vào khung chat là gửi luôn, như trên Zalo.
+- Rê chuột lên một tin để hiện nút **Sao chép** nội dung.
+
+**Tin nhắn nhanh.** Gõ **/** rồi vài chữ của phím tắt (VD `/bang`) để hiện các câu mẫu. Dùng **↑ ↓** để chọn, **Enter** để chèn vào ô soạn tin, sửa lại nếu cần rồi gửi. Bấm **Quản lý** trong danh sách để thêm, sửa, xoá:
+
+- **Tin của riêng bạn**: chỉ bạn thấy.
+- **Tin dùng chung**: quản trị viên tạo, cả đội dùng được (VD bảng giá, địa chỉ, giờ mở cửa).
 
 Những trường hợp không gửi được:
 
@@ -452,17 +467,26 @@ Nếu không có quyền xem số điện thoại, bạn sẽ thấy SĐT bị c
 
 ### 5.4 Ghi chú và biệt danh khách hàng
 
-Bấm biểu tượng **ⓘ** ở góc trên bên phải hội thoại:
+Góc trên bên phải hội thoại có hai nút như Zalo:
+
+- **🔍 Tìm tin nhắn**: tìm theo từ khoá trong hội thoại. Bấm một kết quả để nhảy tới tin đó.
+- **▯ Thông tin hội thoại**: mở cột thông tin bên phải (hệ thống nhớ lựa chọn bật/tắt của bạn).
+
+Cột thông tin hội thoại gồm:
+
+- **Ghim hội thoại**: đưa khách lên đầu danh sách của **riêng bạn** (có biểu tượng ghim cạnh giờ). Bấm lại để bỏ ghim.
+- **Tìm tin nhắn**: như nút 🔍.
 
 - **Biệt danh nội bộ**: ví dụ *"Chị Thảo – trị mụn 6 buổi"*. Biệt danh hiện thay cho tên trong danh sách. **Khách không thấy.**
 - **Ghi chú**: nhu cầu, lịch hẹn, lưu ý khi chăm sóc.
+- **Ảnh/Video** và **File**: các ảnh, tệp đã gửi và nhận trong hội thoại, bấm để mở.
 - **Lịch sử phân công**: ai đã giao khách cho ai, vào lúc nào.
 
 ![Thông tin khách hàng](images/09-thong-tin-khach.png)
 
 ### 5.5 Chăm sóc khách ngay trong khung chat
 
-Bấm **ⓘ** rồi kéo xuống phần **🤖 Chăm sóc khách**:
+Mở **Thông tin hội thoại** rồi kéo xuống phần **🤖 Chăm sóc khách**:
 
 - **Ngày sinh**: nhập để khách nhận lời chúc sinh nhật.
 - **Không nhận tin tự động**: tick khi khách không muốn nhận tin chăm sóc.
@@ -490,7 +514,7 @@ Hệ thống tự từ chối mã **không đúng khách, đã dùng, hết hạ
 
 ### 5.7 Làm việc với nhóm Zalo
 
-Mở một **hội thoại nhóm** rồi bấm **ⓘ**. Phần **🫂 Nhóm Zalo** cho thấy số thành viên, vai trò của số Zalo shop trong nhóm và danh sách thành viên (👑 trưởng nhóm, ⭐ phó nhóm).
+Mở một **hội thoại nhóm** rồi mở **Thông tin hội thoại**. Phần **🫂 Nhóm Zalo** cho thấy số thành viên, vai trò của số Zalo shop trong nhóm và danh sách thành viên (👑 trưởng nhóm, ⭐ phó nhóm).
 
 ![Quản lý nhóm ngay trong khung chat](images/27-nhom-trong-chat.png)
 
