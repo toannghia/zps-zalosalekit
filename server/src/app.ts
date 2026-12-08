@@ -8,6 +8,7 @@ import type { MockSession } from "./zalo/mockDriver.ts";
 import type { ZaloManager } from "./zalo/manager.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { staffRoutes } from "./routes/staff.ts";
+import { departmentRoutes } from "./routes/departments.ts";
 import { zaloAccountRoutes } from "./routes/zaloAccounts.ts";
 import { conversationRoutes } from "./routes/conversations.ts";
 import { keywordRoutes } from "./routes/keywords.ts";
@@ -98,6 +99,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     async (api) => {
       await authRoutes(api, deps);
       await staffRoutes(api, deps);
+      await departmentRoutes(api, deps);
       await zaloAccountRoutes(api, deps);
       await conversationRoutes(api, deps);
       await keywordRoutes(api, deps);

@@ -2,41 +2,15 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app.ts";
 import { hashPassword } from "../crypto.ts";
 import { now, tx } from "../db.ts";
+import { accessValues, accessView, syncAccess, type AccessRowDb } from "../access.ts";
 import { bad, body, bool, intParam, notFound, requireAdmin, str } from "../http.ts";
-
-type AccessInput = {
-  zaloAccountId: number;
-  canViewUnassigned: boolean;
-  canSend: boolean;
-  canSeePhone: boolean;
-  canAssign: boolean;
-  canManageGroups: boolean;
-  canRedeemVouchers: boolean;
-};
+import { parseAccessList } from "./departments.ts";
 
 export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
   const { db, manager } = deps;
 
-  const listAccess = async (userId: number) =>
-    (
-      (await db.prepare("SELECT * FROM staff_zalo_access WHERE user_id = ? ORDER BY zalo_account_id").all(userId)) as {
-        zalo_account_id: number;
-        can_view_unassigned: number;
-        can_send: number;
-        can_see_phone: number;
-        can_assign: number;
-        can_manage_groups: number;
-        can_redeem_vouchers: number;
-      }[]
-    ).map((a) => ({
-      zaloAccountId: a.zalo_account_id,
-      canViewUnassigned: !!a.can_view_unassigned,
-      canSend: !!a.can_send,
-      canSeePhone: !!a.can_see_phone,
-      canAssign: !!a.can_assign,
-      canManageGroups: !!a.can_manage_groups,
-      canRedeemVouchers: !!a.can_redeem_vouchers,
-    }));
+  const listAccess = async (table: "staff_zalo_access" | "staff_direct_access", userId: number) =>
+    ((await db.prepare(`SELECT * FROM ${table} WHERE user_id = ? ORDER BY zalo_account_id`).all(userId)) as AccessRowDb[]).map(accessView);
 
   const staffView = async (u: { id: number; username: string; display_name: string; role: string; active: number; created_at: number }) => ({
     id: u.id,
@@ -45,7 +19,13 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     role: u.role,
     active: !!u.active,
     createdAt: u.created_at,
-    access: await listAccess(u.id),
+    /** Quyền có hiệu lực (riêng + phòng ban). */
+    access: await listAccess("staff_zalo_access", u.id),
+    /** Quyền cấp riêng cho người này. */
+    directAccess: await listAccess("staff_direct_access", u.id),
+    departments: (await db
+      .prepare("SELECT d.id, d.name FROM department_members m JOIN departments d ON d.id = m.department_id WHERE m.user_id = ? ORDER BY d.name")
+      .all(u.id)) as { id: number; name: string }[],
     assignedCount: (
       (await db.prepare("SELECT COUNT(*) AS n FROM conversation_assignees WHERE user_id = ?").get(u.id)) as { n: number }
     ).n,
@@ -131,39 +111,43 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     return staffView(await getUser(admin.unitId, id));
   });
 
-  /** Thay toàn bộ quyền theo số Zalo của một nhân viên. */
+  /** Thay toàn bộ quyền RIÊNG theo số Zalo của một nhân viên (quyền phòng ban vẫn cộng thêm). */
   app.put("/staff/:id/access", async (req) => {
     const admin = requireAdmin(req);
     const id = intParam((req.params as { id: string }).id);
     await getUser(admin.unitId, id);
     const list = body(req).accounts;
     if (!Array.isArray(list)) throw bad('"accounts" phải là mảng');
-    const items: AccessInput[] = list.map((raw) => {
-      const a = (raw ?? {}) as Record<string, unknown>;
-      return {
-        zaloAccountId: intParam(a.zaloAccountId, "zaloAccountId"),
-        canViewUnassigned: bool(a, "canViewUnassigned"),
-        canSend: bool(a, "canSend", true),
-        canSeePhone: bool(a, "canSeePhone"),
-        canAssign: bool(a, "canAssign"),
-        canManageGroups: bool(a, "canManageGroups"),
-        canRedeemVouchers: bool(a, "canRedeemVouchers"),
-      };
-    });
-    for (const it of items) {
-      if (!(await db.prepare("SELECT 1 FROM zalo_accounts WHERE id = ? AND unit_id = ?").get(it.zaloAccountId, admin.unitId)))
-        throw bad(`Không có số Zalo #${it.zaloAccountId}`);
-    }
-
+    const items = await parseAccessList(db, admin.unitId, list);
     await tx(db, async () => {
-      await db.prepare("DELETE FROM staff_zalo_access WHERE user_id = ?").run(id);
+      await db.prepare("DELETE FROM staff_direct_access WHERE user_id = ?").run(id);
       const ins = db.prepare(
-        "INSERT INTO staff_zalo_access (user_id, zalo_account_id, can_view_unassigned, can_send, can_see_phone, can_assign, can_manage_groups, can_redeem_vouchers) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO staff_direct_access (user_id, zalo_account_id, can_view_unassigned, can_send, can_see_phone, can_assign, can_manage_groups, can_redeem_vouchers) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       );
-      for (const it of items)
-        await ins.run(id, it.zaloAccountId, +it.canViewUnassigned, +it.canSend, +it.canSeePhone, +it.canAssign, +it.canManageGroups, +it.canRedeemVouchers);
+      for (const it of items) await ins.run(id, ...accessValues(it));
+      await syncAccess(db, [id]);
     });
     // Quyền thay đổi → ngắt realtime để client kết nối lại và tải lại danh sách theo quyền mới.
+    deps.revokeRealtime(id);
+    return staffView(await getUser(admin.unitId, id));
+  });
+
+  /** Đặt danh sách phòng ban của một nhân viên. */
+  app.put("/staff/:id/departments", async (req) => {
+    const admin = requireAdmin(req);
+    const id = intParam((req.params as { id: string }).id);
+    await getUser(admin.unitId, id);
+    const list = body(req).departmentIds;
+    if (!Array.isArray(list)) throw bad('"departmentIds" phải là mảng');
+    const ids = [...new Set(list.map((x) => intParam(x, "departmentIds")))];
+    for (const d of ids) {
+      if (!(await db.prepare("SELECT 1 FROM departments WHERE id = ? AND unit_id = ?").get(d, admin.unitId))) throw bad(`Không có phòng ban #${d}`);
+    }
+    await tx(db, async () => {
+      await db.prepare("DELETE FROM department_members WHERE user_id = ?").run(id);
+      for (const d of ids) await db.prepare("INSERT INTO department_members (department_id, user_id) VALUES (?, ?)").run(d, id);
+      await syncAccess(db, [id]);
+    });
     deps.revokeRealtime(id);
     return staffView(await getUser(admin.unitId, id));
   });

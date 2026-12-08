@@ -333,6 +333,22 @@ a { color: var(--brand); }
 .perm { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; font-weight: 400; cursor: pointer; }
 .perm span { display: grid; gap: 1px; }
 
+/* ---------- Phòng ban ---------- */
+.tag-dept { background: var(--brand-soft); border-color: transparent; color: var(--brand); font-weight: 600; }
+.dept-filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.dept-filter select { width: auto; min-width: 200px; }
+.dept-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.dept-head p { margin: 0; max-width: 680px; }
+.dept-pick { margin-bottom: 14px; }
+.access-section-title { margin: 0 0 10px; color: var(--heading); font-size: 13px; }
+.access-inherited { font-size: 12px; padding: 6px 10px; border-radius: 8px; background: var(--panel-2); border-left: 3px solid var(--zps-green); color: var(--muted); }
+.access-inherited b { color: var(--text); }
+.inherit-note { font-style: normal; font-size: 11px; color: var(--zps-green); font-weight: 600; }
+.member-list { display: grid; gap: 2px; max-height: 380px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
+.member-row { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; font-weight: 400; cursor: pointer; }
+.member-row:hover { background: var(--panel-2); }
+.member-row input { width: auto; }
+
 .link-box { display: grid; justify-items: center; gap: 12px; text-align: center; }
 .qr { width: 260px; height: 260px; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 8px; }
 .qr.dim { opacity: .35; }

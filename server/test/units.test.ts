@@ -135,6 +135,19 @@ describe("Nhiều đơn vị: dữ liệu tách biệt", () => {
     assert.equal((await call("b", "POST", `/api/promotions/${a.json.id}/status`, { status: "ended" })).status, 404);
   });
 
+  it("phòng ban riêng theo đơn vị: không xem, sửa, thêm người chéo đơn vị", async () => {
+    const a = await call("a", "POST", "/api/departments", { name: "Lễ tân" });
+    assert.equal(a.status, 200, JSON.stringify(a.json));
+    assert.equal((await call("b", "POST", "/api/departments", { name: "Lễ tân" })).status, 200, "trùng tên ở đơn vị khác vẫn được");
+    assert.deepEqual(((await call("b", "GET", "/api/departments")).json as { id: number }[]).some((d) => d.id === a.json.id), false);
+    assert.equal((await call("b", "PATCH", `/api/departments/${a.json.id}`, { name: "Sửa trộm" })).status, 404);
+    assert.equal((await call("b", "DELETE", `/api/departments/${a.json.id}`)).status, 404);
+    const bDept = ((await call("b", "GET", "/api/departments")).json as { id: number }[])[0]!;
+    const aStaff = ((await call("a", "GET", "/api/staff")).json as { id: number }[])[0]!;
+    assert.equal((await call("b", "PUT", `/api/departments/${bDept.id}/members`, { userIds: [aStaff.id] })).status, 400);
+    assert.equal((await call("a", "PUT", `/api/staff/${aStaff.id}/departments`, { departmentIds: [bDept.id] })).status, 400);
+  });
+
   it("tin nhắn nhanh dùng chung chỉ có trong đơn vị đã tạo", async () => {
     const a = await call("a", "POST", "/api/quick-replies", { shortcut: "bang-gia", text: "Bảng giá A", shared: true });
     assert.equal(a.status, 200, JSON.stringify(a.json));

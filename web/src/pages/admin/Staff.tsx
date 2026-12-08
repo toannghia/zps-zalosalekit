@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { NavIcon } from "../../components/icons.tsx";
-import { api, type AccountAccess, type Staff, type User, type ZaloAccount } from "../../api.ts";
+import { api, type AccountAccess, type Department, type Staff, type User, type ZaloAccount } from "../../api.ts";
 import { Avatar, errText, Modal, useToast } from "../../components/ui.tsx";
 
 const PERMS: { key: keyof AccountAccess; label: string; hint: string }[] = [
@@ -26,10 +26,18 @@ const PRESETS: { label: string; value: AccountAccess }[] = [
   { label: "Giám sát (chỉ xem)", value: { canViewUnassigned: true, canSend: false, canSeePhone: true, canAssign: false, canManageGroups: false, canRedeemVouchers: false } },
 ];
 
+type AccessList = (AccountAccess & { zaloAccountId: number })[];
+
+/** Tóm tắt quyền trên một số Zalo (cho thẻ trong bảng). */
+const accessSummary = (a: AccountAccess) => PERMS.filter((p) => a[p.key]).map((p) => p.label).join(", ") || "Không có quyền thêm";
+
 export function StaffPage({ me }: { me: User }) {
   const toast = useToast();
+  const [tab, setTab] = useState<"staff" | "departments">("staff");
   const [staff, setStaff] = useState<Staff[]>([]);
   const [accounts, setAccounts] = useState<ZaloAccount[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [deptFilter, setDeptFilter] = useState<number | "" | "none">("");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Staff | null>(null);
   const [handover, setHandover] = useState<Staff | null>(null);
@@ -37,9 +45,10 @@ export function StaffPage({ me }: { me: User }) {
 
   const load = useCallback(async () => {
     try {
-      const [s, a] = await Promise.all([api<Staff[]>("GET", "/staff"), api<ZaloAccount[]>("GET", "/zalo-accounts")]);
+      const [s, a, d] = await Promise.all([api<Staff[]>("GET", "/staff"), api<ZaloAccount[]>("GET", "/zalo-accounts"), api<Department[]>("GET", "/departments")]);
       setStaff(s);
       setAccounts(a);
+      setDepartments(d);
     } catch (e) {
       toast(errText(e), "err");
     }
@@ -49,6 +58,9 @@ export function StaffPage({ me }: { me: User }) {
   }, [load]);
 
   const accName = (id: number) => accounts.find((a) => a.id === id)?.displayName ?? `#${id}`;
+  const shown = staff.filter((s) =>
+    deptFilter === "" ? true : deptFilter === "none" ? s.role !== "admin" && s.departments.length === 0 : s.departments.some((d) => d.id === deptFilter),
+  );
 
   const toggleActive = async (s: Staff) => {
     if (s.active && !window.confirm(`Khoá tài khoản “${s.displayName}”? Người này sẽ bị đăng xuất ngay. Nhớ bàn giao khách trước.`)) return;
@@ -69,19 +81,52 @@ export function StaffPage({ me }: { me: User }) {
             Nhân viên & phân quyền
           </h2>
           <p className="muted">
-            Mỗi nhân viên được cấp từng số Zalo với quyền riêng. Nhân viên luôn thấy khách <b>mình phụ trách</b>; khách chưa phân công chỉ hiện với ai bật “Thấy khách
-            chưa phân công”.
+            Nhân viên nhận quyền theo từng số Zalo từ <b>phòng ban</b> mình thuộc, cộng với quyền cấp riêng. Nhân viên luôn thấy khách <b>mình phụ trách</b>; khách chưa
+            phân công chỉ hiện với ai có “Thấy khách chưa phân công”.
           </p>
         </div>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}>
-          + Thêm nhân viên
-        </button>
+        {tab === "staff" && (
+          <button className="btn btn-primary" onClick={() => setCreating(true)}>
+            + Thêm nhân viên
+          </button>
+        )}
       </header>
 
+      <div className="filters care-tabs">
+        <button className={`chip ${tab === "staff" ? "on" : ""}`} onClick={() => setTab("staff")}>
+          Nhân viên ({staff.length})
+        </button>
+        <button className={`chip ${tab === "departments" ? "on" : ""}`} onClick={() => setTab("departments")}>
+          Phòng ban ({departments.length})
+        </button>
+      </div>
+
+      {tab === "departments" && <DepartmentsTab departments={departments} staff={staff} accounts={accounts} onChanged={load} />}
+
+      {tab === "staff" && departments.length > 0 && (
+        <div className="dept-filter">
+          <label className="row gap">
+            <span className="muted small">Phòng ban</span>
+            <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value === "" || e.target.value === "none" ? e.target.value : Number(e.target.value))}>
+              <option value="">Tất cả</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+              <option value="none">Chưa thuộc phòng ban nào</option>
+            </select>
+          </label>
+          <span className="muted small">{shown.length} người</span>
+        </div>
+      )}
+
+      {tab === "staff" && (
       <table className="table card">
         <thead>
           <tr>
             <th>Nhân viên</th>
+            <th>Phòng ban</th>
             <th>Số Zalo được dùng</th>
             <th>Đang phụ trách</th>
             <th>Trạng thái</th>
@@ -89,7 +134,7 @@ export function StaffPage({ me }: { me: User }) {
           </tr>
         </thead>
         <tbody>
-          {staff.map((s) => (
+          {shown.map((s) => (
             <tr key={s.id} className={s.active ? "" : "inactive"}>
               <td>
                 <div className="row gap">
@@ -101,6 +146,19 @@ export function StaffPage({ me }: { me: User }) {
                 </div>
               </td>
               <td>
+                {s.departments.length ? (
+                  <div className="acc-perm-list">
+                    {s.departments.map((d) => (
+                      <span key={d.id} className="tag tag-dept">
+                        {d.name}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="muted small">—</span>
+                )}
+              </td>
+              <td>
                 {s.role === "admin" ? (
                   <span className="muted small">Toàn quyền mọi số</span>
                 ) : s.access.length === 0 ? (
@@ -108,7 +166,7 @@ export function StaffPage({ me }: { me: User }) {
                 ) : (
                   <div className="acc-perm-list">
                     {s.access.map((a) => (
-                      <span key={a.zaloAccountId} className="tag tag-acc" title={PERMS.filter((p) => a[p.key]).map((p) => p.label).join(", ") || "Không có quyền thêm"}>
+                      <span key={a.zaloAccountId} className="tag tag-acc" title={accessSummary(a)}>
                         {accName(a.zaloAccountId)}
                         {a.canViewUnassigned && " · nhận khách mới"}
                         {!a.canSend && " · chỉ xem"}
@@ -143,9 +201,10 @@ export function StaffPage({ me }: { me: User }) {
           ))}
         </tbody>
       </table>
+      )}
 
       {creating && <CreateStaffDialog onClose={() => setCreating(false)} onDone={load} />}
-      {editing && <AccessDialog staff={editing} accounts={accounts} onClose={() => setEditing(null)} onDone={load} />}
+      {editing && <AccessDialog staff={editing} accounts={accounts} departments={departments} onClose={() => setEditing(null)} onDone={load} />}
       {handover && <HandoverDialog from={handover} staff={staff} accounts={accounts} onClose={() => setHandover(null)} onDone={load} />}
       {resetting && <ResetPasswordDialog staff={resetting} onClose={() => setResetting(null)} />}
     </div>
@@ -201,22 +260,130 @@ function CreateStaffDialog({ onClose, onDone }: { onClose: () => void; onDone: (
   );
 }
 
-function AccessDialog({ staff, accounts, onClose, onDone }: { staff: Staff; accounts: ZaloAccount[]; onClose: () => void; onDone: () => void }) {
-  const toast = useToast();
-  const [rows, setRows] = useState<Record<number, AccountAccess | null>>(() =>
-    Object.fromEntries(accounts.map((a) => [a.id, staff.access.find((x) => x.zaloAccountId === a.id) ?? null])),
-  );
-  const [saving, setSaving] = useState(false);
+type AccessRows = Record<number, AccountAccess | null>;
 
-  const set = (id: number, v: AccountAccess | null) => setRows((r) => ({ ...r, [id]: v }));
+const toRows = (accounts: ZaloAccount[], list: AccessList): AccessRows =>
+  Object.fromEntries(
+    accounts.map((a) => {
+      const x = list.find((y) => y.zaloAccountId === a.id);
+      if (!x) return [a.id, null];
+      const { zaloAccountId: _, ...v } = x;
+      return [a.id, v];
+    }),
+  );
+
+const fromRows = (rows: AccessRows) =>
+  Object.entries(rows)
+    .filter(([, v]) => v)
+    .map(([id, v]) => ({ zaloAccountId: Number(id), ...v! }));
+
+/**
+ * Chọn quyền theo từng số Zalo (dùng cho quyền riêng của nhân viên và quyền của phòng ban).
+ * `inherited`: quyền đã có sẵn từ phòng ban (chỉ để hiển thị), theo số Zalo.
+ */
+function AccessEditor({
+  accounts,
+  rows,
+  onChange,
+  inherited,
+}: {
+  accounts: ZaloAccount[];
+  rows: AccessRows;
+  onChange: (id: number, v: AccountAccess | null) => void;
+  inherited?: Record<number, { from: string[]; perms: AccountAccess }>;
+}) {
+  if (accounts.length === 0) return <p className="muted">Chưa có số Zalo nào được liên kết.</p>;
+  return (
+    <div className="access-grid">
+      {accounts.map((a) => {
+        const v = rows[a.id];
+        const inh = inherited?.[a.id];
+        return (
+          <div key={a.id} className={`access-card ${v ? "on" : ""}`}>
+            <label className="access-head">
+              <input type="checkbox" checked={!!v} onChange={(e) => onChange(a.id, e.target.checked ? PRESETS[0]!.value : null)} />
+              <Avatar name={a.displayName} src={a.avatar} size={28} />
+              <b>{a.displayName}</b>
+            </label>
+            {inh && (
+              <div className="access-inherited">
+                Từ phòng ban <b>{inh.from.join(", ")}</b>: {accessSummary(inh.perms)}
+              </div>
+            )}
+            {v && (
+              <>
+                <div className="presets">
+                  {PRESETS.map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      className={`chip ${PERMS.every((k) => p.value[k.key] === v[k.key]) ? "on" : ""}`}
+                      onClick={() => onChange(a.id, p.value)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                {PERMS.map((p) => (
+                  <label key={p.key} className="perm" title={p.hint}>
+                    <input type="checkbox" checked={v[p.key]} onChange={(e) => onChange(a.id, { ...v, [p.key]: e.target.checked })} />
+                    <span>
+                      {p.label}
+                      {inh?.perms[p.key] && !v[p.key] && <em className="inherit-note"> · đã có từ phòng ban</em>}
+                      <small className="muted">{p.hint}</small>
+                    </span>
+                  </label>
+                ))}
+              </>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Gộp quyền của các phòng ban đã chọn, theo số Zalo. */
+function inheritedFrom(departments: Department[], ids: number[]) {
+  const out: Record<number, { from: string[]; perms: AccountAccess }> = {};
+  for (const d of departments) {
+    if (!ids.includes(d.id)) continue;
+    for (const { zaloAccountId, ...p } of d.access) {
+      const cur = out[zaloAccountId];
+      if (!cur) out[zaloAccountId] = { from: [d.name], perms: { ...p } };
+      else {
+        cur.from.push(d.name);
+        for (const k of PERMS) cur.perms[k.key] ||= p[k.key];
+      }
+    }
+  }
+  return out;
+}
+
+function AccessDialog({
+  staff,
+  accounts,
+  departments,
+  onClose,
+  onDone,
+}: {
+  staff: Staff;
+  accounts: ZaloAccount[];
+  departments: Department[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const [rows, setRows] = useState<AccessRows>(() => toRows(accounts, staff.directAccess));
+  const [deptIds, setDeptIds] = useState<number[]>(() => staff.departments.map((d) => d.id));
+  const [saving, setSaving] = useState(false);
 
   const save = async () => {
     setSaving(true);
     try {
-      const list = Object.entries(rows)
-        .filter(([, v]) => v)
-        .map(([id, v]) => ({ zaloAccountId: Number(id), ...v! }));
-      await api("PUT", `/staff/${staff.id}/access`, { accounts: list });
+      const sameDepts = deptIds.length === staff.departments.length && staff.departments.every((d) => deptIds.includes(d.id));
+      if (!sameDepts) await api("PUT", `/staff/${staff.id}/departments`, { departmentIds: deptIds });
+      await api("PUT", `/staff/${staff.id}/access`, { accounts: fromRows(rows) });
       toast("Đã lưu phân quyền");
       onDone();
       onClose();
@@ -229,49 +396,26 @@ function AccessDialog({ staff, accounts, onClose, onDone }: { staff: Staff; acco
 
   return (
     <Modal title={`Phân quyền – ${staff.displayName}`} onClose={onClose} width={760}>
-      {accounts.length === 0 ? (
-        <p className="muted">Chưa có số Zalo nào được liên kết.</p>
-      ) : (
-        <div className="access-grid">
-          {accounts.map((a) => {
-            const v = rows[a.id];
-            return (
-              <div key={a.id} className={`access-card ${v ? "on" : ""}`}>
-                <label className="access-head">
-                  <input type="checkbox" checked={!!v} onChange={(e) => set(a.id, e.target.checked ? PRESETS[0]!.value : null)} />
-                  <Avatar name={a.displayName} src={a.avatar} size={28} />
-                  <b>{a.displayName}</b>
-                </label>
-                {v && (
-                  <>
-                    <div className="presets">
-                      {PRESETS.map((p) => (
-                        <button
-                          key={p.label}
-                          type="button"
-                          className={`chip ${PERMS.every((k) => p.value[k.key] === v[k.key]) ? "on" : ""}`}
-                          onClick={() => set(a.id, p.value)}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                    {PERMS.map((p) => (
-                      <label key={p.key} className="perm" title={p.hint}>
-                        <input type="checkbox" checked={v[p.key]} onChange={(e) => set(a.id, { ...v, [p.key]: e.target.checked })} />
-                        <span>
-                          {p.label}
-                          <small className="muted">{p.hint}</small>
-                        </span>
-                      </label>
-                    ))}
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <fieldset className="form-group dept-pick">
+        <legend>Phòng ban</legend>
+        {departments.length === 0 ? (
+          <p className="muted small">Chưa có phòng ban. Tạo ở tab “Phòng ban” để cấp quyền cho cả nhóm cùng lúc.</p>
+        ) : (
+          <div className="presets">
+            {departments.map((d) => {
+              const on = deptIds.includes(d.id);
+              return (
+                <button key={d.id} type="button" className={`chip ${on ? "on" : ""}`} onClick={() => setDeptIds((x) => (on ? x.filter((y) => y !== d.id) : [...x, d.id]))}>
+                  {on ? "✓ " : ""}
+                  {d.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </fieldset>
+      <h4 className="access-section-title">Quyền riêng (cộng thêm với quyền phòng ban)</h4>
+      <AccessEditor accounts={accounts} rows={rows} onChange={(id, v) => setRows((r) => ({ ...r, [id]: v }))} inherited={inheritedFrom(departments, deptIds)} />
       <div className="form-actions">
         <span className="muted small">Lưu xong, nhân viên được tải lại danh sách theo quyền mới ngay.</span>
         <button className="btn" onClick={onClose}>
@@ -280,6 +424,236 @@ function AccessDialog({ staff, accounts, onClose, onDone }: { staff: Staff; acco
         <button className="btn btn-primary" onClick={save} disabled={saving}>
           Lưu
         </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Phòng ban
+
+function DepartmentsTab({ departments, staff, accounts, onChanged }: { departments: Department[]; staff: Staff[]; accounts: ZaloAccount[]; onChanged: () => void }) {
+  const toast = useToast();
+  const [form, setForm] = useState<Department | "new" | null>(null);
+  const [access, setAccess] = useState<Department | null>(null);
+  const [members, setMembers] = useState<Department | null>(null);
+  const accName = (id: number) => accounts.find((a) => a.id === id)?.displayName ?? `#${id}`;
+  const staffName = (id: number) => staff.find((s) => s.id === id)?.displayName ?? `#${id}`;
+
+  const remove = async (d: Department) => {
+    if (!window.confirm(`Xoá phòng ban “${d.name}”? ${d.memberIds.length} thành viên sẽ mất các quyền nhận từ phòng ban này (quyền riêng vẫn giữ).`)) return;
+    try {
+      await api("DELETE", `/departments/${d.id}`);
+      toast("Đã xoá phòng ban");
+      onChanged();
+    } catch (e) {
+      toast(errText(e), "err");
+    }
+  };
+
+  return (
+    <>
+      <div className="dept-head">
+        <p className="muted small">
+          Tạo phòng ban theo cách cửa hàng bạn tổ chức (VD Lễ tân, Sale chi nhánh 1, Kỹ thuật viên, Thu ngân). Cấp quyền theo số Zalo cho phòng ban một lần, mọi thành viên
+          được hưởng ngay; thêm người mới chỉ cần đưa vào phòng ban.
+        </p>
+        <button className="btn btn-primary" onClick={() => setForm("new")}>
+          + Thêm phòng ban
+        </button>
+      </div>
+      {departments.length === 0 ? (
+        <div className="card empty-state muted">Chưa có phòng ban nào.</div>
+      ) : (
+        <table className="table card">
+          <thead>
+            <tr>
+              <th>Phòng ban</th>
+              <th>Thành viên</th>
+              <th>Quyền theo số Zalo</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {departments.map((d) => (
+              <tr key={d.id}>
+                <td>
+                  <b>{d.name}</b>
+                  {d.description && <div className="muted small">{d.description}</div>}
+                </td>
+                <td>
+                  {d.memberIds.length === 0 ? (
+                    <span className="muted small">Chưa có ai</span>
+                  ) : (
+                    <span className="small">
+                      {d.memberIds.slice(0, 4).map(staffName).join(", ")}
+                      {d.memberIds.length > 4 && <span className="muted"> +{d.memberIds.length - 4}</span>}
+                    </span>
+                  )}
+                </td>
+                <td>
+                  {d.access.length === 0 ? (
+                    <span className="muted small">Chưa cấp số nào</span>
+                  ) : (
+                    <div className="acc-perm-list">
+                      {d.access.map((a) => (
+                        <span key={a.zaloAccountId} className="tag tag-acc" title={accessSummary(a)}>
+                          {accName(a.zaloAccountId)}
+                          {a.canViewUnassigned && " · nhận khách mới"}
+                          {!a.canSend && " · chỉ xem"}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </td>
+                <td className="actions">
+                  <button className="btn btn-sm" onClick={() => setMembers(d)}>
+                    Thành viên
+                  </button>
+                  <button className="btn btn-sm" onClick={() => setAccess(d)}>
+                    Phân quyền
+                  </button>
+                  <button className="btn btn-sm" onClick={() => setForm(d)}>
+                    Sửa
+                  </button>
+                  <button className="btn btn-sm btn-danger" onClick={() => remove(d)}>
+                    Xoá
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {form && <DepartmentFormDialog dept={form === "new" ? null : form} onClose={() => setForm(null)} onDone={onChanged} />}
+      {access && <DepartmentAccessDialog dept={access} accounts={accounts} onClose={() => setAccess(null)} onDone={onChanged} />}
+      {members && <DepartmentMembersDialog dept={members} staff={staff} onClose={() => setMembers(null)} onDone={onChanged} />}
+    </>
+  );
+}
+
+function DepartmentFormDialog({ dept, onClose, onDone }: { dept: Department | null; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [f, setF] = useState({ name: dept?.name ?? "", description: dept?.description ?? "" });
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      if (dept) await api("PATCH", `/departments/${dept.id}`, f);
+      else await api("POST", "/departments", f);
+      toast(dept ? "Đã lưu phòng ban" : `Đã tạo phòng ban ${f.name}. Tiếp theo: Phân quyền và thêm thành viên.`);
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(errText(err));
+    }
+  };
+  return (
+    <Modal title={dept ? `Sửa phòng ban – ${dept.name}` : "Thêm phòng ban"} onClose={onClose} width={460}>
+      <form className="form" onSubmit={submit}>
+        <label>
+          Tên phòng ban
+          <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="VD: Lễ tân chi nhánh 1" maxLength={80} required autoFocus />
+        </label>
+        <label>
+          Mô tả <small className="muted">(không bắt buộc)</small>
+          <input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="VD: Nhận khách mới, chia khách cho KTV" maxLength={300} />
+        </label>
+        {error && <div className="form-error">{error}</div>}
+        <div className="form-actions">
+          <button type="button" className="btn" onClick={onClose}>
+            Huỷ
+          </button>
+          <button className="btn btn-primary">{dept ? "Lưu" : "Tạo"}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DepartmentAccessDialog({ dept, accounts, onClose, onDone }: { dept: Department; accounts: ZaloAccount[]; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [rows, setRows] = useState<AccessRows>(() => toRows(accounts, dept.access));
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api("PUT", `/departments/${dept.id}/access`, { accounts: fromRows(rows) });
+      toast(`Đã lưu quyền phòng ban (${dept.memberIds.length} thành viên được cập nhật)`);
+      onDone();
+      onClose();
+    } catch (e) {
+      toast(errText(e), "err");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal title={`Phân quyền phòng ban – ${dept.name}`} onClose={onClose} width={760}>
+      <p className="muted small">Mọi thành viên của phòng ban nhận các quyền này, cộng thêm quyền riêng của từng người.</p>
+      <AccessEditor accounts={accounts} rows={rows} onChange={(id, v) => setRows((r) => ({ ...r, [id]: v }))} />
+      <div className="form-actions">
+        <button className="btn" onClick={onClose}>
+          Huỷ
+        </button>
+        <button className="btn btn-primary" onClick={save} disabled={saving}>
+          Lưu
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function DepartmentMembersDialog({ dept, staff, onClose, onDone }: { dept: Department; staff: Staff[]; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [ids, setIds] = useState<number[]>(dept.memberIds);
+  const [q, setQ] = useState("");
+  const [saving, setSaving] = useState(false);
+  // Quản trị viên đã có toàn quyền nên không cần vào phòng ban
+  const people = staff.filter((s) => s.role !== "admin" && (s.active || ids.includes(s.id)));
+  const term = q.trim().toLowerCase();
+  const list = term ? people.filter((s) => s.displayName.toLowerCase().includes(term) || s.username.toLowerCase().includes(term)) : people;
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api("PUT", `/departments/${dept.id}/members`, { userIds: ids });
+      toast("Đã lưu thành viên");
+      onDone();
+      onClose();
+    } catch (e) {
+      toast(errText(e), "err");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal title={`Thành viên – ${dept.name}`} onClose={onClose} width={520}>
+      <div className="form">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo tên hoặc tên đăng nhập" />
+        <div className="member-list">
+          {list.length === 0 && <p className="muted small">Không có nhân viên phù hợp.</p>}
+          {list.map((s) => (
+            <label key={s.id} className="member-row">
+              <input type="checkbox" checked={ids.includes(s.id)} onChange={(e) => setIds((x) => (e.target.checked ? [...x, s.id] : x.filter((y) => y !== s.id)))} />
+              <Avatar name={s.displayName} size={28} />
+              <span>
+                <b>{s.displayName}</b>
+                <small className="muted"> {s.username}</small>
+                {s.departments.some((d) => d.id !== dept.id) && (
+                  <small className="muted"> · {s.departments.filter((d) => d.id !== dept.id).map((d) => d.name).join(", ")}</small>
+                )}
+              </span>
+            </label>
+          ))}
+        </div>
+        <div className="form-actions">
+          <span className="muted small">Đã chọn {ids.length} người</span>
+          <button className="btn" onClick={onClose}>
+            Huỷ
+          </button>
+          <button className="btn btn-primary" onClick={save} disabled={saving}>
+            Lưu
+          </button>
+        </div>
       </div>
     </Modal>
   );

@@ -42,6 +42,8 @@ if (!existsSync(file)) {
 }
 
 /** Thứ tự bảng theo lược đồ PostgreSQL (bảng cha trước bảng con). */
+/** Bảng chỉ có ở bản PostgreSQL (không có trong SQLite cũ). */
+const PG_ONLY = new Set(["departments", "department_members", "department_zalo_access", "staff_direct_access"]);
 const TABLES = [...MIGRATIONS.join("\n").matchAll(/CREATE TABLE (\w+)/g)].map((m) => m[1]!).filter((t) => t !== "units");
 const BATCH = 500;
 
@@ -90,6 +92,7 @@ try {
       const later: { table: string; col: string; pairs: [number, unknown][] }[] = [];
       for (const table of TABLES) {
         if (!liteTables.has(table)) {
+          if (PG_ONLY.has(table)) continue;
           warnings.push(`Bảng ${table}: không có trong file SQLite (bản cũ hơn) — bỏ qua`);
           continue;
         }
@@ -130,6 +133,14 @@ try {
         summary.push([table, rows.length]);
         done.add(table);
       }
+      // Quyền theo số Zalo của bản cũ là quyền cấp riêng cho từng người
+      await db
+        .prepare(
+          `INSERT INTO staff_direct_access (unit_id, user_id, zalo_account_id, can_view_unassigned, can_send, can_see_phone, can_assign, can_manage_groups, can_redeem_vouchers)
+           SELECT unit_id, user_id, zalo_account_id, can_view_unassigned, can_send, can_see_phone, can_assign, can_manage_groups, can_redeem_vouchers
+             FROM staff_zalo_access WHERE unit_id = ?`,
+        )
+        .all(unit.id);
       for (const l of later) {
         for (let i = 0; i < l.pairs.length; i += BATCH) {
           const chunk = l.pairs.slice(i, i + BATCH);

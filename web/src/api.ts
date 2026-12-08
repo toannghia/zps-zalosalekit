@@ -86,8 +86,21 @@ export type Staff = {
   role: Role;
   active: boolean;
   createdAt: number;
+  /** Quyền có hiệu lực = quyền riêng + quyền các phòng ban. */
   access: (AccountAccess & { zaloAccountId: number })[];
+  /** Quyền cấp riêng cho người này. */
+  directAccess: (AccountAccess & { zaloAccountId: number })[];
+  departments: { id: number; name: string }[];
   assignedCount: number;
+};
+
+export type Department = {
+  id: number;
+  name: string;
+  description: string | null;
+  createdAt: number;
+  memberIds: number[];
+  access: (AccountAccess & { zaloAccountId: number })[];
 };
 
 export type LinkState = {
