@@ -62,6 +62,7 @@ ZPS SaleKit giúp **cả đội cùng chăm sóc khách hàng qua các số Zalo
 | **Quản trị hệ thống** | Người vận hành hệ thống (đơn vị cung cấp dịch vụ). Tạo, sửa, khoá đơn vị và tạo quản trị viên đầu tiên cho mỗi đơn vị. **Không** xem khách hay tin nhắn của đơn vị nào. |
 | **Quản trị viên** | Chủ shop hoặc quản lý **của một đơn vị**. Thấy và làm được mọi thứ trong đơn vị mình: liên kết Zalo, tạo nhân viên, phân quyền. |
 | **Nhân viên** | Người trực chat (sale, kỹ thuật viên, lễ tân…). Chỉ thấy những gì được cấp quyền. |
+| **Phòng ban** | Nhóm nhân viên do quản trị viên đơn vị **tự đặt**, VD Lễ tân, Kỹ thuật viên, Thu ngân, Sale chi nhánh 1. Mỗi phòng ban có quyền theo từng số Zalo; người trong phòng ban được hưởng các quyền đó. Một người có thể thuộc nhiều phòng ban. |
 | **Số Zalo** | Một tài khoản Zalo cá nhân của shop đã liên kết vào hệ thống. |
 | **Người phụ trách** | Nhân viên được giao chăm sóc một khách. Một khách có thể có nhiều người phụ trách, ví dụ cả sale và kỹ thuật viên. |
 | **Khách chưa phân công** | Khách chưa có ai phụ trách, thường là khách mới nhắn tới. |
@@ -179,15 +180,37 @@ Tài khoản Quản trị hệ thống chỉ có một trang: **🏢 Đơn vị*
 
 ![Danh sách nhân viên](images/04-nhan-vien.png)
 
-> Nhân viên mới tạo **chưa thấy gì** cho tới khi bạn cấp số Zalo ở bước Phân quyền.
+> Nhân viên mới tạo **chưa thấy gì** cho tới khi bạn đưa họ vào một phòng ban có quyền, hoặc cấp quyền riêng ở bước Phân quyền.
 
 ### 4.3 Phân quyền
 
-Bấm **Phân quyền** ở dòng của nhân viên. Mỗi số Zalo là một ô riêng:
+Nhân viên nhận quyền theo từng số Zalo từ hai nguồn, **cộng lại với nhau**:
 
-1. **Tick vào số Zalo** để cho nhân viên dùng số đó.
-2. Chọn nhanh một **mẫu quyền**, rồi chỉnh thêm từng quyền nếu cần.
-3. Bấm **Lưu**. Màn hình của nhân viên **tự cập nhật ngay**, không cần đăng nhập lại.
+- **Phòng ban** họ thuộc: cấp một lần cho cả nhóm, người mới chỉ cần đưa vào phòng ban.
+- **Quyền riêng** của từng người: dùng cho trường hợp đặc biệt (VD một sale được thêm số Zalo của chi nhánh khác).
+
+Một quyền được bật ở bất kỳ nguồn nào thì nhân viên có quyền đó. Sau khi lưu, màn hình của nhân viên **tự cập nhật ngay**, không cần đăng nhập lại.
+
+**Phân quyền theo phòng ban (nên dùng)**
+
+1. Vào **👥 Nhân viên & phân quyền**, chọn tab **Phòng ban**, bấm **+ Thêm phòng ban**. Đặt tên theo cách cửa hàng bạn tổ chức, VD *Lễ tân*, *Kỹ thuật viên*, *Thu ngân*, *Sale chi nhánh 1*. Tên không trùng trong cùng đơn vị.
+2. Bấm **Phân quyền** ở dòng phòng ban: tick các số Zalo, chọn mẫu quyền, chỉnh từng quyền nếu cần, bấm **Lưu**.
+3. Bấm **Thành viên**, tick những nhân viên thuộc phòng ban, bấm **Lưu**.
+
+Đổi quyền của phòng ban thì mọi thành viên được cập nhật cùng lúc. **Xoá** phòng ban thì thành viên mất các quyền nhận từ phòng ban đó; quyền riêng vẫn giữ.
+
+Ở tab **Nhân viên**, cột **Phòng ban** cho biết mỗi người thuộc đâu; ô **Phòng ban** phía trên bảng lọc theo phòng ban (hoặc *Chưa thuộc phòng ban nào*). Quản trị viên đã có toàn quyền nên không cần vào phòng ban.
+
+**Phân quyền cho từng người**
+
+Bấm **Phân quyền** ở dòng của nhân viên:
+
+1. Phần **Phòng ban**: bấm để chọn hoặc bỏ các phòng ban của người này.
+2. Phần **Quyền riêng**: mỗi số Zalo là một ô. Dòng màu xanh lá trong ô cho biết quyền **đã có từ phòng ban**; chỉ cần tick thêm những gì phòng ban chưa có.
+3. **Tick vào số Zalo** để cấp riêng số đó, chọn nhanh một **mẫu quyền**, rồi chỉnh thêm từng quyền nếu cần.
+4. Bấm **Lưu**.
+
+Cột **Số Zalo được dùng** ở tab Nhân viên luôn hiện quyền **thực tế** (phòng ban + quyền riêng).
 
 ![Hộp thoại phân quyền](images/06-phan-quyen.png)
 
@@ -532,13 +555,16 @@ Nếu bạn có quyền **Quản lý nhóm Zalo** và số Zalo là trưởng/ph
 
 ### 6.1 Lễ tân chia khách, sale chăm sóc
 
-**Thiết lập một lần (quản trị viên):**
+**Thiết lập một lần (quản trị viên):** tạo các phòng ban dưới đây (mục 4.3), cấp quyền cho phòng ban rồi thêm thành viên.
 
-| Người | Số Zalo | Mẫu quyền |
+| Phòng ban | Số Zalo | Mẫu quyền |
 |---|---|---|
 | Lễ tân | Tất cả các số | Lễ tân / CSKH trực |
-| Sale, kỹ thuật viên | Số của chi nhánh mình | Sale / KTV |
+| Sale chi nhánh 1, Sale chi nhánh 2… | Số của chi nhánh đó | Sale / KTV |
+| Kỹ thuật viên | Số của chi nhánh mình | Sale / KTV |
 | Quản lý ca | Tất cả các số | Giám sát (chỉ xem) |
+
+Nhân viên mới chỉ cần đưa vào đúng phòng ban là dùng được ngay.
 
 **Hằng ngày:**
 
@@ -572,6 +598,9 @@ Nếu bạn có quyền **Quản lý nhóm Zalo** và số Zalo là trưởng/ph
 **Đăng nhập báo "Nhập mã đơn vị của bạn"?**
 Hệ thống phục vụ nhiều cửa hàng, cần biết bạn thuộc cửa hàng nào. Hỏi quản trị viên cửa hàng **mã đơn vị** (hoặc link đăng nhập có sẵn mã) rồi nhập vào ô **Mã đơn vị**.
 
+**Bỏ một quyền riêng nhưng nhân viên vẫn còn quyền đó?**
+Quyền có thể đến từ phòng ban của họ. Mở **Phân quyền** của nhân viên: dòng màu xanh lá trong ô số Zalo cho biết quyền nào đến từ phòng ban nào. Bỏ người đó khỏi phòng ban, hoặc sửa quyền của phòng ban.
+
 **Đăng nhập báo "Đơn vị của bạn đang bị khoá"?**
 Đơn vị đã bị Quản trị hệ thống tạm ngưng. Dữ liệu vẫn còn; liên hệ Quản trị hệ thống để mở khoá.
 
@@ -579,7 +608,7 @@ Hệ thống phục vụ nhiều cửa hàng, cần biết bạn thuộc cửa h
 Mỗi số Zalo chỉ dùng được trong **một** đơn vị. Số đã từng liên kết ở một đơn vị (kể cả đã gỡ liên kết) vẫn thuộc đơn vị đó, vì lịch sử khách và tin nhắn của số nằm ở đơn vị cũ. Cần chuyển số sang đơn vị khác thì liên hệ bộ phận kỹ thuật.
 
 **Nhân viên đăng nhập nhưng không thấy khách nào?**
-Kiểm tra: (1) đã cấp số Zalo cho nhân viên chưa; (2) nhân viên đã được giao khách nào chưa; (3) nếu cần thấy khách mới, đã bật quyền "Thấy khách chưa phân công" chưa.
+Kiểm tra: (1) nhân viên đã thuộc phòng ban có quyền, hoặc đã được cấp quyền riêng trên số Zalo chưa (cột **Số Zalo được dùng**); (2) nhân viên đã được giao khách nào chưa; (3) nếu cần thấy khách mới, đã bật quyền "Thấy khách chưa phân công" chưa.
 
 **Số Zalo báo "Hết phiên"?**
 Thường do chủ tài khoản đăng nhập **Zalo Web** (chat.zalo.me) ở trình duyệt khác, hoặc đăng xuất thiết bị lạ trong app Zalo. Vào **Số Zalo**, bấm **Liên kết lại** và quét QR.
@@ -609,7 +638,7 @@ Vào **Cài đặt an toàn**, tắt công tắc **Đang BẬT gửi tin tự đ
 Quản trị viên mở mã trong **Danh sách mã** → **Chi tiết** → **↩️ Hoàn tác lần dùng**.
 
 **Gửi được ảnh, file không?**
-Phiên bản hiện tại gửi được **tin văn bản**. Ảnh và file khách gửi tới vẫn được hiển thị.
+Được. Trong khung chat bấm nút ảnh hoặc tệp để gửi (ảnh JPG, PNG, GIF, WEBP tối đa 10 MB; tệp tối đa 25 MB). Cần quyền **Gửi tin** trên số Zalo đó.
 
 ## 8. Lưu ý an toàn
 

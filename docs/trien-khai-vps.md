@@ -117,7 +117,7 @@ Giữ bản sao lưu **cùng với `APP_SECRET`**: thiếu khoá thì phiên Zal
 Bản trước dùng SQLite (`/data/salekit.db` trong volume `salekit-data`, hoặc `data/salekit.db` khi chạy trực tiếp). Công cụ `migrate-sqlite` chuyển toàn bộ dữ liệu cũ thành **một đơn vị** trong PostgreSQL:
 
 - Giữ nguyên mọi id, tin nhắn, khách, mã ưu đãi, kịch bản, phiên Zalo (cần **cùng `APP_SECRET`** như bản cũ).
-- Quản trị viên cũ thành quản trị viên của đơn vị; nhân viên và phân quyền giữ nguyên, đăng nhập bằng mật khẩu cũ.
+- Quản trị viên cũ thành quản trị viên của đơn vị; nhân viên và phân quyền giữ nguyên (thành **quyền riêng** của từng người; phòng ban tạo sau trên trang Nhân viên), đăng nhập bằng mật khẩu cũ.
 - Chỉ chạy vào database **mới, chưa có đơn vị nào**; chạy trong một giao dịch: lỗi giữa chừng thì không ghi gì. File SQLite chỉ được đọc.
 
 Các bước trên VPS:
