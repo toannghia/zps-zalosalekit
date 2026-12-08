@@ -20,6 +20,9 @@ export type OutgoingFile = { data: Buffer; filename: string; kind: "image" | "fi
 
 export type PeerInfo = { name: string; avatar: string | null; phone: string | null };
 
+/** Một người trong danh bạ (bạn bè Zalo) của số Zalo. */
+export type ZaloContact = { uid: string; name: string; zaloName: string | null; avatar: string | null; phone: string | null; gender: number | null };
+
 export type AccountProfile = { uid: string; name: string; avatar: string | null; phone: string | null };
 
 export type SessionStatusEvent =
@@ -94,6 +97,8 @@ export interface ZaloSession extends EventEmitter<SessionEvents> {
   /** Gửi ảnh hoặc tệp (như nút Gửi hình ảnh / Đính kèm file của Zalo). */
   sendFile(threadId: string, threadType: ThreadKind, file: OutgoingFile): Promise<{ msgId: string }>;
   getPeerInfo(threadId: string, threadType: ThreadKind): Promise<PeerInfo | null>;
+  /** Danh bạ (toàn bộ bạn bè) của số Zalo. Không có nếu driver không hỗ trợ. */
+  listContacts?(): Promise<ZaloContact[]>;
   /** Phiên hiện tại (cookie có thể đã được Zalo làm mới) để lưu lại. */
   exportCredentials(): string;
 }

@@ -64,6 +64,30 @@ describe("Nhân viên: sửa thông tin, đổi tên đăng nhập, xoá", () =>
     assert.equal((await call("boss", "PATCH", `/api/staff/${ids.mai}`, { phone: "abc" })).status, 400);
   });
 
+  it("tài khoản của tôi: xem hồ sơ, tự sửa thông tin, đổi mật khẩu nhận token mới", async () => {
+    tok.mai = (await call(null, "POST", "/api/auth/login", { username: "mai", password: "password123" })).json.token;
+    const p = (await call("mai", "GET", "/api/me/profile")).json;
+    assert.equal(p.username, "mai");
+    assert.equal(p.email, "mai@shop.vn");
+    assert.deepEqual(p.departments, []);
+
+    assert.equal((await call("mai", "PATCH", "/api/me", { displayName: "Mai CSKH", phone: "0911222333", role: "admin" })).status, 200);
+    const p2 = (await call("mai", "GET", "/api/me/profile")).json;
+    assert.equal(p2.displayName, "Mai CSKH");
+    assert.equal(p2.phone, "0911222333");
+    assert.equal(p2.role, "staff"); // không tự nâng quyền được
+
+    const old = tok.mai;
+    const r = await call("mai", "POST", "/api/me/password", { currentPassword: "password123", newPassword: "password456" });
+    assert.equal(r.status, 200);
+    tok.mai = r.json.token;
+    assert.equal((await call("mai", "GET", "/api/me")).status, 200);
+    tok.old = old!;
+    assert.equal((await call("old", "GET", "/api/me")).status, 401);
+    // Đặt lại cho test sau
+    await call("mai", "POST", "/api/me/password", { currentPassword: "password456", newPassword: "password123" });
+  });
+
   it("xoá: được khi chưa có lịch sử; có lịch sử thì báo dùng Khoá; không tự xoá", async () => {
     assert.equal((await call("boss", "DELETE", `/api/staff/${bossId}`)).status, 400);
 

@@ -67,6 +67,9 @@ export function GroupsPage() {
     <div className="page">
       <header className="page-head">
         <div>
+          <a className="back-link small" href="#/contacts">
+            ← Danh bạ
+          </a>
           <h2 className="page-title">
             <NavIcon name="groups" />
             Nhóm Zalo

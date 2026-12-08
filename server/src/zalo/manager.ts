@@ -344,6 +344,18 @@ export class ZaloManager {
     return c.id;
   }
 
+  /**
+   * Mở (tạo nếu chưa có) hội thoại 1-1 với một người trong danh bạ.
+   * Hội thoại mới được điền sẵn tên, ảnh, SĐT từ danh bạ.
+   */
+  async ensureContactConversation(accountId: number, c: { uid: string; name: string; avatar: string | null; phone: string | null }) {
+    const r = await this.ensureConversation(accountId, c.uid, 0, c.name);
+    if (r.created) {
+      await this.db.prepare("UPDATE conversations SET avatar = COALESCE(avatar, ?), phone = COALESCE(phone, ?) WHERE id = ?").run(c.avatar, c.phone, r.id);
+    }
+    return r;
+  }
+
   private async ensureConversation(accountId: number, threadId: string, threadType: ThreadKind, fallbackName: string): Promise<{ id: number; created: boolean }> {
     const existing = (await this.db
       .prepare("SELECT id FROM conversations WHERE zalo_account_id = ? AND thread_id = ? AND thread_type = ?")

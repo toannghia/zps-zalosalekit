@@ -480,3 +480,29 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 560px) { .form-row { grid-template-columns: 1fr; } }
 .staff-note { max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Danh bạ */
+.contact-accounts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.contact-acc { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; cursor: pointer; text-align: left; color: inherit; font: inherit; }
+.contact-acc.on { border-color: var(--brand); background: var(--brand-soft); }
+.contact-acc-text { display: flex; flex-direction: column; gap: 2px; }
+.contact-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.contact-toolbar .filters { margin: 0; }
+.contact-toolbar .grow { flex: 1; }
+.contact-search { min-width: 240px; flex: 0 1 320px; }
+.contact-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+
+/* Tài khoản của tôi */
+.account-page { max-width: 920px; }
+.account-hero { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+.account-name { font-size: 18px; font-weight: 700; }
+.card-title { font-size: 15px; margin: 0 0 10px; }
+.account-scope { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.account-scope > div { display: flex; flex-direction: column; gap: 6px; }
+.account-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.account-page > .card + .card { margin-top: 14px; }
+.account-logout { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; }
+.account-logout .btn { width: 100%; justify-content: center; padding: 10px; }
+@media (max-width: 760px) { .account-grid, .account-scope { grid-template-columns: 1fr; } }
+.tag-group { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+.back-link { display: inline-block; margin-bottom: 4px; color: var(--muted); text-decoration: none; } .back-link:hover { color: var(--brand); }

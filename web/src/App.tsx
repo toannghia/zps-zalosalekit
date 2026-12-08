@@ -10,21 +10,25 @@ import { KeywordsPage } from "./pages/admin/Keywords.tsx";
 import { CarePage } from "./pages/admin/Care.tsx";
 import { GroupsPage } from "./pages/admin/Groups.tsx";
 import { VouchersPage } from "./pages/Vouchers.tsx";
+import { ContactsPage } from "./pages/Contacts.tsx";
+import { AccountPage } from "./pages/Account.tsx";
 import { SlaPage } from "./pages/admin/Sla.tsx";
 import { UnitsPage } from "./pages/admin/Units.tsx";
 import { AlertBell } from "./components/AlertBell.tsx";
 
-type Page = "chat" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units";
+type Page = "account" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units";
 
 /** Menu của người dùng thuộc một đơn vị. Quản trị hệ thống chỉ có trang Đơn vị (SYSTEM_NAV). */
-const NAV: { id: Page; icon: NavIconName; label: string; admin?: boolean }[] = [
+/** hidden: mở được qua đường dẫn nhưng không hiện ở menu (VD Nhóm Zalo mở từ Danh bạ). */
+const NAV: { id: Page; icon: NavIconName; label: string; admin?: boolean; hidden?: boolean }[] = [
   { id: "chat", icon: "chat", label: "Tin nhắn" },
+  { id: "contacts", icon: "contacts", label: "Danh bạ" },
   { id: "vouchers", icon: "vouchers", label: "Mã ưu đãi" },
   { id: "accounts", icon: "accounts", label: "Số Zalo", admin: true },
   { id: "staff", icon: "staff", label: "Nhân viên & phân quyền", admin: true },
   { id: "keywords", icon: "keywords", label: "Từ khoá cấm", admin: true },
   { id: "care", icon: "care", label: "Chăm sóc tự động", admin: true },
-  { id: "groups", icon: "groups", label: "Nhóm Zalo", admin: true },
+  { id: "groups", icon: "groups", label: "Nhóm Zalo", admin: true, hidden: true },
   { id: "sla", icon: "sla", label: "Phản hồi khách", admin: true },
 ];
 const SYSTEM_NAV: typeof NAV = [{ id: "units", icon: "units", label: "Đơn vị" }];
@@ -34,7 +38,7 @@ const THEME_KEY = "zps.theme";
 
 function pageFromHash(): Page {
   const h = location.hash.replace("#/", "").split("?")[0] as Page;
-  return [...NAV, ...SYSTEM_NAV].some((n) => n.id === h) ? h : "chat";
+  return h === "account" || [...NAV, ...SYSTEM_NAV].some((n) => n.id === h) ? h : "chat";
 }
 
 /** "Spa Hoa Mai" → "SH" (huy hiệu đơn vị khi menu thu gọn). */
@@ -93,7 +97,12 @@ export function App() {
       return !o;
     });
   };
-  const current: Page = nav.some((n) => n.id === page) ? page : nav[0]!.id;
+  const current: Page = page === "account" || nav.some((n) => n.id === page) ? page : nav[0]!.id;
+  const logout = () => {
+    setToken(null);
+    setUser(null);
+    location.hash = "";
+  };
   const unitLabel = isSystem ? "Quản trị hệ thống" : (user.unit?.name ?? "");
 
   return (
@@ -116,11 +125,11 @@ export function App() {
             </span>
           </div>
         )}
-        {nav.map((n) => (
+        {nav.filter((n) => !n.hidden).map((n) => (
           <a
             key={n.id}
             href={`#/${n.id}`}
-            className={`rail-btn ${current === n.id ? "active" : ""}`}
+            className={`rail-btn ${current === n.id || (n.id === "contacts" && current === "groups") ? "active" : ""}`}
             data-tip={n.label}
             aria-label={n.label}
             aria-current={current === n.id ? "page" : undefined}
@@ -135,23 +144,20 @@ export function App() {
           <NavIcon name={dark ? "sun" : "moon"} />
           <span className="rail-label">{dark ? "Giao diện sáng" : "Giao diện tối"}</span>
         </button>
-        <button
-          className="rail-btn"
-          data-tip={`${user.displayName} – Đăng xuất`}
-          aria-label={`${user.displayName} – Đăng xuất`}
-          onClick={() => {
-            setToken(null);
-            setUser(null);
-          }}
+        <a
+          className={`rail-btn ${current === "account" ? "active" : ""}`}
+          href="#/account"
+          data-tip={`${user.displayName} – Tài khoản`}
+          aria-label={`Tài khoản của ${user.displayName}`}
         >
           <span className="rail-avatar">
             <Avatar name={user.displayName} size={30} />
           </span>
           <span className="rail-label rail-user">
             <b>{user.displayName}</b>
-            <small>Đăng xuất</small>
+            <small>Tài khoản của tôi</small>
           </span>
-        </button>
+        </a>
         <button
           className="rail-btn rail-toggle"
           data-tip="Mở rộng menu"
@@ -166,12 +172,14 @@ export function App() {
         </button>
       </nav>
       <main className="content">
+        {current === "account" && <AccountPage user={user} onUserChange={setUser} onLogout={logout} />}
         {current === "chat" && <ChatPage user={user} />}
         {current === "accounts" && <ZaloAccountsPage />}
         {current === "staff" && <StaffPage me={user} />}
         {current === "keywords" && <KeywordsPage />}
         {current === "care" && <CarePage />}
         {current === "groups" && <GroupsPage />}
+        {current === "contacts" && <ContactsPage isAdmin={isAdmin} />}
         {current === "vouchers" && <VouchersPage user={user} />}
         {current === "sla" && <SlaPage />}
         {current === "units" && <UnitsPage />}

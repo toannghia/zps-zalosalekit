@@ -3,6 +3,7 @@ import type { AppDeps } from "../app.ts";
 import { hashPassword, verifyPassword } from "../crypto.ts";
 import { runAsSystem } from "../db.ts";
 import { HttpError, body, session, str } from "../http.ts";
+import { contactFields } from "./staff.ts";
 import type { Role } from "../permissions.ts";
 
 // Chống dò mật khẩu: tối đa 10 lần sai / 15 phút cho mỗi (tên đăng nhập, IP).
@@ -86,8 +87,67 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps) {
     const next = str(b, "newPassword", { min: 8, max: 200 });
     const row = (await db.prepare("SELECT password_hash FROM users WHERE id = ?").get(u.id)) as { password_hash: string };
     if (!verifyPassword(current, row.password_hash)) throw new HttpError(400, "Mật khẩu hiện tại không đúng");
-    await db.prepare("UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?").run(hashPassword(next), u.id);
+    const r = (await db
+      .prepare("UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ? RETURNING token_version")
+      .get(hashPassword(next), u.id)) as { token_version: number };
+    // Các phiên khác bị đăng xuất; phiên đang dùng nhận token mới để không phải đăng nhập lại.
     deps.revokeRealtime(u.id);
+    return { ok: true, token: tokens.issue({ uid: u.id, ver: r.token_version, exp: Date.now() + deps.tokenTtlHours * 3600_000 }) };
+  });
+
+  /** Hồ sơ của chính mình: thông tin, phòng ban, các số Zalo được dùng. */
+  app.get("/me/profile", async (req) => {
+    const u = session(req);
+    const row = (await db.prepare("SELECT username, display_name, role, phone, email, created_at FROM users WHERE id = ?").get(u.id)) as {
+      username: string;
+      display_name: string;
+      role: Role;
+      phone: string | null;
+      email: string | null;
+      created_at: number;
+    };
+    const departments =
+      u.unitId === null
+        ? []
+        : ((await db
+            .prepare("SELECT d.name FROM department_members m JOIN departments d ON d.id = m.department_id WHERE m.user_id = ? ORDER BY d.name")
+            .all(u.id)) as { name: string }[]).map((d) => d.name);
+    const zaloAccounts =
+      u.unitId === null
+        ? []
+        : ((await db
+            .prepare(
+              u.role === "admin"
+                ? "SELECT display_name, 1 AS can_send, 1 AS can_view_unassigned FROM zalo_accounts WHERE unit_id = ? ORDER BY display_name"
+                : "SELECT z.display_name, s.can_send, s.can_view_unassigned FROM staff_zalo_access s JOIN zalo_accounts z ON z.id = s.zalo_account_id WHERE s.user_id = ? ORDER BY z.display_name",
+            )
+            .all(u.role === "admin" ? u.unitId : u.id)) as { display_name: string; can_send: number; can_view_unassigned: number }[]).map((z) => ({
+            name: z.display_name,
+            canSend: z.can_send === 1,
+            canViewUnassigned: z.can_view_unassigned === 1,
+          }));
+    return {
+      username: row.username,
+      displayName: row.display_name,
+      role: row.role,
+      phone: row.phone,
+      email: row.email,
+      createdAt: row.created_at,
+      unit: u.unitId === null ? null : { name: u.unitName, code: u.unitCode },
+      departments,
+      zaloAccounts,
+    };
+  });
+
+  /** Tự sửa tên hiển thị, SĐT, email (tên đăng nhập và vai trò do quản trị viên đổi). */
+  app.patch("/me", async (req) => {
+    const u = session(req);
+    const b = body(req);
+    if (b.displayName !== undefined) {
+      await db.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(str(b, "displayName", { min: 1, max: 100 }), u.id);
+    }
+    const { note: _, ...info } = contactFields(b);
+    for (const [col, v] of Object.entries(info)) await db.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`).run(v, u.id);
     return { ok: true };
   });
 }

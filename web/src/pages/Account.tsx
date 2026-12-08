@@ -1,0 +1,181 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { NavIcon } from "../components/icons.tsx";
+import { api, fmtDate, setToken, type MyProfile, type User } from "../api.ts";
+import { Avatar, errText, useToast } from "../components/ui.tsx";
+
+const ROLE_LABEL: Record<User["role"], string> = { superadmin: "Quản trị hệ thống", admin: "Quản trị viên", staff: "Nhân viên" };
+
+/** Tài khoản của tôi: thông tin, sửa hồ sơ, đổi mật khẩu; nút Đăng xuất ở cuối trang. */
+export function AccountPage({ user, onUserChange, onLogout }: { user: User; onUserChange: (u: User) => void; onLogout: () => void }) {
+  const toast = useToast();
+  const [p, setP] = useState<MyProfile | null>(null);
+  const [f, setF] = useState({ displayName: "", phone: "", email: "" });
+  const [saving, setSaving] = useState(false);
+  const [pw, setPw] = useState({ currentPassword: "", newPassword: "", confirm: "" });
+  const [pwError, setPwError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api<MyProfile>("GET", "/me/profile");
+      setP(r);
+      setF({ displayName: r.displayName, phone: r.phone ?? "", email: r.email ?? "" });
+    } catch (e) {
+      toast(errText(e), "err");
+    }
+  }, [toast]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await api("PATCH", "/me", f);
+      onUserChange({ ...user, displayName: f.displayName.trim() });
+      toast("Đã lưu thông tin");
+      await load();
+    } catch (err) {
+      toast(errText(err), "err");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setPwError(null);
+    if (pw.newPassword !== pw.confirm) return setPwError("Mật khẩu nhập lại không khớp");
+    try {
+      const r = await api<{ token: string }>("POST", "/me/password", { currentPassword: pw.currentPassword, newPassword: pw.newPassword });
+      setToken(r.token);
+      setPw({ currentPassword: "", newPassword: "", confirm: "" });
+      toast("Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.");
+    } catch (err) {
+      setPwError(errText(err));
+    }
+  };
+
+  const logout = () => {
+    if (window.confirm("Đăng xuất khỏi SaleKit trên thiết bị này?")) onLogout();
+  };
+
+  return (
+    <div className="page account-page">
+      <header className="page-head">
+        <div>
+          <h2 className="page-title">
+            <NavIcon name="user" />
+            Tài khoản của tôi
+          </h2>
+        </div>
+      </header>
+
+      <div className="card account-hero">
+        <Avatar name={user.displayName} size={56} />
+        <div>
+          <div className="account-name">{user.displayName}</div>
+          <div className="muted small">
+            {user.username} · {ROLE_LABEL[user.role]}
+          </div>
+          {user.unit && (
+            <div className="small">
+              Đơn vị: <b>{user.unit.name}</b> <span className="muted">(mã {user.unit.code})</span>
+            </div>
+          )}
+          {p && <div className="muted small">Tạo ngày {fmtDate(p.createdAt)}</div>}
+        </div>
+      </div>
+
+      {p && p.role !== "superadmin" && (
+        <div className="card">
+          <h3 className="card-title">Phạm vi làm việc</h3>
+          <div className="account-scope">
+            <div>
+              <div className="muted small">Phòng ban</div>
+              {p.role === "admin" ? (
+                <span className="small">Quản trị viên – không cần phòng ban</span>
+              ) : p.departments.length ? (
+                <div className="acc-perm-list">
+                  {p.departments.map((d) => (
+                    <span key={d} className="tag tag-dept">
+                      {d}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span className="muted small">Chưa thuộc phòng ban nào</span>
+              )}
+            </div>
+            <div>
+              <div className="muted small">Số Zalo được dùng</div>
+              {p.zaloAccounts.length ? (
+                <div className="acc-perm-list">
+                  {p.zaloAccounts.map((z) => (
+                    <span key={z.name} className="tag tag-acc">
+                      {z.name}
+                      {p.role !== "admin" && z.canViewUnassigned && " · nhận khách mới"}
+                      {!z.canSend && " · chỉ xem"}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span className="muted small">Chưa được cấp số nào – liên hệ quản trị viên</span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="account-grid">
+        <form className="card form" onSubmit={save}>
+          <h3 className="card-title">Thông tin cá nhân</h3>
+          <label>
+            Tên hiển thị
+            <input value={f.displayName} onChange={(e) => setF({ ...f, displayName: e.target.value })} required maxLength={100} />
+          </label>
+          <label>
+            Số điện thoại
+            <input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" placeholder="0901234567" />
+          </label>
+          <label>
+            Email
+            <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="ten@congty.vn" />
+          </label>
+          <p className="muted small">Tên đăng nhập và vai trò do quản trị viên thay đổi.</p>
+          <div className="form-actions">
+            <button className="btn btn-primary" disabled={saving || !p}>
+              Lưu thông tin
+            </button>
+          </div>
+        </form>
+
+        <form className="card form" onSubmit={changePassword}>
+          <h3 className="card-title">Đổi mật khẩu</h3>
+          <label>
+            Mật khẩu hiện tại
+            <input type="password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} required autoComplete="current-password" />
+          </label>
+          <label>
+            Mật khẩu mới
+            <input type="password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} minLength={8} required autoComplete="new-password" />
+          </label>
+          <label>
+            Nhập lại mật khẩu mới
+            <input type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} minLength={8} required autoComplete="new-password" />
+          </label>
+          {pwError && <div className="form-error">{pwError}</div>}
+          <div className="form-actions">
+            <button className="btn btn-primary">Đổi mật khẩu</button>
+          </div>
+        </form>
+      </div>
+
+      <div className="account-logout">
+        <button className="btn btn-danger" onClick={logout}>
+          Đăng xuất
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -19,7 +19,7 @@ type UserRow = {
 };
 
 /** Trường thông tin liên hệ (tuỳ chọn): chuỗi rỗng = xoá. */
-function contactFields(b: Record<string, unknown>) {
+export function contactFields(b: Record<string, unknown>) {
   const out: { phone?: string | null; email?: string | null; note?: string | null } = {};
   if (b.phone !== undefined && b.phone !== null) {
     const v = str(b, "phone", { max: 20, optional: true }).replace(/[\s.-]/g, "");

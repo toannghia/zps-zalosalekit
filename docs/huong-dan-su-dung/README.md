@@ -15,6 +15,7 @@
 3. [Đăng nhập](#3-đăng-nhập)
    - 3.1 [Tài khoản quản trị viên](#31-tài-khoản-quản-trị-viên)
    - 3.2 [Quản trị hệ thống: quản lý đơn vị](#32-quản-trị-hệ-thống-quản-lý-đơn-vị)
+   - 3.3 [Tài khoản của tôi](#33-tài-khoản-của-tôi)
 4. [Dành cho quản trị viên](#4-dành-cho-quản-trị-viên)
    - 4.1 [Liên kết số Zalo](#41-liên-kết-số-zalo)
    - 4.2 [Thêm nhân viên](#42-thêm-nhân-viên)
@@ -35,6 +36,7 @@
    - 5.5 [Chăm sóc khách ngay trong khung chat](#55-chăm-sóc-khách-ngay-trong-khung-chat)
    - 5.6 [Xác nhận mã ưu đãi tại quầy](#56-xác-nhận-mã-ưu-đãi-tại-quầy)
    - 5.7 [Làm việc với nhóm Zalo](#57-làm-việc-với-nhóm-zalo)
+   - 5.8 [Danh bạ](#58-danh-bạ)
 6. [Quy trình mẫu](#6-quy-trình-mẫu)
 7. [Câu hỏi thường gặp và xử lý sự cố](#7-câu-hỏi-thường-gặp-và-xử-lý-sự-cố)
 8. [Lưu ý an toàn](#8-lưu-ý-an-toàn)
@@ -103,7 +105,7 @@ Hệ thống **không có tài khoản hay mật khẩu mặc định**. Có hai
 
 - `root` là **tên đăng nhập** (có thể đặt tên khác), `"Quản trị hệ thống"` là tên hiển thị.
 - **Mật khẩu** được hỏi khi chạy lệnh (ít nhất 8 ký tự). Mật khẩu không ghi trong lệnh, tài liệu hay mã nguồn; giao lại cho người dùng qua kênh riêng.
-- Quản trị viên đơn vị đăng nhập lần đầu xong, nên **đổi mật khẩu**: vào **👥 Nhân viên & phân quyền**, bấm **Đổi mật khẩu** ở dòng của chính mình.
+- Đăng nhập lần đầu xong, nên **đổi mật khẩu**: bấm **ảnh đại diện** ở góc dưới thanh bên trái để mở **Tài khoản của tôi** (mục 3.3) rồi dùng phần **Đổi mật khẩu**.
 
 | Việc cần làm | Cách làm |
 |---|---|
@@ -117,10 +119,10 @@ Hệ thống **không có tài khoản hay mật khẩu mặc định**. Có hai
 Thanh bên trái gồm:
 
 - Ngay dưới logo: **tên đơn vị** bạn đang làm việc (khi menu thu gọn là huy hiệu chữ viết tắt, rê chuột để xem tên). Tài khoản Quản trị hệ thống hiện **Quản trị hệ thống**.
-- **Tin nhắn** và **Mã ưu đãi**: tất cả mọi người đều thấy.
-- **Số Zalo**, **Nhân viên & phân quyền**, **Từ khoá cấm**, **Chăm sóc tự động**, **Nhóm Zalo**: chỉ quản trị viên thấy.
+- **Tin nhắn**, **Danh bạ** và **Mã ưu đãi**: tất cả mọi người đều thấy.
+- **Số Zalo**, **Nhân viên & phân quyền**, **Từ khoá cấm**, **Chăm sóc tự động**: chỉ quản trị viên thấy. Phần quản lý nhóm Zalo mở từ **Danh bạ → Quản lý nhóm & gửi hàng loạt**.
 - **Phản hồi khách** và chuông **Nhắc nhở** nhắc khách chờ trả lời: xem [phan-hoi-khach.md](../phan-hoi-khach.md).
-- **Ảnh đại diện** ở góc dưới: bấm vào để **đăng xuất**.
+- **Ảnh đại diện** ở góc dưới: bấm vào để mở **Tài khoản của tôi** (xem thông tin, đổi mật khẩu, **Đăng xuất** ở cuối trang).
 - Nút **›** ở dưới cùng **mở rộng menu** để hiện tên từng mục; bấm **‹ Thu gọn menu** để chỉ còn biểu tượng. Khi thu gọn, rê chuột vào biểu tượng sẽ hiện tên chức năng. Lựa chọn được nhớ cho lần sau.
 
 ### 3.2 Quản trị hệ thống: quản lý đơn vị
@@ -139,6 +141,16 @@ Tài khoản Quản trị hệ thống chỉ có một trang: **🏢 Đơn vị*
 
 
 ---
+
+### 3.3 Tài khoản của tôi
+
+Bấm **ảnh đại diện** ở góc dưới thanh bên trái. Trang **Tài khoản của tôi** gồm:
+
+- **Thông tin chung**: tên đăng nhập, vai trò, đơn vị (kèm mã đơn vị), ngày tạo.
+- **Phạm vi làm việc** (nhân viên và quản trị viên đơn vị): các phòng ban bạn thuộc và các số Zalo bạn được dùng (*nhận khách mới*, *chỉ xem* nếu có).
+- **Thông tin cá nhân**: tự sửa tên hiển thị, số điện thoại, email. Tên đăng nhập và vai trò do quản trị viên đổi.
+- **Đổi mật khẩu**: nhập mật khẩu hiện tại và mật khẩu mới. Bạn vẫn đăng nhập trên thiết bị đang dùng; các thiết bị khác bị đăng xuất.
+- Nút **Đăng xuất** ở cuối trang.
 
 ## 4. Dành cho quản trị viên
 
@@ -171,13 +183,17 @@ Tài khoản Quản trị hệ thống chỉ có một trang: **🏢 Đơn vị*
 ### 4.2 Thêm nhân viên
 
 1. Vào **👥 Nhân viên & phân quyền** rồi bấm **+ Thêm nhân viên**.
-2. Điền **Tên hiển thị** (khách không thấy, chỉ dùng nội bộ), **Tên đăng nhập** và **Mật khẩu ban đầu** (ít nhất 8 ký tự).
+2. Điền **Tên hiển thị** (khách không thấy, chỉ dùng nội bộ), **Tên đăng nhập** và **Mật khẩu ban đầu** (ít nhất 8 ký tự). **Số điện thoại**, **Email**, **Ghi chú** (VD ca làm, chi nhánh) không bắt buộc.
 3. Chọn **Vai trò**: *Nhân viên*, hoặc *Quản trị viên* nếu cần toàn quyền.
 4. Bấm **Tạo**, rồi gửi tên đăng nhập và mật khẩu cho nhân viên.
 
 ![Form thêm nhân viên](images/05-them-nhan-vien.png)
 
 ![Danh sách nhân viên](images/04-nhan-vien.png)
+
+**Sửa thông tin nhân viên:** bấm **Sửa** ở dòng của người đó để đổi tên hiển thị, tên đăng nhập, vai trò, số điện thoại, email, ghi chú. Đổi tên đăng nhập thì lần sau người đó đăng nhập bằng tên mới. Phòng ban và quyền theo số Zalo đổi ở nút **Phân quyền**; tên, mô tả, thành viên của phòng ban đổi ở thẻ **Phòng ban** (nút **Sửa**, **Thành viên**, **Xoá**).
+
+**Xoá nhân viên:** bấm **Xoá**. Chỉ xoá được người **chưa có lịch sử làm việc** (VD tạo nhầm). Người đã nhắn tin, thao tác hay tạo dữ liệu thì hệ thống báo dùng **Khoá** để giữ lại lịch sử. Người còn đang phụ trách khách phải **bàn giao khách** trước.
 
 > Nhân viên mới tạo **chưa thấy gì** cho tới khi bạn đưa họ vào một phòng ban có quyền, hoặc cấp quyền riêng ở bước Phân quyền.
 
@@ -396,7 +412,7 @@ Chi tiết: [Mã ưu đãi – mục 5](../ma-uu-dai.md#5-chương-trình-khuy�
 
 ### 4.11 Quản lý nhóm Zalo
 
-Vào **🫂 Nhóm Zalo**:
+Vào **📇 Danh bạ**, bấm **Quản lý nhóm & gửi hàng loạt** (góc trên bên phải):
 
 - **Danh sách nhóm**: bấm **↻ Đồng bộ** để lấy các nhóm mà số Zalo đang tham gia. Bảng cho biết số thành viên, **vai trò của shop** (trưởng nhóm, phó nhóm hay thành viên) và số yêu cầu vào nhóm đang chờ duyệt. Bấm **+ Tạo nhóm** để lập nhóm mới từ danh sách SĐT.
 - **Gửi vào nhiều nhóm**: soạn **tin nhắn**, **bình chọn** hoặc **ghi chú** (có thể ghim), chọn nhóm, gửi ngay hoặc hẹn giờ. Hệ thống gửi **cách nhau 1–3 phút** trên mỗi số Zalo, tối đa 30 nhóm/ngày; theo dõi tiến độ và huỷ phần chưa gửi được.
@@ -549,6 +565,20 @@ Nếu bạn có quyền **Quản lý nhóm Zalo** và số Zalo là trưởng/ph
 - **📜 Nhật ký thao tác** của nhóm.
 
 ---
+
+### 5.8 Danh bạ
+
+Vào **📇 Danh bạ** để xem bạn bè và nhóm Zalo của từng số Zalo bạn được dùng.
+
+1. Chọn **số Zalo** ở hàng trên cùng (mỗi ô hiện số người, số nhóm và lần đồng bộ gần nhất).
+2. Bấm **↻ Đồng bộ danh bạ** để lấy danh sách bạn bè mới nhất từ Zalo về. Quản trị viên đồng bộ thì danh sách **nhóm** cũng được cập nhật. Mỗi số chỉ đồng bộ được 1 lần mỗi phút; số Zalo phải đang kết nối.
+3. Lọc theo loại: **Tất cả**, **Cá nhân**, **Nhóm**; và theo trạng thái: **Đã nhắn**, **Chưa nhắn**. Ô tìm kiếm tìm theo tên (và theo số điện thoại nếu bạn có quyền **Xem số điện thoại**).
+4. Bấm **Nhắn tin** để mở hội thoại với người đó ngay trong SaleKit (chưa từng nhắn thì hệ thống tạo hội thoại mới). Với nhóm, bấm **Mở hội thoại**.
+
+> - Bạn chỉ thấy danh bạ của các số Zalo mình được cấp quyền. Không có quyền **Xem số điện thoại** thì số bị che.
+> - Nhân viên bấm **Nhắn tin** với người chưa ai phụ trách thì **tự nhận** người đó. Người đang do nhân viên khác phụ trách thì hiện *Người khác phụ trách*.
+> - Nhân viên chỉ có quyền **chỉ xem** trên số Zalo đó thì không nhắn được từ danh bạ.
+> - Ở mục **Nhóm**, nhân viên chỉ thấy các nhóm mình thấy ở **Tin nhắn**.
 
 ## 6. Quy trình mẫu
 

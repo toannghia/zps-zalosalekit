@@ -14,6 +14,7 @@ import type {
   PeerInfo,
   SessionEvents,
   ThreadKind,
+  ZaloContact,
   ZaloDriver,
   ZaloSession,
 } from "./types.ts";
@@ -294,6 +295,16 @@ export class MockSession extends EventEmitter<SessionEvents> implements ZaloSess
   stop() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+  }
+
+  /** Danh bạ giả: khách mẫu + khách do test/demo tạo. Test có thể gán `contacts` để thay. */
+  contacts: ZaloContact[] | null = null;
+  async listContacts(): Promise<ZaloContact[]> {
+    if (this.contacts) return this.contacts;
+    return [
+      ...CUSTOMERS.map((c) => ({ uid: c.uid, name: c.name, zaloName: c.name, avatar: null, phone: c.phone, gender: null })),
+      ...[...this.extraPeers].map(([uid, p]) => ({ uid, name: p.name, zaloName: p.name, avatar: p.avatar, phone: p.phone, gender: null })),
+    ];
   }
 
   /** Khách giả do test/demo tạo (để getPeerInfo trả đúng tên, SĐT). */

@@ -4,6 +4,18 @@ export type Role = "superadmin" | "admin" | "staff";
 export type UnitRef = { id: number; name: string; code: string };
 export type User = { id: number; username: string; displayName: string; role: Role; /** null = Quản trị hệ thống */ unit: UnitRef | null };
 
+export type MyProfile = {
+  username: string;
+  displayName: string;
+  role: Role;
+  phone: string | null;
+  email: string | null;
+  createdAt: number;
+  unit: { name: string; code: string } | null;
+  departments: string[];
+  zaloAccounts: { name: string; canSend: boolean; canViewUnassigned: boolean }[];
+};
+
 export type UnitAdmin = { id: number; username: string; displayName: string; active: boolean; createdAt: number };
 export type Unit = {
   id: number;
@@ -96,6 +108,33 @@ export type Staff = {
   departments: { id: number; name: string }[];
   assignedCount: number;
 };
+
+export type ContactAccount = {
+  id: number;
+  displayName: string;
+  avatar: string | null;
+  connected: boolean;
+  status: string;
+  syncedAt: number | null;
+  count: number;
+  groupCount: number;
+};
+export type Contact = {
+  kind: "user" | "group";
+  uid: string;
+  name: string;
+  zaloName: string | null;
+  avatar: string | null;
+  phone: string | null;
+  gender: number | null;
+  memberCount: number | null;
+  /** Đã có hội thoại với người này (có thể do người khác phụ trách). */
+  chatted: boolean;
+  /** Hội thoại mà người dùng hiện tại mở được. */
+  conversationId: number | null;
+  lastMessageAt: number | null;
+};
+export type ContactPage = { items: Contact[]; total: number; page: number; pageSize: number };
 
 export type Department = {
   id: number;

@@ -26,6 +26,7 @@ import type {
   PeerInfo,
   SessionEvents,
   ThreadKind,
+  ZaloContact,
   ZaloDriver,
   ZaloSession,
 } from "./types.ts";
@@ -291,6 +292,32 @@ class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSession {
     const id = res.attachment?.[0]?.msgId ?? res.message?.msgId;
     if (id === undefined || id === null) throw new Error("Zalo không trả về mã tin nhắn");
     return { msgId: String(id) };
+  }
+
+  async listContacts(): Promise<ZaloContact[]> {
+    const out: ZaloContact[] = [];
+    const seen = new Set<string>();
+    // Zalo trả tối đa `count` người mỗi trang; lấy tiếp tới khi hết (giới hạn an toàn 20 trang).
+    for (let page = 1; page <= 20; page++) {
+      const list = await this.api.getAllFriends(5000, page);
+      if (!Array.isArray(list) || list.length === 0) break;
+      let added = 0;
+      for (const u of list) {
+        if (!u?.userId || seen.has(u.userId)) continue;
+        seen.add(u.userId);
+        added++;
+        out.push({
+          uid: u.userId,
+          name: u.displayName || u.zaloName || u.userId,
+          zaloName: u.zaloName || null,
+          avatar: u.avatar || null,
+          phone: u.phoneNumber || null,
+          gender: typeof u.gender === "number" ? u.gender : null,
+        });
+      }
+      if (list.length < 5000 || added === 0) break;
+    }
+    return out;
   }
 
   async getPeerInfo(threadId: string, threadType: ThreadKind): Promise<PeerInfo | null> {
