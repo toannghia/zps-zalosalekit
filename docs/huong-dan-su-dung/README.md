@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng ZPS SaleKit – Chat Zalo cho cả đội
 
-*Phiên bản 2.0 · Áp dụng cho quản trị viên (chủ shop) và nhân viên*
+*Phiên bản 3.0 · Áp dụng cho Quản trị hệ thống, quản trị viên đơn vị (chủ shop) và nhân viên*
 
 > Ảnh minh hoạ trong tài liệu dùng dữ liệu mẫu. Tên khách hàng và số điện thoại là hư cấu.
 >
@@ -14,6 +14,7 @@
 2. [Các khái niệm cần biết](#2-các-khái-niệm-cần-biết)
 3. [Đăng nhập](#3-đăng-nhập)
    - 3.1 [Tài khoản quản trị viên](#31-tài-khoản-quản-trị-viên)
+   - 3.2 [Quản trị hệ thống: quản lý đơn vị](#32-quản-trị-hệ-thống-quản-lý-đơn-vị)
 4. [Dành cho quản trị viên](#4-dành-cho-quản-trị-viên)
    - 4.1 [Liên kết số Zalo](#41-liên-kết-số-zalo)
    - 4.2 [Thêm nhân viên](#42-thêm-nhân-viên)
@@ -56,7 +57,10 @@ ZPS SaleKit giúp **cả đội cùng chăm sóc khách hàng qua các số Zalo
 
 | Khái niệm | Ý nghĩa |
 |---|---|
-| **Quản trị viên** | Chủ shop hoặc quản lý. Thấy và làm được mọi thứ: liên kết Zalo, tạo nhân viên, phân quyền. |
+| **Đơn vị** | Một cửa hàng hoặc chuỗi cửa hàng dùng hệ thống. Một đơn vị có nhiều chi nhánh, **mỗi chi nhánh là một số Zalo**. Dữ liệu của mỗi đơn vị (nhân viên, số Zalo, khách, tin nhắn, kịch bản, mã ưu đãi…) **tách biệt hoàn toàn** với đơn vị khác. |
+| **Mã đơn vị** | Mã ngắn của đơn vị, VD `spa-hoa-mai`, nhập ở màn hình đăng nhập. |
+| **Quản trị hệ thống** | Người vận hành hệ thống (đơn vị cung cấp dịch vụ). Tạo, sửa, khoá đơn vị và tạo quản trị viên đầu tiên cho mỗi đơn vị. **Không** xem khách hay tin nhắn của đơn vị nào. |
+| **Quản trị viên** | Chủ shop hoặc quản lý **của một đơn vị**. Thấy và làm được mọi thứ trong đơn vị mình: liên kết Zalo, tạo nhân viên, phân quyền. |
 | **Nhân viên** | Người trực chat (sale, kỹ thuật viên, lễ tân…). Chỉ thấy những gì được cấp quyền. |
 | **Số Zalo** | Một tài khoản Zalo cá nhân của shop đã liên kết vào hệ thống. |
 | **Người phụ trách** | Nhân viên được giao chăm sóc một khách. Một khách có thể có nhiều người phụ trách, ví dụ cả sale và kỹ thuật viên. |
@@ -67,7 +71,8 @@ ZPS SaleKit giúp **cả đội cùng chăm sóc khách hàng qua các số Zalo
 
 **Ai thấy khách nào?**
 
-- Quản trị viên thấy **tất cả**.
+- Không ai thấy dữ liệu của **đơn vị khác**, kể cả Quản trị hệ thống.
+- Quản trị viên thấy **tất cả** khách của đơn vị mình.
 - Nhân viên chỉ thấy khách trên **số Zalo được cấp**, và trong số đó:
   - luôn thấy khách **mình phụ trách**;
   - thấy thêm **khách chưa phân công** nếu được bật quyền "Thấy khách chưa phân công";
@@ -75,40 +80,63 @@ ZPS SaleKit giúp **cả đội cùng chăm sóc khách hàng qua các số Zalo
 
 ## 3. Đăng nhập
 
-Mở địa chỉ hệ thống do quản trị viên cung cấp, nhập **tên đăng nhập** và **mật khẩu** rồi bấm **Đăng nhập**.
+Mở địa chỉ hệ thống do quản trị viên cung cấp, nhập **mã đơn vị**, **tên đăng nhập** và **mật khẩu** rồi bấm **Đăng nhập**.
 
 ![Màn hình đăng nhập](images/01-dang-nhap.png)
+
+- **Mã đơn vị** do quản trị viên cửa hàng cung cấp (VD `spa-hoa-mai`). Trình duyệt nhớ mã cho lần sau. Nếu được gửi link dạng `https://…/?don-vi=spa-hoa-mai` thì mã đã được điền sẵn.
+- Hai cửa hàng khác nhau có thể có nhân viên **trùng tên đăng nhập**; mã đơn vị cho biết bạn thuộc cửa hàng nào.
+- Hệ thống chỉ có một đơn vị (bản cài cho riêng một cửa hàng): có thể bỏ trống mã đơn vị.
+- **Quản trị hệ thống** để trống ô mã đơn vị.
+- Đơn vị đang bị khoá thì không đăng nhập được: liên hệ Quản trị hệ thống.
 
 > Nhập sai mật khẩu quá 10 lần thì tài khoản bị tạm chặn đăng nhập 15 phút.
 
 ### 3.1 Tài khoản quản trị viên
 
-Hệ thống **không có tài khoản hay mật khẩu mặc định**. Tài khoản quản trị đầu tiên do người cài đặt tạo bằng một lệnh trên máy chủ, ngay sau khi cài:
+Hệ thống **không có tài khoản hay mật khẩu mặc định**. Có hai cấp quản trị:
 
-| Cách cài | Lệnh tạo quản trị viên |
-|---|---|
-| Docker (VPS) | `docker compose exec app node server/src/cli/createAdmin.ts admin "Chủ shop"` |
-| Chạy trực tiếp | `pnpm create-admin admin "Chủ shop"` |
+| Vai trò | Ai tạo | Cách tạo |
+|---|---|---|
+| **Quản trị hệ thống** | Người cài đặt, ngay sau khi cài | Lệnh trên máy chủ: `docker compose exec app node server/src/cli/createAdmin.ts root "Quản trị hệ thống"` (Docker) hoặc `pnpm create-admin root "Quản trị hệ thống"` (chạy trực tiếp) |
+| **Quản trị viên đơn vị** (chủ shop) | Quản trị hệ thống | Trang **Đơn vị → + Tạo đơn vị** (kèm quản trị viên đầu tiên) hoặc **Chi tiết & quản trị viên → + Thêm quản trị viên** (mục 3.2) |
 
-- `admin` là **tên đăng nhập** (có thể đặt tên khác), `"Chủ shop"` là tên hiển thị.
-- **Mật khẩu** được hỏi khi chạy lệnh (ít nhất 8 ký tự). Mật khẩu không ghi trong lệnh, tài liệu hay mã nguồn; người cài đặt giao lại cho chủ shop qua kênh riêng.
-- Đăng nhập lần đầu xong, nên **đổi mật khẩu**: vào **👥 Nhân viên & phân quyền**, bấm **Đổi mật khẩu** ở dòng của chính mình.
+- `root` là **tên đăng nhập** (có thể đặt tên khác), `"Quản trị hệ thống"` là tên hiển thị.
+- **Mật khẩu** được hỏi khi chạy lệnh (ít nhất 8 ký tự). Mật khẩu không ghi trong lệnh, tài liệu hay mã nguồn; giao lại cho người dùng qua kênh riêng.
+- Quản trị viên đơn vị đăng nhập lần đầu xong, nên **đổi mật khẩu**: vào **👥 Nhân viên & phân quyền**, bấm **Đổi mật khẩu** ở dòng của chính mình.
 
 | Việc cần làm | Cách làm |
 |---|---|
-| Thêm một quản trị viên nữa (VD quản lý chi nhánh) | **Nhân viên & phân quyền → + Thêm nhân viên**, mục **Vai trò** chọn **Quản trị viên (toàn quyền)** |
-| Quản trị viên **quên mật khẩu** | Nhờ một quản trị viên khác bấm **Đổi mật khẩu** cho mình. Nếu không còn ai, người cài đặt chạy lại **đúng lệnh tạo quản trị viên ở trên với cùng tên đăng nhập**: hệ thống đặt mật khẩu mới, mở khoá tài khoản nếu đang bị khoá, và đăng xuất mọi phiên cũ |
+| Thêm một quản trị viên nữa cho đơn vị (VD quản lý chi nhánh) | Quản trị viên đơn vị: **Nhân viên & phân quyền → + Thêm nhân viên**, mục **Vai trò** chọn **Quản trị viên (toàn quyền)**. Hoặc Quản trị hệ thống thêm ở trang **Đơn vị** |
+| Quản trị viên đơn vị **quên mật khẩu** | Nhờ một quản trị viên khác của đơn vị bấm **Đổi mật khẩu**. Nếu không còn ai: Quản trị hệ thống vào **Đơn vị → Chi tiết & quản trị viên → Đặt lại mật khẩu** |
+| Quản trị hệ thống **quên mật khẩu** | Người cài đặt chạy lại **đúng lệnh tạo ở trên với cùng tên đăng nhập**: hệ thống đặt mật khẩu mới, mở khoá tài khoản nếu đang bị khoá, và đăng xuất mọi phiên cũ |
 | Nghi lộ mật khẩu | Đổi mật khẩu ngay; mọi phiên đăng nhập cũ của tài khoản đó hết hiệu lực |
 
-> Quản trị viên thấy toàn bộ khách và tin nhắn của mọi số Zalo. Chỉ cấp vai trò này cho chủ shop hoặc người quản lý tin cậy; nhân viên thường dùng vai trò **Nhân viên** kèm phân quyền (mục 4.3).
+> Quản trị viên đơn vị thấy toàn bộ khách và tin nhắn của mọi số Zalo trong đơn vị. Chỉ cấp vai trò này cho chủ shop hoặc người quản lý tin cậy; nhân viên thường dùng vai trò **Nhân viên** kèm phân quyền (mục 4.3).
 
 Thanh bên trái gồm:
 
+- Ngay dưới logo: **tên đơn vị** bạn đang làm việc (khi menu thu gọn là huy hiệu chữ viết tắt, rê chuột để xem tên). Tài khoản Quản trị hệ thống hiện **Quản trị hệ thống**.
 - **Tin nhắn** và **Mã ưu đãi**: tất cả mọi người đều thấy.
 - **Số Zalo**, **Nhân viên & phân quyền**, **Từ khoá cấm**, **Chăm sóc tự động**, **Nhóm Zalo**: chỉ quản trị viên thấy.
 - **Phản hồi khách** và chuông **Nhắc nhở** nhắc khách chờ trả lời: xem [phan-hoi-khach.md](../phan-hoi-khach.md).
 - **Ảnh đại diện** ở góc dưới: bấm vào để **đăng xuất**.
 - Nút **›** ở dưới cùng **mở rộng menu** để hiện tên từng mục; bấm **‹ Thu gọn menu** để chỉ còn biểu tượng. Khi thu gọn, rê chuột vào biểu tượng sẽ hiện tên chức năng. Lựa chọn được nhớ cho lần sau.
+
+### 3.2 Quản trị hệ thống: quản lý đơn vị
+
+Tài khoản Quản trị hệ thống chỉ có một trang: **🏢 Đơn vị**. Danh sách cho biết mã đăng nhập, số quản trị viên, số người dùng, số Zalo đang kết nối và trạng thái của từng đơn vị.
+
+| Việc cần làm | Cách làm |
+|---|---|
+| Thêm cửa hàng mới | **+ Tạo đơn vị**: nhập **tên đơn vị**, **mã đơn vị** (tự gợi ý từ tên; chữ thường không dấu, số, gạch ngang), ghi chú, và **quản trị viên đầu tiên** (tên hiển thị, tên đăng nhập, mật khẩu ban đầu). Giao cho chủ shop mã đơn vị, tên đăng nhập và mật khẩu qua kênh riêng |
+| Gửi link đăng nhập điền sẵn mã | **Chi tiết & quản trị viên → Chép link** (dạng `https://…/?don-vi=<mã>`) |
+| Đổi tên, mã, ghi chú | **Chi tiết & quản trị viên**, sửa rồi **Lưu thay đổi**. Đổi mã thì mọi người của đơn vị phải nhập mã mới khi đăng nhập |
+| Thêm quản trị viên / đặt lại mật khẩu / khoá quản trị viên | **Chi tiết & quản trị viên**, mục **Quản trị viên của đơn vị** |
+| Tạm ngưng một đơn vị (hết hạn dùng…) | **Khoá**: mọi người của đơn vị bị đăng xuất ngay, các số Zalo ngừng kết nối, chăm sóc tự động dừng. Dữ liệu **vẫn giữ**; **Mở khoá** để dùng lại |
+
+> Quản trị hệ thống **không** xem được khách, tin nhắn, nhân viên thường hay cài đặt của đơn vị. Mọi việc vận hành bên trong đơn vị do quản trị viên đơn vị làm. Kết nối máy bán hàng (POS) cũng dùng khoá API riêng của từng đơn vị (mục 4.9).
+
 
 ---
 
@@ -503,6 +531,15 @@ Nếu bạn có quyền **Quản lý nhóm Zalo** và số Zalo là trưởng/ph
 ---
 
 ## 7. Câu hỏi thường gặp và xử lý sự cố
+
+**Đăng nhập báo "Nhập mã đơn vị của bạn"?**
+Hệ thống phục vụ nhiều cửa hàng, cần biết bạn thuộc cửa hàng nào. Hỏi quản trị viên cửa hàng **mã đơn vị** (hoặc link đăng nhập có sẵn mã) rồi nhập vào ô **Mã đơn vị**.
+
+**Đăng nhập báo "Đơn vị của bạn đang bị khoá"?**
+Đơn vị đã bị Quản trị hệ thống tạm ngưng. Dữ liệu vẫn còn; liên hệ Quản trị hệ thống để mở khoá.
+
+**Liên kết số Zalo báo số này đã thuộc đơn vị khác?**
+Mỗi số Zalo chỉ dùng được trong **một** đơn vị. Số đã từng liên kết ở một đơn vị (kể cả đã gỡ liên kết) vẫn thuộc đơn vị đó, vì lịch sử khách và tin nhắn của số nằm ở đơn vị cũ. Cần chuyển số sang đơn vị khác thì liên hệ bộ phận kỹ thuật.
 
 **Nhân viên đăng nhập nhưng không thấy khách nào?**
 Kiểm tra: (1) đã cấp số Zalo cho nhân viên chưa; (2) nhân viên đã được giao khách nào chưa; (3) nếu cần thấy khách mới, đã bật quyền "Thấy khách chưa phân công" chưa.
