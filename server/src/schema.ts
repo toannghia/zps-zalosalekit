@@ -42,6 +42,9 @@ const DEPARTMENT_CHILDREN: [string, [string, string][]][] = [
   ["staff_direct_access", [["users", "user_id"], ["zalo_accounts", "zalo_account_id"]]],
 ];
 
+/** Bảng của migration 3 (danh bạ). */
+const CONTACT_CHILDREN: [string, [string, string][]][] = [["zalo_contacts", [["zalo_accounts", "zalo_account_id"]]]];
+
 function tenantDdl(children = CHILDREN, roots = ROOTS): string {
   const parts: string[] = [];
   for (const [table, refs] of children) {
@@ -571,5 +574,31 @@ export const MIGRATIONS: string[] = [
 
   INSERT INTO staff_direct_access (unit_id, user_id, zalo_account_id, can_view_unassigned, can_send, can_see_phone, can_assign, can_manage_groups, can_redeem_vouchers)
     SELECT unit_id, user_id, zalo_account_id, can_view_unassigned, can_send, can_see_phone, can_assign, can_manage_groups, can_redeem_vouchers FROM staff_zalo_access;
+  `,
+  // 3: thông tin liên hệ của nhân viên; danh bạ (bạn bè) của từng số Zalo, đồng bộ từ Zalo.
+  `
+  SELECT set_config('app.system', 'on', true);
+
+  ALTER TABLE users ADD COLUMN phone TEXT;
+  ALTER TABLE users ADD COLUMN email TEXT;
+  ALTER TABLE users ADD COLUMN note TEXT;
+
+  ALTER TABLE zalo_accounts ADD COLUMN contacts_synced_at BIGINT;
+
+  CREATE TABLE zalo_contacts (
+    ${UNIT_COL},
+    zalo_account_id BIGINT NOT NULL REFERENCES zalo_accounts(id) ON DELETE CASCADE,
+    uid             TEXT NOT NULL,
+    name            TEXT NOT NULL,
+    zalo_name       TEXT,
+    avatar          TEXT,
+    phone           TEXT,
+    gender          INTEGER,
+    synced_at       BIGINT NOT NULL,
+    PRIMARY KEY (zalo_account_id, uid)
+  );
+  CREATE INDEX idx_zalo_contacts_name ON zalo_contacts(zalo_account_id, lower(name));
+
+  ${tenantDdl(CONTACT_CHILDREN, [])}
   `,
 ];

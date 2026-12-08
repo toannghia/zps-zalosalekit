@@ -40,6 +40,7 @@ export function StaffPage({ me }: { me: User }) {
   const [deptFilter, setDeptFilter] = useState<number | "" | "none">("");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Staff | null>(null);
+  const [editingInfo, setEditingInfo] = useState<Staff | null>(null);
   const [handover, setHandover] = useState<Staff | null>(null);
   const [resetting, setResetting] = useState<Staff | null>(null);
 
@@ -66,6 +67,17 @@ export function StaffPage({ me }: { me: User }) {
     if (s.active && !window.confirm(`Khoá tài khoản “${s.displayName}”? Người này sẽ bị đăng xuất ngay. Nhớ bàn giao khách trước.`)) return;
     try {
       await api("PATCH", `/staff/${s.id}`, { active: !s.active });
+      await load();
+    } catch (e) {
+      toast(errText(e), "err");
+    }
+  };
+
+  const remove = async (s: Staff) => {
+    if (!window.confirm(`Xoá hẳn nhân viên “${s.displayName}”? Chỉ xoá được người chưa có lịch sử làm việc; người đã làm việc thì hãy dùng Khoá.`)) return;
+    try {
+      await api("DELETE", `/staff/${s.id}`);
+      toast(`Đã xoá ${s.displayName}`);
       await load();
     } catch (e) {
       toast(errText(e), "err");
@@ -141,7 +153,11 @@ export function StaffPage({ me }: { me: User }) {
                   <Avatar name={s.displayName} />
                   <div>
                     <b>{s.displayName}</b> {s.role === "admin" && <span className="tag tag-admin">Quản trị</span>}
-                    <div className="muted small">{s.username}</div>
+                    <div className="muted small">
+                      {s.username}
+                      {s.phone && ` · ${s.phone}`}
+                    </div>
+                    {s.note && <div className="muted small staff-note">{s.note}</div>}
                   </div>
                 </div>
               </td>
@@ -178,6 +194,9 @@ export function StaffPage({ me }: { me: User }) {
               <td>{s.assignedCount} khách</td>
               <td>{s.active ? <span className="ok">Hoạt động</span> : <span className="warn">Đã khoá</span>}</td>
               <td className="actions">
+                <button className="btn btn-sm" onClick={() => setEditingInfo(s)}>
+                  Sửa
+                </button>
                 {s.role !== "admin" && (
                   <button className="btn btn-sm" onClick={() => setEditing(s)}>
                     Phân quyền
@@ -196,6 +215,11 @@ export function StaffPage({ me }: { me: User }) {
                     {s.active ? "Khoá" : "Mở khoá"}
                   </button>
                 )}
+                {s.id !== me.id && (
+                  <button className="btn btn-sm btn-danger" onClick={() => remove(s)} title="Chỉ xoá được người chưa có lịch sử làm việc">
+                    Xoá
+                  </button>
+                )}
               </td>
             </tr>
           ))}
@@ -203,7 +227,8 @@ export function StaffPage({ me }: { me: User }) {
       </table>
       )}
 
-      {creating && <CreateStaffDialog onClose={() => setCreating(false)} onDone={load} />}
+      {creating && <StaffFormDialog staff={null} me={me} onClose={() => setCreating(false)} onDone={load} />}
+      {editingInfo && <StaffFormDialog staff={editingInfo} me={me} onClose={() => setEditingInfo(null)} onDone={load} />}
       {editing && <AccessDialog staff={editing} accounts={accounts} departments={departments} onClose={() => setEditing(null)} onDone={load} />}
       {handover && <HandoverDialog from={handover} staff={staff} accounts={accounts} onClose={() => setHandover(null)} onDone={load} />}
       {resetting && <ResetPasswordDialog staff={resetting} onClose={() => setResetting(null)} />}
@@ -211,23 +236,43 @@ export function StaffPage({ me }: { me: User }) {
   );
 }
 
-function CreateStaffDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+/** Thêm mới (staff = null) hoặc sửa thông tin một nhân viên. */
+function StaffFormDialog({ staff, me, onClose, onDone }: { staff: Staff | null; me: User; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const [f, setF] = useState({ username: "", displayName: "", password: "", role: "staff" });
+  const [f, setF] = useState({
+    username: staff?.username ?? "",
+    displayName: staff?.displayName ?? "",
+    password: "",
+    role: staff?.role ?? "staff",
+    phone: staff?.phone ?? "",
+    email: staff?.email ?? "",
+    note: staff?.note ?? "",
+  });
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const isMe = staff?.id === me.id;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     try {
-      await api("POST", "/staff", f);
-      toast(`Đã tạo ${f.displayName}. Tiếp theo: bấm “Phân quyền” để cấp số Zalo.`);
+      if (staff) {
+        const { password: _, ...rest } = f;
+        await api("PATCH", `/staff/${staff.id}`, isMe ? { ...rest, role: undefined } : rest);
+        toast(`Đã lưu thông tin ${f.displayName}`);
+      } else {
+        await api("POST", "/staff", f);
+        toast(`Đã tạo ${f.displayName}. Tiếp theo: bấm “Phân quyền” để cấp số Zalo hoặc xếp vào phòng ban.`);
+      }
       onDone();
       onClose();
     } catch (err) {
       setError(errText(err));
+    } finally {
+      setSaving(false);
     }
   };
   return (
-    <Modal title="Thêm nhân viên" onClose={onClose}>
+    <Modal title={staff ? `Sửa thông tin – ${staff.displayName}` : "Thêm nhân viên"} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <label>
           Tên hiển thị
@@ -236,24 +281,43 @@ function CreateStaffDialog({ onClose, onDone }: { onClose: () => void; onDone: (
         <label>
           Tên đăng nhập
           <input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} placeholder="lan.sale" pattern="[a-zA-Z0-9._\-]{3,64}" required />
+          {staff && <span className="muted small">Đổi tên đăng nhập thì lần sau người này đăng nhập bằng tên mới.</span>}
         </label>
-        <label>
-          Mật khẩu ban đầu
-          <input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} minLength={8} required autoComplete="new-password" />
-        </label>
+        {!staff && (
+          <label>
+            Mật khẩu ban đầu
+            <input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} minLength={8} required autoComplete="new-password" />
+          </label>
+        )}
         <label>
           Vai trò
-          <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
+          <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Staff["role"] })} disabled={isMe}>
             <option value="staff">Nhân viên</option>
             <option value="admin">Quản trị viên (toàn quyền)</option>
           </select>
+        </label>
+        <div className="form-row">
+          <label>
+            Số điện thoại
+            <input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="0901234567" inputMode="tel" />
+          </label>
+          <label>
+            Email
+            <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="lan@congty.vn" />
+          </label>
+        </div>
+        <label>
+          Ghi chú
+          <textarea rows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="VD: ca sáng, chi nhánh Quận 1" maxLength={500} />
         </label>
         {error && <div className="form-error">{error}</div>}
         <div className="form-actions">
           <button type="button" className="btn" onClick={onClose}>
             Huỷ
           </button>
-          <button className="btn btn-primary">Tạo</button>
+          <button className="btn btn-primary" disabled={saving}>
+            {staff ? "Lưu" : "Tạo"}
+          </button>
         </div>
       </form>
     </Modal>

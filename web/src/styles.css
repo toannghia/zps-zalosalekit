@@ -475,3 +475,8 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .sla-bar-ok { height: 100%; background: var(--ok-dot); }
 @media (max-width: 600px) { .bell-panel { left: 8px; right: 8px; width: auto; } }
 @media (max-width: 760px) { .promo-cols { grid-template-columns: 1fr; } }
+
+/* Form 2 cột (thông tin nhân viên) */
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 560px) { .form-row { grid-template-columns: 1fr; } }
+.staff-note { max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

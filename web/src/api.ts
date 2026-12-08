@@ -86,6 +86,9 @@ export type Staff = {
   role: Role;
   active: boolean;
   createdAt: number;
+  phone: string | null;
+  email: string | null;
+  note: string | null;
   /** Quyền có hiệu lực = quyền riêng + quyền các phòng ban. */
   access: (AccountAccess & { zaloAccountId: number })[];
   /** Quyền cấp riêng cho người này. */

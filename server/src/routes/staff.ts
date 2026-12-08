@@ -6,19 +6,56 @@ import { accessValues, accessView, syncAccess, type AccessRowDb } from "../acces
 import { bad, body, bool, intParam, notFound, requireAdmin, str } from "../http.ts";
 import { parseAccessList } from "./departments.ts";
 
+type UserRow = {
+  id: number;
+  username: string;
+  display_name: string;
+  role: "admin" | "staff";
+  active: number;
+  created_at: number;
+  phone: string | null;
+  email: string | null;
+  note: string | null;
+};
+
+/** Trường thông tin liên hệ (tuỳ chọn): chuỗi rỗng = xoá. */
+function contactFields(b: Record<string, unknown>) {
+  const out: { phone?: string | null; email?: string | null; note?: string | null } = {};
+  if (b.phone !== undefined && b.phone !== null) {
+    const v = str(b, "phone", { max: 20, optional: true }).replace(/[\s.-]/g, "");
+    if (v && !/^\+?[0-9]{8,15}$/.test(v)) throw bad("Số điện thoại không hợp lệ");
+    out.phone = v || null;
+  } else if (b.phone === null) out.phone = null;
+  if (b.email !== undefined && b.email !== null) {
+    const v = str(b, "email", { max: 200, optional: true });
+    if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw bad("Email không hợp lệ");
+    out.email = v || null;
+  } else if (b.email === null) out.email = null;
+  if (b.note !== undefined && b.note !== null) out.note = str(b, "note", { max: 500, optional: true }) || null;
+  else if (b.note === null) out.note = null;
+  return out;
+}
+
+function checkUsername(username: string) {
+  if (!/^[a-zA-Z0-9._-]+$/.test(username)) throw bad("Tên đăng nhập chỉ gồm chữ, số, dấu chấm, gạch dưới, gạch ngang");
+}
+
 export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
   const { db, manager } = deps;
 
   const listAccess = async (table: "staff_zalo_access" | "staff_direct_access", userId: number) =>
     ((await db.prepare(`SELECT * FROM ${table} WHERE user_id = ? ORDER BY zalo_account_id`).all(userId)) as AccessRowDb[]).map(accessView);
 
-  const staffView = async (u: { id: number; username: string; display_name: string; role: string; active: number; created_at: number }) => ({
+  const staffView = async (u: UserRow) => ({
     id: u.id,
     username: u.username,
     displayName: u.display_name,
     role: u.role,
     active: !!u.active,
     createdAt: u.created_at,
+    phone: u.phone,
+    email: u.email,
+    note: u.note,
     /** Quyền có hiệu lực (riêng + phòng ban). */
     access: await listAccess("staff_zalo_access", u.id),
     /** Quyền cấp riêng cho người này. */
@@ -33,8 +70,8 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
 
   // Mọi truy vấn lọc theo đơn vị của admin đang thao tác (ngoài RLS).
   const getUser = async (unitId: number, id: number) => {
-    const u = (await db.prepare("SELECT id, username, display_name, role, active, created_at FROM users WHERE id = ? AND unit_id = ?").get(id, unitId)) as
-      | { id: number; username: string; display_name: string; role: "admin" | "staff"; active: number; created_at: number }
+    const u = (await db.prepare("SELECT id, username, display_name, role, active, created_at, phone, email, note FROM users WHERE id = ? AND unit_id = ?").get(id, unitId)) as
+      | UserRow
       | undefined;
     if (!u) throw notFound("Không tìm thấy nhân viên");
     return u;
@@ -54,7 +91,7 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
   app.get("/staff", async (req) => {
     const admin = requireAdmin(req);
     const rows = (await db
-      .prepare("SELECT id, username, display_name, role, active, created_at FROM users WHERE unit_id = ? ORDER BY role, display_name")
+      .prepare("SELECT id, username, display_name, role, active, created_at, phone, email, note FROM users WHERE unit_id = ? ORDER BY role, display_name")
       .all(admin.unitId)) as Parameters<typeof staffView>[0][];
     return Promise.all(rows.map(staffView));
   });
@@ -63,7 +100,8 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     const admin = requireAdmin(req);
     const b = body(req);
     const username = str(b, "username", { min: 3, max: 64 });
-    if (!/^[a-zA-Z0-9._-]+$/.test(username)) throw bad("Tên đăng nhập chỉ gồm chữ, số, dấu chấm, gạch dưới, gạch ngang");
+    checkUsername(username);
+    const info = contactFields(b);
     const displayName = str(b, "displayName", { min: 1, max: 100 });
     const password = str(b, "password", { min: 8, max: 200 });
     const role = (str(b, "role", { optional: true }) || "staff") as "admin" | "staff";
@@ -72,8 +110,8 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     const exists = await db.prepare("SELECT 1 FROM users WHERE unit_id = ? AND lower(username) = lower(?)").get(admin.unitId, username);
     if (exists) throw bad("Tên đăng nhập đã tồn tại");
     const r = (await db
-      .prepare("INSERT INTO users (unit_id, username, display_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
-      .get(admin.unitId, username, displayName, hashPassword(password), role, now())) as { id: number };
+      .prepare("INSERT INTO users (unit_id, username, display_name, password_hash, role, created_at, phone, email, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
+      .get(admin.unitId, username, displayName, hashPassword(password), role, now(), info.phone ?? null, info.email ?? null, info.note ?? null)) as { id: number };
     return staffView(await getUser(admin.unitId, r.id));
   });
 
@@ -86,6 +124,18 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
 
     if (b.displayName !== undefined) {
       await db.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(str(b, "displayName", { min: 1, max: 100 }), id);
+    }
+    if (b.username !== undefined) {
+      const username = str(b, "username", { min: 3, max: 64 });
+      checkUsername(username);
+      if (username.toLowerCase() !== u.username.toLowerCase()) {
+        const exists = await db.prepare("SELECT 1 FROM users WHERE unit_id = ? AND lower(username) = lower(?) AND id <> ?").get(admin.unitId, username, id);
+        if (exists) throw bad("Tên đăng nhập đã tồn tại");
+      }
+      await db.prepare("UPDATE users SET username = ? WHERE id = ?").run(username, id);
+    }
+    for (const [col, v] of Object.entries(contactFields(b))) {
+      await db.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`).run(v, id);
     }
     if (b.active !== undefined) {
       const active = bool(b, "active");
@@ -109,6 +159,31 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     }
     if (revoke) deps.revokeRealtime(id);
     return staffView(await getUser(admin.unitId, id));
+  });
+
+  /**
+   * Xoá hẳn nhân viên. Chỉ được khi người này chưa có lịch sử làm việc (chưa nhắn tin, phân công, tạo dữ liệu...);
+   * còn lịch sử thì phải KHOÁ để giữ lại dấu vết. Khách đang phụ trách phải bàn giao trước.
+   */
+  app.delete("/staff/:id", async (req) => {
+    const admin = requireAdmin(req);
+    const id = intParam((req.params as { id: string }).id);
+    await getUser(admin.unitId, id);
+    if (id === admin.id) throw bad("Không thể tự xoá tài khoản của chính mình");
+    const assigned = (await db.prepare("SELECT COUNT(*) AS n FROM conversation_assignees WHERE user_id = ?").get(id)) as { n: number };
+    if (Number(assigned.n) > 0) throw bad("Nhân viên còn đang phụ trách khách. Bàn giao khách trước khi xoá.");
+    try {
+      await tx(db, async () => {
+        await db.prepare("DELETE FROM users WHERE id = ?").run(id);
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === "23503") {
+        throw bad("Nhân viên đã có lịch sử làm việc (tin đã gửi, thao tác, dữ liệu đã tạo...) nên không xoá được. Hãy dùng Khoá để chặn đăng nhập mà vẫn giữ lịch sử.");
+      }
+      throw e;
+    }
+    deps.revokeRealtime(id);
+    return { ok: true };
   });
 
   /** Thay toàn bộ quyền RIÊNG theo số Zalo của một nhân viên (quyền phòng ban vẫn cộng thêm). */
