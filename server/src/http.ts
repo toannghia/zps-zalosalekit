@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import type { DB } from "./db.ts";
+import { runAsSystem, type DB } from "./db.ts";
 import type { Role, Viewer } from "./permissions.ts";
 
 export class HttpError extends Error {
@@ -49,34 +49,77 @@ export function intParam(v: unknown, name = "id"): number {
 }
 
 export type AuthedUser = Viewer & { username: string; displayName: string };
+/** Người dùng đã đăng nhập, kể cả quản trị hệ thống (unitId = null). */
+export type SessionUser = Omit<AuthedUser, "unitId"> & { unitId: number | null; unitName: string | null; unitCode: string | null };
 
 declare module "fastify" {
   interface FastifyRequest {
-    user?: AuthedUser;
+    user?: SessionUser;
   }
 }
 
-export function me(req: FastifyRequest): AuthedUser {
+export function session(req: FastifyRequest): SessionUser {
   if (!req.user) throw new HttpError(401, "Chưa đăng nhập");
   return req.user;
 }
 
+/** Người dùng của một đơn vị (admin hoặc nhân viên). Quản trị hệ thống không dùng các API nghiệp vụ của đơn vị. */
+export function me(req: FastifyRequest): AuthedUser {
+  const u = session(req);
+  if (u.unitId === null || u.role === "superadmin") throw forbidden("Tài khoản quản trị hệ thống không dùng chức năng này của đơn vị");
+  return { id: u.id, role: u.role, unitId: u.unitId, username: u.username, displayName: u.displayName };
+}
+
+/** Admin của đơn vị. */
 export function requireAdmin(req: FastifyRequest): AuthedUser {
   const u = me(req);
   if (u.role !== "admin") throw forbidden("Chỉ quản trị viên mới làm được thao tác này");
   return u;
 }
 
+export function requireSuperAdmin(req: FastifyRequest): SessionUser {
+  const u = session(req);
+  if (u.role !== "superadmin") throw forbidden("Chỉ quản trị hệ thống mới làm được thao tác này");
+  return u;
+}
+
 export function sendError(reply: FastifyReply, err: unknown) {
   if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message });
-  const e = err as { statusCode?: number; message?: string };
+  const e = err as { statusCode?: number; message?: string; code?: string };
+  // Lỗi ràng buộc của PostgreSQL: dữ liệu tham chiếu không hợp lệ / khác đơn vị, hoặc trùng
+  if (e?.code === "23503" || e?.code === "23514") return reply.code(400).send({ error: "Dữ liệu tham chiếu không hợp lệ hoặc không thuộc đơn vị của bạn" });
+  if (e?.code === "23505") return reply.code(409).send({ error: "Dữ liệu bị trùng" });
   if (e?.statusCode && e.statusCode < 500) return reply.code(e.statusCode).send({ error: e.message ?? "Yêu cầu không hợp lệ" });
   console.error(err);
   return reply.code(500).send({ error: "Lỗi máy chủ" });
 }
 
-export function loadUser(db: DB, id: number) {
-  return db.prepare("SELECT id, username, display_name, role, active, token_version FROM users WHERE id = ?").get(id) as
-    | { id: number; username: string; display_name: string; role: Role; active: number; token_version: number }
-    | undefined;
+export type LoadedUser = {
+  id: number;
+  unit_id: number | null;
+  username: string;
+  display_name: string;
+  role: Role;
+  active: number;
+  token_version: number;
+  unit_active: number | null;
+  unit_name: string | null;
+  unit_code: string | null;
+};
+
+/** Đọc người dùng kèm đơn vị (phạm vi hệ thống: chạy trước khi biết người dùng thuộc đơn vị nào). */
+export function loadUser(db: DB, id: number): Promise<LoadedUser | undefined> {
+  return runAsSystem(
+    async () =>
+      (await db
+        .prepare(
+          `SELECT u.id, u.unit_id, u.username, u.display_name, u.role, u.active, u.token_version,
+                  n.active AS unit_active, n.name AS unit_name, n.code AS unit_code
+           FROM users u LEFT JOIN units n ON n.id = u.unit_id WHERE u.id = ?`,
+        )
+        .get(id)) as LoadedUser | undefined,
+  );
 }
+
+/** Tài khoản còn dùng được: đang hoạt động và (nếu thuộc đơn vị) đơn vị chưa bị khoá. */
+export const usable = (u: LoadedUser | undefined): u is LoadedUser => !!u && !!u.active && (u.unit_id === null || u.unit_active === 1);

@@ -1,6 +1,6 @@
 import type { DB } from "../db.ts";
-import { now as realNow } from "../db.ts";
-import { conversationPerms, maskPhones, type Role } from "../permissions.ts";
+import { eachUnit, now as realNow } from "../db.ts";
+import { conversationPerms, maskPhones, type Role, type Viewer } from "../permissions.ts";
 import { loadConversationFor } from "../views.ts";
 import type { StoredMessageEvent, ZaloManager } from "../zalo/manager.ts";
 
@@ -97,6 +97,7 @@ type WaitRow = {
   owner_ids: string | null;
 };
 
+
 const median = (xs: number[]) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -105,6 +106,10 @@ const median = (xs: number[]) => {
 };
 const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 
+/**
+ * Mọi hàm chạy trong phạm vi MỘT đơn vị (yêu cầu của người dùng, hoặc sự kiện tin nhắn của số Zalo).
+ * Việc nền (tick, backfill) gọi ngoài phạm vi đơn vị thì lặp qua từng đơn vị đang hoạt động.
+ */
 export class SlaService {
   private db: DB;
   private manager: ZaloManager;
@@ -119,14 +124,8 @@ export class SlaService {
   }
 
   start(intervalMs = 30_000) {
-    this.backfill();
-    this.timer = setInterval(() => {
-      try {
-        this.tick();
-      } catch (e) {
-        console.error("[sla]", e);
-      }
-    }, intervalMs);
+    void this.backfill().catch((e) => console.error("[sla]", e));
+    this.timer = setInterval(() => void this.tick().catch((e) => console.error("[sla]", e)), intervalMs);
     this.timer.unref();
   }
 
@@ -137,8 +136,8 @@ export class SlaService {
 
   // ---------------- Cài đặt ----------------
 
-  settings(): SlaSettings {
-    const r = this.db.prepare("SELECT value FROM settings WHERE key = 'sla'").get() as { value: string } | undefined;
+  async settings(): Promise<SlaSettings> {
+    const r = (await this.db.prepare("SELECT value FROM settings WHERE key = 'sla'").get()) as { value: string } | undefined;
     try {
       return { ...DEFAULT_SLA, ...(r ? JSON.parse(r.value) : {}) };
     } catch {
@@ -146,8 +145,8 @@ export class SlaService {
     }
   }
 
-  saveSettings(b: Record<string, unknown>): SlaSettings {
-    const cur = this.settings();
+  async saveSettings(b: Record<string, unknown>): Promise<SlaSettings> {
+    const cur = await this.settings();
     const next: SlaSettings = { ...cur };
     if (b.enabled !== undefined) next.enabled = b.enabled === true;
     if (b.includeGroups !== undefined) next.includeGroups = b.includeGroups === true;
@@ -171,44 +170,50 @@ export class SlaService {
       if (!days.length) throw new SlaError(400, "Chọn ít nhất một ngày làm việc");
       next.workDays = days;
     }
-    this.db.prepare("INSERT INTO settings (key, value) VALUES ('sla', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(next));
+    await this.db
+      .prepare("INSERT INTO settings (key, value) VALUES ('sla', ?) ON CONFLICT(unit_id, key) DO UPDATE SET value = excluded.value")
+      .run(JSON.stringify(next));
     return next;
   }
 
   // ---------------- Theo dõi tin nhắn ----------------
 
-  private openWait(convId: number) {
-    return this.db.prepare("SELECT * FROM reply_waits WHERE conversation_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1").get(convId) as WaitRow | undefined;
+  private async openWait(convId: number) {
+    return (await this.db.prepare("SELECT * FROM reply_waits WHERE conversation_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1").get(convId)) as
+      | WaitRow
+      | undefined;
   }
 
-  private ownersOf(convId: number) {
-    return (this.db.prepare("SELECT user_id FROM conversation_assignees WHERE conversation_id = ? ORDER BY assigned_at").all(convId) as { user_id: number }[]).map(
+  private async ownersOf(convId: number) {
+    return ((await this.db.prepare("SELECT user_id FROM conversation_assignees WHERE conversation_id = ? ORDER BY assigned_at").all(convId)) as { user_id: number }[]).map(
       (r) => r.user_id,
     );
   }
 
-  onMessage(e: StoredMessageEvent) {
-    if (e.isGroup && !this.settings().includeGroups) return;
+  async onMessage(e: StoredMessageEvent) {
+    if (e.isGroup && !(await this.settings()).includeGroups) return;
     if (e.direction === "in") {
-      const w = this.openWait(e.conversationId);
+      const w = await this.openWait(e.conversationId);
       if (w) {
-        this.db.prepare("UPDATE reply_waits SET last_in_at = MAX(last_in_at, ?), in_count = in_count + 1 WHERE id = ?").run(e.ts, w.id);
+        await this.db.prepare("UPDATE reply_waits SET last_in_at = GREATEST(last_in_at, ?), in_count = in_count + 1 WHERE id = ?").run(e.ts, w.id);
         return;
       }
-      const acc = this.db.prepare("SELECT zalo_account_id FROM conversations WHERE id = ?").get(e.conversationId) as { zalo_account_id: number } | undefined;
+      const acc = (await this.db.prepare("SELECT zalo_account_id FROM conversations WHERE id = ?").get(e.conversationId)) as
+        | { zalo_account_id: number }
+        | undefined;
       if (!acc) return;
-      this.db
+      await this.db
         .prepare("INSERT INTO reply_waits (conversation_id, zalo_account_id, started_at, last_in_at, in_count, status) VALUES (?, ?, ?, ?, 1, 'open')")
         .run(e.conversationId, acc.zalo_account_id, e.ts, e.ts);
-      this.db.prepare("UPDATE conversations SET waiting_since = ? WHERE id = ?").run(e.ts, e.conversationId);
+      await this.db.prepare("UPDATE conversations SET waiting_since = ? WHERE id = ?").run(e.ts, e.conversationId);
       return;
     }
     if (e.automated) return; // tin chăm sóc tự động không phải nhân viên trả lời
-    const w = this.openWait(e.conversationId);
+    const w = await this.openWait(e.conversationId);
     if (!w) {
       // "Tiếng vọng" của tin gửi qua hệ thống tới trước: đã đóng lượt chờ là "trả lời từ điện thoại", gắn lại người gửi.
       if (e.userId !== null)
-        this.db
+        await this.db
           .prepare(
             `UPDATE reply_waits SET answered_by = ?, answered_via = 'app'
              WHERE id = (SELECT id FROM reply_waits WHERE conversation_id = ? AND status = 'answered' AND answered_by IS NULL AND answered_via = 'native' AND answered_at >= ? ORDER BY id DESC LIMIT 1)`,
@@ -216,35 +221,45 @@ export class SlaService {
           .run(e.userId, e.conversationId, e.ts - ECHO_MS);
       return;
     }
-    this.close(w, "answered", e.ts, e.userId, e.userId !== null ? "app" : e.via);
+    await this.close(w, "answered", e.ts, e.userId, e.userId !== null ? "app" : e.via);
   }
 
-  private close(w: WaitRow, status: "answered" | "dismissed", at: number, userId: number | null, via: string | null) {
-    const ms = businessMs(w.started_at, at, this.settings());
-    const owners = this.ownersOf(w.conversation_id).join(",") || null;
+  private async close(w: WaitRow, status: "answered" | "dismissed", at: number, userId: number | null, via: string | null) {
+    const ms = businessMs(w.started_at, at, await this.settings());
+    const owners = (await this.ownersOf(w.conversation_id)).join(",") || null;
     if (status === "answered")
-      this.db
+      await this.db
         .prepare("UPDATE reply_waits SET status = 'answered', answered_at = ?, answered_by = ?, answered_via = ?, business_ms = ?, owner_ids = ? WHERE id = ?")
         .run(at, userId, via, ms, owners, w.id);
-    else this.db.prepare("UPDATE reply_waits SET status = 'dismissed', answered_at = ?, dismissed_by = ?, business_ms = ?, owner_ids = ? WHERE id = ?").run(at, userId, ms, owners, w.id);
-    this.db.prepare("UPDATE conversations SET waiting_since = NULL WHERE id = ?").run(w.conversation_id);
-    const users = (this.db.prepare("SELECT DISTINCT user_id FROM staff_alerts WHERE wait_id = ? AND resolved_at IS NULL").all(w.id) as { user_id: number }[]).map((r) => r.user_id);
-    this.db.prepare("UPDATE staff_alerts SET resolved_at = ? WHERE wait_id = ? AND resolved_at IS NULL").run(at, w.id);
+    else
+      await this.db
+        .prepare("UPDATE reply_waits SET status = 'dismissed', answered_at = ?, dismissed_by = ?, business_ms = ?, owner_ids = ? WHERE id = ?")
+        .run(at, userId, ms, owners, w.id);
+    await this.db.prepare("UPDATE conversations SET waiting_since = NULL WHERE id = ?").run(w.conversation_id);
+    const users = ((await this.db.prepare("SELECT DISTINCT user_id FROM staff_alerts WHERE wait_id = ? AND resolved_at IS NULL").all(w.id)) as { user_id: number }[]).map(
+      (r) => r.user_id,
+    );
+    await this.db.prepare("UPDATE staff_alerts SET resolved_at = ? WHERE wait_id = ? AND resolved_at IS NULL").run(at, w.id);
     for (const uid of users) this.manager.notify(uid, "sla:resolved", { waitId: w.id, conversationId: w.conversation_id });
   }
 
   /** Đánh dấu khách không cần trả lời (VD khách nhắn "ok cảm ơn"). */
-  dismiss(convId: number, userId: number) {
-    const w = this.openWait(convId);
+  async dismiss(convId: number, userId: number) {
+    const w = await this.openWait(convId);
     if (!w) throw new SlaError(400, "Khách này không đang chờ trả lời");
-    this.close(w, "dismissed", this.clock(), userId, null);
-    this.manager.broadcastConversation(convId);
+    await this.close(w, "dismissed", this.clock(), userId, null);
+    await this.manager.broadcastConversation(convId);
   }
 
   /** Khi khởi động: tạo lượt chờ cho các hội thoại đang có tin khách chưa trả lời (không nhắc, tránh dồn thông báo). */
-  backfill() {
-    const groups = this.settings().includeGroups;
-    const rows = this.db
+  async backfill(): Promise<number> {
+    const counts = await eachUnit(this.db, () => this.backfillUnit());
+    return counts.reduce((a, b) => a + b, 0);
+  }
+
+  private async backfillUnit() {
+    const groups = (await this.settings()).includeGroups;
+    const rows = (await this.db
       .prepare(
         `SELECT c.id, c.zalo_account_id,
                 (SELECT MIN(m.ts) FROM messages m WHERE m.conversation_id = c.id AND m.direction = 'in'
@@ -253,15 +268,17 @@ export class SlaService {
          WHERE c.last_message_dir = 'in' ${groups ? "" : "AND c.thread_type = 0"}
            AND NOT EXISTS (SELECT 1 FROM reply_waits w WHERE w.conversation_id = c.id AND w.status = 'open')`,
       )
-      .all() as { id: number; zalo_account_id: number; started: number | null }[];
-    const ins = this.db.prepare("INSERT INTO reply_waits (conversation_id, zalo_account_id, started_at, last_in_at, in_count, status, level) VALUES (?, ?, ?, ?, 1, 'open', ?)");
+      .all()) as { id: number; zalo_account_id: number; started: number | null }[];
+    const ins = this.db.prepare(
+      "INSERT INTO reply_waits (conversation_id, zalo_account_id, started_at, last_in_at, in_count, status, level) VALUES (?, ?, ?, ?, 1, 'open', ?)",
+    );
     let n = 0;
     // Lượt chờ đã đóng sau tin khách đó (đã trả lời / "không cần trả lời") thì thôi
     const closed = this.db.prepare("SELECT 1 FROM reply_waits WHERE conversation_id = ? AND answered_at >= ? LIMIT 1");
     for (const r of rows) {
-      if (!r.started || closed.get(r.id, r.started)) continue;
-      ins.run(r.id, r.zalo_account_id, r.started, r.started, SILENT);
-      this.db.prepare("UPDATE conversations SET waiting_since = ? WHERE id = ?").run(r.started, r.id);
+      if (!r.started || (await closed.get(r.id, r.started))) continue;
+      await ins.run(r.id, r.zalo_account_id, r.started, r.started, SILENT);
+      await this.db.prepare("UPDATE conversations SET waiting_since = ? WHERE id = ?").run(r.started, r.id);
       n++;
     }
     return n;
@@ -269,65 +286,75 @@ export class SlaService {
 
   // ---------------- Nhắc nhở ----------------
 
-  private activeUser(id: number) {
-    return this.db.prepare("SELECT id, role FROM users WHERE id = ? AND active = 1").get(id) as { id: number; role: Role } | undefined;
+  private async activeUser(id: number): Promise<Viewer | undefined> {
+    const u = (await this.db.prepare("SELECT id, role, unit_id FROM users WHERE id = ? AND active = 1 AND unit_id IS NOT NULL").get(id)) as
+      | { id: number; role: Role; unit_id: number }
+      | undefined;
+    return u ? { id: u.id, role: u.role, unitId: u.unit_id } : undefined;
   }
 
   /** Người cần nhắc ở mức 1: người phụ trách (gửi tin được); chưa ai phụ trách thì người trực nhận khách mới của số Zalo đó. */
-  private warnTargets(w: WaitRow): number[] {
-    const owners = this.ownersOf(w.conversation_id).filter((id) => {
-      const u = this.activeUser(id);
-      return u && conversationPerms(this.db, u, w.conversation_id).canSend;
-    });
+  private async warnTargets(w: WaitRow): Promise<number[]> {
+    const owners: number[] = [];
+    for (const id of await this.ownersOf(w.conversation_id)) {
+      const u = await this.activeUser(id);
+      if (u && (await conversationPerms(this.db, u, w.conversation_id)).canSend) owners.push(id);
+    }
     if (owners.length) return owners;
     const duty = (
-      this.db
+      (await this.db
         .prepare(
           `SELECT s.user_id FROM staff_zalo_access s JOIN users u ON u.id = s.user_id
            WHERE s.zalo_account_id = ? AND s.can_view_unassigned = 1 AND s.can_send = 1 AND u.active = 1 AND u.role = 'staff'`,
         )
-        .all(w.zalo_account_id) as { user_id: number }[]
+        .all(w.zalo_account_id)) as { user_id: number }[]
     ).map((r) => r.user_id);
     return duty.length ? duty : this.admins();
   }
 
-  private admins() {
-    return (this.db.prepare("SELECT id FROM users WHERE role = 'admin' AND active = 1").all() as { id: number }[]).map((r) => r.id);
+  /** Admin của đơn vị hiện tại (RLS chỉ để lộ người dùng của đơn vị đang xử lý). */
+  private async admins() {
+    return ((await this.db.prepare("SELECT id FROM users WHERE role = 'admin' AND active = 1").all()) as { id: number }[]).map((r) => r.id);
   }
 
   /** Quét các lượt chờ đang mở; gửi nhắc khi quá hạn. Trả về số nhắc đã tạo. */
-  tick() {
-    const s = this.settings();
+  async tick(): Promise<number> {
+    const counts = await eachUnit(this.db, () => this.tickUnit());
+    return counts.reduce((a, b) => a + b, 0);
+  }
+
+  private async tickUnit() {
+    const s = await this.settings();
     if (!s.enabled) return 0;
     const t = this.clock();
-    const open = this.db
+    const open = (await this.db
       .prepare(
         `SELECT w.* FROM reply_waits w JOIN conversations c ON c.id = w.conversation_id
          WHERE w.status = 'open' AND w.level < 2 ${s.includeGroups ? "" : "AND c.thread_type = 0"}`,
       )
-      .all() as WaitRow[];
+      .all()) as WaitRow[];
     let created = 0;
     for (const w of open) {
       const ms = businessMs(w.started_at, t, s);
       let level = w.level;
       if (level < 1 && ms >= s.warnAfterMin * MIN) {
-        created += this.alert(w, "warn", this.warnTargets(w), t, ms);
+        created += await this.alert(w, "warn", await this.warnTargets(w), t, ms);
         level = 1;
       }
       if (level < 2 && ms >= s.escalateAfterMin * MIN) {
-        if (s.notifyAdmins) created += this.alert(w, "escalate", this.admins(), t, ms);
+        if (s.notifyAdmins) created += await this.alert(w, "escalate", await this.admins(), t, ms);
         level = 2;
       }
-      if (level !== w.level) this.db.prepare("UPDATE reply_waits SET level = ? WHERE id = ?").run(level, w.id);
+      if (level !== w.level) await this.db.prepare("UPDATE reply_waits SET level = ? WHERE id = ?").run(level, w.id);
     }
     return created;
   }
 
-  private alert(w: WaitRow, kind: "warn" | "escalate", users: number[], t: number, ms: number) {
+  private async alert(w: WaitRow, kind: "warn" | "escalate", users: number[], t: number, ms: number) {
     const ins = this.db.prepare("INSERT INTO staff_alerts (user_id, conversation_id, wait_id, kind, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id");
     for (const uid of [...new Set(users)]) {
-      const { id } = ins.get(uid, w.conversation_id, w.id, kind, t) as { id: number };
-      const view = this.alertView(uid, id);
+      const { id } = (await ins.get(uid, w.conversation_id, w.id, kind, t)) as { id: number };
+      const view = await this.alertView(uid, id);
       if (view) this.manager.notify(uid, "sla:alert", { ...view, waitedMs: ms });
     }
     return users.length;
@@ -335,23 +362,23 @@ export class SlaService {
 
   // ---------------- Xem ----------------
 
-  private alertView(userId: number, alertId: number) {
-    return this.alerts(userId, { id: alertId })[0] ?? null;
+  private async alertView(userId: number, alertId: number) {
+    return (await this.alerts(userId, { id: alertId }))[0] ?? null;
   }
 
   /** Nhắc nhở của một người (mới nhất trước). */
-  alerts(userId: number, f: { id?: number; limit?: number } = {}) {
-    const u = this.activeUser(userId);
+  async alerts(userId: number, f: { id?: number; limit?: number } = {}) {
+    const u = await this.activeUser(userId);
     if (!u) return [];
-    const s = this.settings();
+    const s = await this.settings();
     const t = this.clock();
-    const rows = this.db
+    const rows = (await this.db
       .prepare(
         `SELECT a.id, a.kind, a.conversation_id, a.created_at, a.read_at, a.resolved_at, c.name, c.nickname, z.display_name AS account_name, w.started_at, w.business_ms, w.status AS wait_status
          FROM staff_alerts a JOIN conversations c ON c.id = a.conversation_id JOIN zalo_accounts z ON z.id = c.zalo_account_id LEFT JOIN reply_waits w ON w.id = a.wait_id
          WHERE a.user_id = ? ${f.id ? "AND a.id = ?" : ""} ORDER BY a.id DESC LIMIT ?`,
       )
-      .all(...[userId, ...(f.id ? [f.id] : []), f.limit ?? 50]) as {
+      .all(...[userId, ...(f.id ? [f.id] : []), f.limit ?? 50])) as {
       id: number;
       kind: "warn" | "escalate";
       conversation_id: number;
@@ -365,10 +392,11 @@ export class SlaService {
       business_ms: number | null;
       wait_status: string | null;
     }[];
-    return rows.map((r) => {
-      const seePhone = conversationPerms(this.db, u, r.conversation_id).canSeePhone;
+    const out = [];
+    for (const r of rows) {
+      const seePhone = (await conversationPerms(this.db, u, r.conversation_id)).canSeePhone;
       const name = r.nickname || r.name;
-      return {
+      out.push({
         id: r.id,
         kind: r.kind,
         conversationId: r.conversation_id,
@@ -379,34 +407,36 @@ export class SlaService {
         createdAt: r.created_at,
         readAt: r.read_at,
         resolvedAt: r.resolved_at,
-      };
-    });
+      });
+    }
+    return out;
   }
 
-  unreadCount(userId: number) {
-    return (this.db.prepare("SELECT COUNT(*) AS n FROM staff_alerts WHERE user_id = ? AND read_at IS NULL AND resolved_at IS NULL").get(userId) as { n: number }).n;
+  async unreadCount(userId: number) {
+    return ((await this.db.prepare("SELECT COUNT(*) AS n FROM staff_alerts WHERE user_id = ? AND read_at IS NULL AND resolved_at IS NULL").get(userId)) as { n: number })
+      .n;
   }
 
-  markRead(userId: number, alertId?: number) {
+  async markRead(userId: number, alertId?: number) {
     const t = this.clock();
-    if (alertId) this.db.prepare("UPDATE staff_alerts SET read_at = COALESCE(read_at, ?) WHERE id = ? AND user_id = ?").run(t, alertId, userId);
-    else this.db.prepare("UPDATE staff_alerts SET read_at = ? WHERE user_id = ? AND read_at IS NULL").run(t, userId);
+    if (alertId) await this.db.prepare("UPDATE staff_alerts SET read_at = COALESCE(read_at, ?) WHERE id = ? AND user_id = ?").run(t, alertId, userId);
+    else await this.db.prepare("UPDATE staff_alerts SET read_at = ? WHERE user_id = ? AND read_at IS NULL").run(t, userId);
   }
 
   /** Khách đang chờ trả lời (admin: tất cả; nhân viên: hội thoại mình thấy). */
-  openList(viewer: { id: number; role: Role }) {
-    const s = this.settings();
+  async openList(viewer: Viewer) {
+    const s = await this.settings();
     const t = this.clock();
-    const rows = this.db
+    const rows = (await this.db
       .prepare(
         `SELECT w.id, w.conversation_id, w.started_at, w.last_in_at, w.in_count, w.level, z.display_name AS account_name
          FROM reply_waits w JOIN conversations c ON c.id = w.conversation_id JOIN zalo_accounts z ON z.id = c.zalo_account_id
-         WHERE w.status = 'open' ${s.includeGroups ? "" : "AND c.thread_type = 0"} ORDER BY w.started_at`,
+         WHERE w.unit_id = ? AND w.status = 'open' ${s.includeGroups ? "" : "AND c.thread_type = 0"} ORDER BY w.started_at`,
       )
-      .all() as { id: number; conversation_id: number; started_at: number; last_in_at: number; in_count: number; level: number; account_name: string }[];
+      .all(viewer.unitId)) as { id: number; conversation_id: number; started_at: number; last_in_at: number; in_count: number; level: number; account_name: string }[];
     const out = [];
     for (const r of rows) {
-      const loaded = loadConversationFor(this.db, viewer, r.conversation_id);
+      const loaded = await loadConversationFor(this.db, viewer, r.conversation_id);
       if (!loaded) continue;
       const v = loaded.view;
       out.push({
@@ -428,38 +458,38 @@ export class SlaService {
   }
 
   /** Thống kê theo khoảng ngày (VN) của lúc khách bắt đầu chờ. */
-  stats(f: { from: number; to: number; accountId?: number }) {
-    const s = this.settings();
+  async stats(f: { unitId: number; from: number; to: number; accountId?: number }) {
+    const s = await this.settings();
     const t = this.clock();
     const from = dayStart(f.from);
     const to = dayStart(f.to) + DAY;
     const acc = f.accountId ? "AND w.zalo_account_id = ?" : "";
     const accArg = f.accountId ? [f.accountId] : [];
-    const waits = this.db
+    const waits = (await this.db
       .prepare(
         `SELECT w.* FROM reply_waits w JOIN conversations c ON c.id = w.conversation_id
-         WHERE w.started_at >= ? AND w.started_at < ? ${acc} ${s.includeGroups ? "" : "AND c.thread_type = 0"}`,
+         WHERE w.unit_id = ? AND w.started_at >= ? AND w.started_at < ? ${acc} ${s.includeGroups ? "" : "AND c.thread_type = 0"}`,
       )
-      .all(from, to, ...accArg) as WaitRow[];
+      .all(f.unitId, from, to, ...accArg)) as WaitRow[];
     const warnMs = s.warnAfterMin * MIN;
     const answered = waits.filter((w) => w.status === "answered");
     const times = answered.map((w) => w.business_ms ?? 0);
     const openNow = waits.filter((w) => w.status === "open");
 
-    const users = this.db.prepare("SELECT id, display_name, role, active FROM users ORDER BY display_name").all() as {
+    const users = (await this.db.prepare("SELECT id, display_name, role, active FROM users WHERE unit_id = ? ORDER BY display_name").all(f.unitId)) as {
       id: number;
       display_name: string;
       role: Role;
       active: number;
     }[];
-    const alertRows = this.db
+    const alertRows = (await this.db
       .prepare(
         `SELECT a.user_id, a.kind, COUNT(*) AS n FROM staff_alerts a JOIN reply_waits w ON w.id = a.wait_id
-         WHERE a.created_at >= ? AND a.created_at < ? ${acc} GROUP BY a.user_id, a.kind`,
+         WHERE a.unit_id = ? AND a.created_at >= ? AND a.created_at < ? ${acc} GROUP BY a.user_id, a.kind`,
       )
-      .all(from, to, ...accArg) as { user_id: number; kind: string; n: number }[];
+      .all(f.unitId, from, to, ...accArg)) as { user_id: number; kind: string; n: number }[];
     const currentOwners = new Map<number, number[]>();
-    for (const w of openNow) currentOwners.set(w.id, this.ownersOf(w.conversation_id));
+    for (const w of openNow) currentOwners.set(w.id, await this.ownersOf(w.conversation_id));
 
     const staff = users
       .map((u) => {

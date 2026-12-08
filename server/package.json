@@ -12,11 +12,13 @@
   "dependencies": {
     "@fastify/static": "10.1.11",
     "fastify": "5.12.8",
+    "pg": "8.23.1",
     "socket.io": "4.8.4",
     "zca-js": "2.3.0"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
+    "@types/pg": "8.23.1",
     "typescript": "7.0.2"
   }
 }

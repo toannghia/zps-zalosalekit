@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
-import { now, tx, type DB } from "../db.ts";
-import { audienceFor, conversationPerms, type Role } from "../permissions.ts";
+import { currentUnitId, now, runAsSystem, runInUnit, tx, type DB } from "../db.ts";
+import { audienceFor, conversationPerms, type Viewer } from "../permissions.ts";
 import { MESSAGE_SELECT, loadConversationFor, messageView, type MessageRow } from "../views.ts";
 import { previewFor, type IncomingMessage, type ThreadKind, type ZaloDriver, type ZaloSession } from "./types.ts";
 
@@ -41,12 +41,16 @@ export class ZaloManager {
   private box: SecretBox;
   private emitTo: EmitTo;
   private sessions = new Map<number, ZaloSession>();
+  /** Số Zalo → đơn vị. Mọi việc của một số Zalo chạy trong phạm vi đơn vị của nó (RLS). */
+  private units = new Map<number, number>();
+  /** Hàng đợi xử lý tin đến theo từng số Zalo (giữ thứ tự, tránh tạo trùng hội thoại). */
+  private queues = new Map<number, Promise<void>>();
   private links = new Map<string, LinkState>();
   private persistTimer: NodeJS.Timeout | null = null;
   /** Gọi khi khách (không phải shop) nhắn tới một hội thoại 1-1. Dùng cho chăm sóc tự động. */
-  onInbound: ((conversationId: number, text: string | null) => void) | null = null;
+  onInbound: ((conversationId: number, text: string | null) => void | Promise<void>) | null = null;
   /** Gọi sau khi lưu mỗi tin mới (cả vào và ra). Dùng để đo thời gian phản hồi khách. */
-  readonly messageListeners: ((e: StoredMessageEvent) => void)[] = [];
+  readonly messageListeners: ((e: StoredMessageEvent) => void | Promise<void>)[] = [];
 
   constructor(db: DB, driver: ZaloDriver, box: SecretBox, emitTo: EmitTo) {
     this.db = db;
@@ -59,22 +63,63 @@ export class ZaloManager {
     return this.driver.name;
   }
 
-  /** Khởi động: đăng nhập lại mọi tài khoản đã lưu phiên. */
+  /** Đơn vị sở hữu số Zalo (chỉ biết với số đã kết nối / thao tác trong lần chạy này). */
+  unitOf(accountId: number): number | undefined {
+    return this.units.get(accountId);
+  }
+
+  private inUnit<T>(accountId: number, fn: () => Promise<T>): Promise<T> {
+    const unit = this.units.get(accountId);
+    return unit === undefined ? fn() : runInUnit(unit, fn);
+  }
+
+  /** Khởi động: đăng nhập lại mọi tài khoản đã lưu phiên của các đơn vị đang hoạt động. */
   async boot() {
-    const rows = this.db
-      .prepare("SELECT id FROM zalo_accounts WHERE enabled = 1 AND credentials_enc IS NOT NULL")
-      .all() as { id: number }[];
+    const rows = (await runAsSystem(() =>
+      this.db
+        .prepare(
+          `SELECT z.id, z.unit_id FROM zalo_accounts z JOIN units n ON n.id = z.unit_id
+           WHERE z.enabled = 1 AND z.credentials_enc IS NOT NULL AND n.active = 1`,
+        )
+        .all(),
+    )) as { id: number; unit_id: number }[];
+    for (const r of rows) this.units.set(r.id, r.unit_id);
     await Promise.allSettled(rows.map((r) => this.reconnect(r.id)));
-    this.persistTimer = setInterval(() => this.persistAll(), PERSIST_EVERY_MS);
+    this.persistTimer = setInterval(() => void this.persistAll(), PERSIST_EVERY_MS);
     this.persistTimer.unref();
   }
 
-  shutdown() {
+  /** Mở khoá đơn vị: kết nối lại các số Zalo đang bật của đơn vị. */
+  async bootUnit(unitId: number) {
+    const rows = (await runInUnit(unitId, () =>
+      this.db.prepare("SELECT id FROM zalo_accounts WHERE unit_id = ? AND enabled = 1 AND credentials_enc IS NOT NULL").all(unitId),
+    )) as { id: number }[];
+    for (const r of rows) this.units.set(r.id, unitId);
+    await Promise.allSettled(rows.map((r) => this.reconnect(r.id)));
+  }
+
+  /** Khoá đơn vị: lưu phiên rồi dừng mọi số Zalo của đơn vị (không đổi cờ enabled). */
+  async stopUnit(unitId: number) {
+    for (const [accountId, unit] of this.units) {
+      if (unit !== unitId || !this.sessions.has(accountId)) continue;
+      await this.persist(accountId);
+      this.sessions.get(accountId)?.stop();
+      this.sessions.delete(accountId);
+      await this.inUnit(accountId, () => this.setStatus(accountId, "disconnected", "Đơn vị đang bị khoá"));
+    }
+  }
+
+  async shutdown() {
     if (this.persistTimer) clearInterval(this.persistTimer);
-    this.persistAll();
+    await this.persistAll();
     for (const s of this.sessions.values()) s.stop();
     this.sessions.clear();
     for (const l of this.links.values()) l.ctrl.abort();
+  }
+
+  /** Chờ xử lý xong các tin đến đang trong hàng đợi (dùng trong test). */
+  async idle() {
+    for (let i = 0; i < 100 && this.queues.size; i++) await Promise.allSettled([...this.queues.values()]);
   }
 
   isConnected(accountId: number) {
@@ -89,6 +134,8 @@ export class ZaloManager {
   // ---------------- Liên kết bằng QR ----------------
 
   startLink(userId: number) {
+    const unitId = currentUnitId();
+    if (unitId === null) throw new Error("Chỉ liên kết số Zalo trong một đơn vị");
     this.gcLinks();
     const state: LinkState = {
       id: crypto.randomUUID(),
@@ -111,8 +158,8 @@ export class ZaloManager {
         else if (e.type === "expired") Object.assign(state, { status: "expired", qr: null });
         else if (e.type === "declined") Object.assign(state, { status: "failed", error: "Người dùng đã từ chối đăng nhập trên điện thoại" });
       }, state.ctrl.signal)
-      .then(({ session, credentials }) => {
-        const accountId = this.saveLinkedAccount(session, credentials, userId);
+      .then(async ({ session, credentials }) => {
+        const accountId = await runInUnit(unitId, () => this.saveLinkedAccount(unitId, session, credentials, userId));
         Object.assign(state, { status: "success", accountId, qr: null });
       })
       .catch((err: unknown) => {
@@ -148,10 +195,18 @@ export class ZaloManager {
     for (const [id, s] of this.links) if (now() - s.createdAt > LINK_TTL_MS * 2) this.links.delete(id);
   }
 
-  private saveLinkedAccount(session: ZaloSession, credentials: string, userId: number): number {
+  private async saveLinkedAccount(unitId: number, session: ZaloSession, credentials: string, userId: number): Promise<number> {
     const p = session.profile;
+    // Một số Zalo chỉ thuộc một đơn vị: không cho đơn vị khác "chiếm" số đã liên kết.
+    const owner = (await runAsSystem(() => this.db.prepare("SELECT unit_id FROM zalo_accounts WHERE zalo_uid = ?").get(p.uid))) as
+      | { unit_id: number }
+      | undefined;
+    if (owner && owner.unit_id !== unitId) {
+      session.stop();
+      throw new Error("Số Zalo này đang được liên kết ở một đơn vị khác");
+    }
     const t = now();
-    const row = this.db
+    const row = (await this.db
       .prepare(
         `INSERT INTO zalo_accounts (zalo_uid, display_name, avatar, phone, credentials_enc, status, enabled, last_error, linked_by, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, 'connecting', 1, NULL, ?, ?, ?)
@@ -160,7 +215,8 @@ export class ZaloManager {
            last_error = NULL, updated_at = excluded.updated_at
          RETURNING id`,
       )
-      .get(p.uid, p.name, p.avatar, p.phone, this.box.seal(credentials), userId, t, t) as { id: number };
+      .get(p.uid, p.name, p.avatar, p.phone, this.box.seal(credentials), userId, t, t)) as { id: number };
+    this.units.set(row.id, unitId);
     this.sessions.get(row.id)?.stop();
     this.attach(row.id, session);
     return row.id;
@@ -168,122 +224,146 @@ export class ZaloManager {
 
   // ---------------- Vòng đời phiên ----------------
 
+  private async learnUnit(accountId: number) {
+    if (this.units.has(accountId)) return;
+    const r = (await this.db.prepare("SELECT unit_id FROM zalo_accounts WHERE id = ?").get(accountId)) as { unit_id: number } | undefined;
+    if (r) this.units.set(accountId, r.unit_id);
+  }
+
   async reconnect(accountId: number) {
-    const row = this.db.prepare("SELECT credentials_enc FROM zalo_accounts WHERE id = ?").get(accountId) as
-      | { credentials_enc: string | null }
-      | undefined;
-    if (!row?.credentials_enc) throw new Error("Tài khoản chưa có phiên đăng nhập, cần liên kết lại bằng QR");
-    this.sessions.get(accountId)?.stop();
-    this.sessions.delete(accountId);
-    this.db.prepare("UPDATE zalo_accounts SET enabled = 1 WHERE id = ?").run(accountId);
-    this.setStatus(accountId, "connecting", null);
-    try {
-      const session = await this.driver.restore(this.box.open(row.credentials_enc));
-      this.attach(accountId, session);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      this.setStatus(accountId, "expired", `Không đăng nhập lại được: ${msg}`);
-      throw e;
-    }
+    await this.learnUnit(accountId);
+    return this.inUnit(accountId, async () => {
+      const row = (await this.db.prepare("SELECT credentials_enc FROM zalo_accounts WHERE id = ?").get(accountId)) as
+        | { credentials_enc: string | null }
+        | undefined;
+      if (!row?.credentials_enc) throw new Error("Tài khoản chưa có phiên đăng nhập, cần liên kết lại bằng QR");
+      this.sessions.get(accountId)?.stop();
+      this.sessions.delete(accountId);
+      await this.db.prepare("UPDATE zalo_accounts SET enabled = 1 WHERE id = ?").run(accountId);
+      await this.setStatus(accountId, "connecting", null);
+      try {
+        const session = await this.driver.restore(this.box.open(row.credentials_enc));
+        this.attach(accountId, session);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        await this.setStatus(accountId, "expired", `Không đăng nhập lại được: ${msg}`);
+        throw e;
+      }
+    });
   }
 
   /** Tạm ngắt: giữ phiên và dữ liệu, không tự kết nối lại khi khởi động. */
-  disconnect(accountId: number) {
-    this.persist(accountId);
+  async disconnect(accountId: number) {
+    await this.learnUnit(accountId);
+    await this.persist(accountId);
     this.sessions.get(accountId)?.stop();
     this.sessions.delete(accountId);
-    this.db.prepare("UPDATE zalo_accounts SET enabled = 0 WHERE id = ?").run(accountId);
-    this.setStatus(accountId, "disconnected", "Admin tạm ngắt kết nối");
+    await this.db.prepare("UPDATE zalo_accounts SET enabled = 0 WHERE id = ?").run(accountId);
+    await this.setStatus(accountId, "disconnected", "Admin tạm ngắt kết nối");
   }
 
   /** Gỡ liên kết: xoá phiên đăng nhập khỏi hệ thống, GIỮ lịch sử hội thoại. */
-  unlink(accountId: number) {
+  async unlink(accountId: number) {
+    await this.learnUnit(accountId);
     this.sessions.get(accountId)?.stop();
     this.sessions.delete(accountId);
-    this.db.prepare("UPDATE zalo_accounts SET credentials_enc = NULL, enabled = 0 WHERE id = ?").run(accountId);
-    this.setStatus(accountId, "disconnected", "Đã gỡ liên kết");
+    await this.db.prepare("UPDATE zalo_accounts SET credentials_enc = NULL, enabled = 0 WHERE id = ?").run(accountId);
+    await this.setStatus(accountId, "disconnected", "Đã gỡ liên kết");
   }
 
   private attach(accountId: number, session: ZaloSession) {
     this.sessions.set(accountId, session);
+    const status = (st: string, reason: string | null) =>
+      void this.inUnit(accountId, () => this.setStatus(accountId, st, reason)).catch((err) => console.error("[zalo] lỗi cập nhật trạng thái", err));
     session.on("status", (e) => {
       if (this.sessions.get(accountId) !== session) return;
-      if (e.status === "connected") this.setStatus(accountId, "connected", null);
-      else if (e.status === "disconnected") this.setStatus(accountId, "connecting", e.reason);
+      if (e.status === "connected") status("connected", null);
+      else if (e.status === "disconnected") status("connecting", e.reason);
       else {
-        this.setStatus(accountId, "expired", e.reason);
         session.stop();
         this.sessions.delete(accountId);
+        status("expired", e.reason);
       }
     });
-    session.on("message", (m) => {
-      try {
-        this.onIncoming(accountId, session, m);
-      } catch (err) {
-        console.error("[zalo] lỗi xử lý tin nhắn", err);
-      }
-    });
+    session.on("message", (m) => this.enqueue(accountId, () => this.onIncoming(accountId, session, m)));
     session.start();
   }
 
-  private setStatus(accountId: number, status: string, error: string | null) {
-    this.db
-      .prepare("UPDATE zalo_accounts SET status = ?, last_error = ?, updated_at = ? WHERE id = ?")
-      .run(status, error, now(), accountId);
-    const audience = this.db
+  private enqueue(accountId: number, job: () => Promise<void>) {
+    const prev = this.queues.get(accountId) ?? Promise.resolve();
+    const next = prev.then(() => this.inUnit(accountId, job)).catch((err) => console.error("[zalo] lỗi xử lý tin nhắn", err));
+    this.queues.set(accountId, next);
+    void next.then(() => {
+      if (this.queues.get(accountId) === next) this.queues.delete(accountId);
+    });
+  }
+
+  private async setStatus(accountId: number, status: string, error: string | null) {
+    const r = (await this.db
+      .prepare("UPDATE zalo_accounts SET status = ?, last_error = ?, updated_at = ? WHERE id = ? RETURNING unit_id")
+      .get(status, error, now(), accountId)) as { unit_id: number } | undefined;
+    if (!r) return;
+    const audience = (await this.db
       .prepare(
-        `SELECT id FROM users WHERE active = 1 AND (role = 'admin' OR id IN (SELECT user_id FROM staff_zalo_access WHERE zalo_account_id = ?))`,
+        `SELECT id FROM users WHERE active = 1 AND unit_id = ? AND (role = 'admin' OR id IN (SELECT user_id FROM staff_zalo_access WHERE zalo_account_id = ?))`,
       )
-      .all(accountId) as { id: number }[];
+      .all(r.unit_id, accountId)) as { id: number }[];
     for (const u of audience) this.emitTo(u.id, "account:status", { id: accountId, status, error });
   }
 
-  private persist(accountId: number) {
+  private async persist(accountId: number) {
     const s = this.sessions.get(accountId);
     if (!s) return;
     try {
-      this.db.prepare("UPDATE zalo_accounts SET credentials_enc = ? WHERE id = ?").run(this.box.seal(s.exportCredentials()), accountId);
+      await this.inUnit(accountId, () =>
+        this.db.prepare("UPDATE zalo_accounts SET credentials_enc = ? WHERE id = ?").run(this.box.seal(s.exportCredentials()), accountId),
+      );
     } catch (e) {
       console.warn("[zalo] không lưu được phiên", accountId, e);
     }
   }
 
-  persistAll() {
-    for (const id of this.sessions.keys()) this.persist(id);
+  async persistAll() {
+    for (const id of [...this.sessions.keys()]) await this.persist(id);
   }
 
   // ---------------- Tin nhắn ----------------
 
   /** Tạo (nếu chưa có) hội thoại nhóm khi đồng bộ danh sách nhóm hoặc vừa tạo nhóm mới. Trả về id hội thoại. */
-  ensureGroupConversation(accountId: number, groupId: string, name: string, avatar: string | null) {
-    const c = this.ensureConversation(accountId, groupId, 1, name);
-    const changed = this.db
-      .prepare("UPDATE conversations SET name = ?, avatar = COALESCE(?, avatar) WHERE id = ? AND (name <> ? OR (? IS NOT NULL AND COALESCE(avatar, '') <> ?))")
-      .run(name, avatar, c.id, name, avatar, avatar ?? "").changes;
-    if (c.created || changed) this.broadcastConversation(c.id);
+  async ensureGroupConversation(accountId: number, groupId: string, name: string, avatar: string | null) {
+    const c = await this.ensureConversation(accountId, groupId, 1, name);
+    const changed = (await this.db
+      .prepare(
+        "UPDATE conversations SET name = ?, avatar = COALESCE(?, avatar) WHERE id = ? AND (name <> ? OR (?::text IS NOT NULL AND COALESCE(avatar, '') <> ?))",
+      )
+      .run(name, avatar, c.id, name, avatar, avatar ?? "")).changes;
+    if (c.created || changed) await this.broadcastConversation(c.id);
     return c.id;
   }
 
-  private ensureConversation(accountId: number, threadId: string, threadType: ThreadKind, fallbackName: string) {
-    const existing = this.db
+  private async ensureConversation(accountId: number, threadId: string, threadType: ThreadKind, fallbackName: string): Promise<{ id: number; created: boolean }> {
+    const existing = (await this.db
       .prepare("SELECT id FROM conversations WHERE zalo_account_id = ? AND thread_id = ? AND thread_type = ?")
-      .get(accountId, threadId, threadType) as { id: number } | undefined;
+      .get(accountId, threadId, threadType)) as { id: number } | undefined;
     if (existing) return { id: existing.id, created: false };
-    const row = this.db
+    const row = (await this.db
       .prepare(
-        `INSERT INTO conversations (zalo_account_id, thread_id, thread_type, name, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+        `INSERT INTO conversations (zalo_account_id, thread_id, thread_type, name, created_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (zalo_account_id, thread_id, thread_type) DO NOTHING RETURNING id`,
       )
-      .get(accountId, threadId, threadType, fallbackName || (threadType === 1 ? "Nhóm" : "Khách"), now()) as { id: number };
-    return { id: row.id, created: true };
+      .get(accountId, threadId, threadType, fallbackName || (threadType === 1 ? "Nhóm" : "Khách"), now())) as { id: number } | undefined;
+    if (row) return { id: row.id, created: true };
+    // Nơi khác (VD đồng bộ nhóm) vừa tạo cùng lúc → dùng hội thoại đó.
+    return this.ensureConversation(accountId, threadId, threadType, fallbackName);
   }
 
-  private onIncoming(accountId: number, session: ZaloSession, m: IncomingMessage) {
+  private async onIncoming(accountId: number, session: ZaloSession, m: IncomingMessage) {
     const isGroup = m.threadType === 1;
-    const conv = this.ensureConversation(accountId, m.threadId, m.threadType, isGroup ? "" : m.isSelf ? "" : m.senderName);
+    const conv = await this.ensureConversation(accountId, m.threadId, m.threadType, isGroup ? "" : m.isSelf ? "" : m.senderName);
     const direction = m.isSelf ? "out" : "in";
 
-    const inserted = tx(this.db, () => {
-      const r = this.db
+    const inserted = await tx(this.db, async () => {
+      const r = (await this.db
         .prepare(
           `INSERT OR IGNORE INTO messages (conversation_id, zalo_msg_id, direction, sender_uid, sender_name, sent_by_user_id, via, msg_type, text, attachment_json, ts)
            VALUES (?, ?, ?, ?, ?, NULL, 'native', ?, ?, ?, ?) RETURNING id`,
@@ -298,37 +378,37 @@ export class ZaloManager {
           m.text,
           m.attachment ? JSON.stringify(m.attachment) : null,
           m.ts,
-        ) as { id: number } | undefined;
+        )) as { id: number } | undefined;
       if (!r) return null; // tin trùng: thường là "tiếng vọng" của tin vừa gửi qua hệ thống
-      this.db
+      await this.db
         .prepare(
           `UPDATE conversations SET last_message_at = ?, last_message_preview = ?, last_message_dir = ?,
-             unread_count = CASE WHEN ? = 'in' THEN unread_count + 1 ELSE 0 END
+             unread_count = CASE WHEN ?::text = 'in' THEN unread_count + 1 ELSE 0 END
            WHERE id = ? AND (last_message_at IS NULL OR last_message_at <= ?)`,
         )
         .run(m.ts, previewFor(m.msgType, m.text), direction, direction, conv.id, m.ts);
       return r.id;
     });
 
-    if (conv.created) void this.refreshPeer(conv.id, session, m.threadId, m.threadType);
+    if (conv.created) void this.inUnit(accountId, () => this.refreshPeer(conv.id, session, m.threadId, m.threadType)).catch(() => {});
     if (inserted !== null) {
       if (direction === "in" && !isGroup) {
-        this.db.prepare("UPDATE conversations SET last_inbound_at = MAX(COALESCE(last_inbound_at, 0), ?) WHERE id = ?").run(m.ts, conv.id);
+        await this.db.prepare("UPDATE conversations SET last_inbound_at = GREATEST(COALESCE(last_inbound_at, 0), ?) WHERE id = ?").run(m.ts, conv.id);
         try {
-          this.onInbound?.(conv.id, m.text);
+          await this.onInbound?.(conv.id, m.text);
         } catch (err) {
           console.error("[care] lỗi xử lý tin khách", err);
         }
       }
-      this.notifyStored({ conversationId: conv.id, direction, ts: m.ts, userId: null, via: "native", automated: false, isGroup });
-      this.broadcastMessage(conv.id, inserted);
+      await this.notifyStored({ conversationId: conv.id, direction, ts: m.ts, userId: null, via: "native", automated: false, isGroup });
+      await this.broadcastMessage(conv.id, inserted);
     }
   }
 
-  private notifyStored(e: StoredMessageEvent) {
+  private async notifyStored(e: StoredMessageEvent) {
     for (const fn of this.messageListeners) {
       try {
-        fn(e);
+        await fn(e);
       } catch (err) {
         console.error("[message listener]", err);
       }
@@ -343,10 +423,10 @@ export class ZaloManager {
   private async refreshPeer(conversationId: number, session: ZaloSession, threadId: string, threadType: ThreadKind) {
     const info = await session.getPeerInfo(threadId, threadType);
     if (!info) return;
-    this.db
+    await this.db
       .prepare("UPDATE conversations SET name = ?, avatar = COALESCE(?, avatar), phone = COALESCE(?, phone) WHERE id = ?")
       .run(info.name, info.avatar, info.phone, conversationId);
-    this.broadcastConversation(conversationId);
+    await this.broadcastConversation(conversationId);
   }
 
   /** Gửi tin văn bản thay mặt nhân viên. Route đã kiểm tra quyền và từ khoá cấm. */
@@ -358,9 +438,10 @@ export class ZaloManager {
    * Gửi tin và lưu lại. `userId` = nhân viên gửi; `careSendId` = tin do chăm sóc tự động gửi (không có nhân viên).
    */
   async sendAs(conversationId: number, text: string, by: { userId: number } | { careSendId: number }) {
-    const conv = this.db
+    const conv = (await this.db
       .prepare("SELECT zalo_account_id, thread_id, thread_type FROM conversations WHERE id = ?")
-      .get(conversationId) as { zalo_account_id: number; thread_id: string; thread_type: ThreadKind };
+      .get(conversationId)) as { zalo_account_id: number; thread_id: string; thread_type: ThreadKind } | undefined;
+    if (!conv) throw new Error("Không tìm thấy hội thoại");
     const session = this.sessions.get(conv.zalo_account_id);
     if (!session) throw new Error("Số Zalo này đang mất kết nối, chưa gửi được tin");
 
@@ -369,11 +450,11 @@ export class ZaloManager {
     const userId = "userId" in by ? by.userId : null;
     const careSendId = "careSendId" in by ? by.careSendId : null;
     const senderName = userId
-      ? (this.db.prepare("SELECT display_name FROM users WHERE id = ?").get(userId) as { display_name: string }).display_name
+      ? ((await this.db.prepare("SELECT display_name FROM users WHERE id = ?").get(userId)) as { display_name: string }).display_name
       : "Chăm sóc tự động";
     // Nếu "tiếng vọng" từ Zalo đã tới trước thì cập nhật nó, gắn người/kịch bản đã gửi (audit trail).
-    const row = tx(this.db, () => {
-      const r = this.db
+    const row = await tx(this.db, async () => {
+      const r = (await this.db
         .prepare(
           `INSERT INTO messages (conversation_id, zalo_msg_id, direction, sender_uid, sender_name, sent_by_user_id, via, msg_type, text, ts, care_send_id)
            VALUES (?, ?, 'out', ?, ?, ?, 'app', 'webchat', ?, ?, ?)
@@ -381,38 +462,38 @@ export class ZaloManager {
              care_send_id = excluded.care_send_id, sender_name = excluded.sender_name
            RETURNING id`,
         )
-        .get(conversationId, msgId, session.profile.uid, senderName, userId, text, t, careSendId) as { id: number };
-      this.db
+        .get(conversationId, msgId, session.profile.uid, senderName, userId, text, t, careSendId)) as { id: number };
+      await this.db
         .prepare(
           `UPDATE conversations SET last_message_at = ?, last_message_preview = ?, last_message_dir = 'out',
-             unread_count = CASE WHEN ? IS NULL THEN 0 ELSE unread_count END WHERE id = ?`,
+             unread_count = CASE WHEN ?::bigint IS NULL THEN 0 ELSE unread_count END WHERE id = ?`,
         )
         .run(t, text, careSendId, conversationId);
       return r;
     });
-    this.notifyStored({ conversationId, direction: "out", ts: t, userId, via: "app", automated: careSendId !== null, isGroup: conv.thread_type === 1 });
-    this.broadcastMessage(conversationId, row.id);
+    await this.notifyStored({ conversationId, direction: "out", ts: t, userId, via: "app", automated: careSendId !== null, isGroup: conv.thread_type === 1 });
+    await this.broadcastMessage(conversationId, row.id);
     return row.id;
   }
 
   // ---------------- Realtime ----------------
 
-  broadcastMessage(conversationId: number, messageId: number) {
-    const msg = this.db.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).get(messageId) as MessageRow;
-    for (const uid of audienceFor(this.db, conversationId)) {
-      const viewer = this.viewer(uid);
-      const loaded = viewer && loadConversationFor(this.db, viewer, conversationId);
+  async broadcastMessage(conversationId: number, messageId: number) {
+    const msg = (await this.db.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).get(messageId)) as MessageRow;
+    for (const uid of await audienceFor(this.db, conversationId)) {
+      const viewer = await this.viewer(uid);
+      const loaded = viewer && (await loadConversationFor(this.db, viewer, conversationId));
       if (!loaded) continue;
       this.emitTo(uid, "message:new", { conversation: loaded.view, message: messageView(msg, loaded.perms.canSeePhone) });
     }
   }
 
   /** Gửi trạng thái hội thoại mới cho người còn thấy nó, và báo "ẩn" cho người vừa mất quyền xem. */
-  broadcastConversation(conversationId: number, previouslyVisibleTo: number[] = []) {
-    const audience = new Set(audienceFor(this.db, conversationId));
+  async broadcastConversation(conversationId: number, previouslyVisibleTo: number[] = []) {
+    const audience = new Set(await audienceFor(this.db, conversationId));
     for (const uid of audience) {
-      const viewer = this.viewer(uid);
-      const loaded = viewer && loadConversationFor(this.db, viewer, conversationId);
+      const viewer = await this.viewer(uid);
+      const loaded = viewer && (await loadConversationFor(this.db, viewer, conversationId));
       if (loaded) this.emitTo(uid, "conversation:updated", loaded.view);
     }
     for (const uid of previouslyVisibleTo) if (!audience.has(uid)) this.emitTo(uid, "conversation:removed", { id: conversationId });
@@ -422,14 +503,14 @@ export class ZaloManager {
     return audienceFor(this.db, conversationId);
   }
 
-  private viewer(uid: number) {
-    const u = this.db.prepare("SELECT id, role FROM users WHERE id = ? AND active = 1").get(uid) as
-      | { id: number; role: Role }
+  private async viewer(uid: number): Promise<Viewer | null> {
+    const u = (await this.db.prepare("SELECT id, role, unit_id FROM users WHERE id = ? AND active = 1 AND unit_id IS NOT NULL").get(uid)) as
+      | { id: number; role: Viewer["role"]; unit_id: number }
       | undefined;
-    return u ?? null;
+    return u ? { id: u.id, role: u.role, unitId: u.unit_id } : null;
   }
 
-  canSeePhone(viewer: { id: number; role: Role }, conversationId: number) {
-    return conversationPerms(this.db, viewer, conversationId).canSeePhone;
+  async canSeePhone(viewer: Viewer, conversationId: number) {
+    return (await conversationPerms(this.db, viewer, conversationId)).canSeePhone;
   }
 }

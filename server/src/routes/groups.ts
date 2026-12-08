@@ -24,15 +24,15 @@ export async function groupRoutes(app: FastifyInstance, deps: AppDeps & { groups
     }
   };
 
-  const seeGroup = (req: FastifyRequest) => {
+  const seeGroup = async (req: FastifyRequest) => {
     const id = intParam((req.params as { id: string }).id);
-    const loaded = loadConversationFor(db, me(req), id);
+    const loaded = await loadConversationFor(db, me(req), id);
     if (!loaded) throw notFound("Không tìm thấy hội thoại hoặc bạn không có quyền xem");
     if (loaded.row.thread_type !== 1) throw bad("Hội thoại này không phải nhóm");
     return { id, ...loaded };
   };
-  const manageGroup = (req: FastifyRequest) => {
-    const g = seeGroup(req);
+  const manageGroup = async (req: FastifyRequest) => {
+    const g = await seeGroup(req);
     if (!g.perms.canManageGroup) throw forbidden("Bạn chưa được cấp quyền quản lý nhóm trên số Zalo này");
     return { ...g, u: me(req) };
   };
@@ -44,65 +44,65 @@ export async function groupRoutes(app: FastifyInstance, deps: AppDeps & { groups
 
   // ----- Một nhóm -----
   app.get("/conversations/:id/group", async (req) => {
-    const g = seeGroup(req);
+    const g = await seeGroup(req);
     const info = await wrap(() => groups.details(g.id, (req.query as { refresh?: string }).refresh === "1"));
     return { ...info, canManage: g.perms.canManageGroup };
   });
 
   app.post("/conversations/:id/group/members", async (req) => {
-    const g = manageGroup(req);
+    const g = await manageGroup(req);
     const b = body(req);
     return wrap(() => groups.addMembers(g.id, g.u.id, { uids: b.uids, phones: b.phones, conversationIds: b.conversationIds }));
   });
 
   app.delete("/conversations/:id/group/members/:uid", async (req) => {
-    const g = manageGroup(req);
+    const g = await manageGroup(req);
     return wrap(() => groups.removeMember(g.id, g.u.id, uidParam(req)));
   });
 
   app.post("/conversations/:id/group/members/:uid/block", async (req) => {
-    const g = manageGroup(req);
+    const g = await manageGroup(req);
     await wrap(() => groups.blockMember(g.id, g.u.id, uidParam(req)));
     return { ok: true };
   });
 
   app.post("/conversations/:id/group/members/:uid/deputy", async (req) => {
-    const g = manageGroup(req);
+    const g = await manageGroup(req);
     await wrap(() => groups.setDeputy(g.id, g.u.id, uidParam(req), bool(body(req), "on", true)));
     return { ok: true };
   });
 
   app.get("/conversations/:id/group/pending", async (req) => {
-    const g = manageGroup(req);
+    const g = await manageGroup(req);
     return wrap(() => groups.pending(g.id));
   });
 
   app.post("/conversations/:id/group/pending", async (req) => {
-    const g = manageGroup(req);
+    const g = await manageGroup(req);
     const b = body(req);
     const uids = Array.isArray(b.uids) ? b.uids.filter((x): x is string => typeof x === "string" && x.length <= 64) : [];
     return wrap(() => groups.review(g.id, g.u.id, uids, b.approve !== false));
   });
 
   app.put("/conversations/:id/group/name", async (req) => {
-    const g = manageGroup(req);
+    const g = await manageGroup(req);
     await wrap(() => groups.rename(g.id, g.u.id, str(body(req), "name", { max: 100 })));
     return { ok: true };
   });
 
   app.put("/conversations/:id/group/settings", async (req) => {
-    const g = manageGroup(req);
+    const g = await manageGroup(req);
     return wrap(() => groups.updateSettings(g.id, g.u.id, body(req)));
   });
 
   app.post("/conversations/:id/group/link", async (req) => {
-    const g = manageGroup(req);
+    const g = await manageGroup(req);
     return wrap(() => groups.setInviteLink(g.id, g.u.id, bool(body(req), "enable", true)));
   });
 
   app.get("/conversations/:id/group/actions", async (req) => {
-    const g = seeGroup(req);
-    return groups.actions({ conversationId: g.id, limit: 50 });
+    const g = await seeGroup(req);
+    return await groups.actions({ conversationId: g.id, limit: 50 });
   });
 
   // ----- Danh sách nhóm -----
@@ -112,30 +112,34 @@ export async function groupRoutes(app: FastifyInstance, deps: AppDeps & { groups
     const q = req.query as { accountId?: string };
     const acc = q.accountId ? intParam(q.accountId, "accountId") : null;
     const ids = (
-      db
-        .prepare(`SELECT c.id FROM conversations c WHERE c.thread_type = 1 ${acc ? "AND c.zalo_account_id = :acc" : ""} AND ${visibilitySql(u)}`)
-        .all({ ...(u.role === "admin" ? {} : { uid: u.id }), ...(acc ? { acc } : {}) }) as { id: number }[]
+      (await db
+        .prepare(
+          `SELECT c.id FROM conversations c WHERE c.unit_id = :unit AND c.thread_type = 1 ${acc ? "AND c.zalo_account_id = :acc" : ""} AND ${visibilitySql(u)}`,
+        )
+        .all({ unit: u.unitId, uid: u.id, ...(acc ? { acc } : {}) })) as { id: number }[]
     ).map((r) => r.id);
-    return groups.list(ids);
+    return await groups.list(ids);
   });
 
   app.post("/zalo-accounts/:id/groups/sync", async (req) => {
     const u = requireAdmin(req);
-    return wrap(() => groups.sync(intParam((req.params as { id: string }).id), u.id));
+    const accountId = intParam((req.params as { id: string }).id);
+    if (!(await db.prepare("SELECT 1 FROM zalo_accounts WHERE id = ? AND unit_id = ?").get(accountId, u.unitId))) throw notFound("Không tìm thấy số Zalo");
+    return wrap(() => groups.sync(accountId, u.id));
   });
 
   app.post("/groups", async (req) => {
     const u = requireAdmin(req);
     const b = body(req);
     const accountId = intParam(b.zaloAccountId, "zaloAccountId");
-    if (!db.prepare("SELECT 1 FROM zalo_accounts WHERE id = ?").get(accountId)) throw bad("Số Zalo không tồn tại");
+    if (!(await db.prepare("SELECT 1 FROM zalo_accounts WHERE id = ? AND unit_id = ?").get(accountId, u.unitId))) throw bad("Số Zalo không tồn tại");
     const name = str(b, "name", { max: 100 });
     return wrap(() => groups.createGroup(accountId, u.id, name, { uids: b.uids, phones: b.phones, conversationIds: b.conversationIds }));
   });
 
   app.get("/groups/limits", async (req) => {
     requireAdmin(req);
-    return groups.limits();
+    return await groups.limits();
   });
 
   app.put("/groups/limits", async (req) => {
@@ -146,18 +150,18 @@ export async function groupRoutes(app: FastifyInstance, deps: AppDeps & { groups
   app.get("/group-actions", async (req) => {
     requireAdmin(req);
     const q = req.query as { accountId?: string };
-    return groups.actions({ accountId: q.accountId ? intParam(q.accountId, "accountId") : undefined, limit: 300 });
+    return await groups.actions({ accountId: q.accountId ? intParam(q.accountId, "accountId") : undefined, limit: 300 });
   });
 
   // ----- Gửi vào nhiều nhóm -----
   app.get("/group-broadcasts", async (req) => {
     requireAdmin(req);
-    return groups.broadcasts();
+    return await groups.broadcasts();
   });
 
   app.get("/group-broadcasts/:id", async (req) => {
     requireAdmin(req);
-    const b = groups.broadcast(intParam((req.params as { id: string }).id));
+    const b = await groups.broadcast(intParam((req.params as { id: string }).id));
     if (!b) throw notFound();
     return b;
   });

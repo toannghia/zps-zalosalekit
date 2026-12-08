@@ -78,8 +78,8 @@ export class ReferralService {
     care.referralCodeOf = (id) => this.codeOf(id);
   }
 
-  settings(): ReferralSettings {
-    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'referral'").get() as { value: string } | undefined;
+  async settings(): Promise<ReferralSettings> {
+    const row = (await this.db.prepare("SELECT value FROM settings WHERE key = 'referral'").get()) as { value: string } | undefined;
     try {
       return { ...DEFAULT_REFERRAL, ...(row ? JSON.parse(row.value) : {}) };
     } catch {
@@ -87,8 +87,8 @@ export class ReferralService {
     }
   }
 
-  saveSettings(b: Record<string, unknown>): ReferralSettings {
-    const cur = this.settings();
+  async saveSettings(b: Record<string, unknown>): Promise<ReferralSettings> {
+    const cur = await this.settings();
     const next: ReferralSettings = {
       enabled: b.enabled === undefined ? cur.enabled : b.enabled === true,
       maxPerMonth: b.maxPerMonth === undefined ? cur.maxPerMonth : Number(b.maxPerMonth),
@@ -96,85 +96,83 @@ export class ReferralService {
       reward: b.reward === undefined ? cur.reward : validateSpec(b.reward),
     };
     if (!Number.isInteger(next.maxPerMonth) || next.maxPerMonth < 1 || next.maxPerMonth > 100) throw new ReferralError("INVALID", "Số lượt/tháng phải từ 1 đến 100");
-    this.db.prepare("INSERT INTO settings (key, value) VALUES ('referral', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(next));
+    await this.db.prepare("INSERT INTO settings (key, value) VALUES ('referral', ?) ON CONFLICT(unit_id, key) DO UPDATE SET value = excluded.value").run(JSON.stringify(next));
     return next;
   }
 
   /** Mã giới thiệu của khách (tạo khi cần lần đầu). Khách nhiều hội thoại cùng SĐT dùng chung một mã. */
-  codeOf(conversationId: number): string {
-    const ids = groupIdsOf(this.db, conversationId);
-    const shared = this.db
+  async codeOf(conversationId: number): Promise<string> {
+    const ids = await groupIdsOf(this.db, conversationId);
+    const shared = (await this.db
       .prepare(`SELECT referral_code FROM conversations WHERE id IN (${inList(ids)}) AND referral_code IS NOT NULL ORDER BY id LIMIT 1`)
-      .get(...ids) as { referral_code: string } | undefined;
+      .get(...ids)) as { referral_code: string } | undefined;
     if (shared) return shared.referral_code;
     conversationId = ids[0]!;
-    const row = this.db.prepare("SELECT referral_code, COALESCE(NULLIF(nickname,''), name) AS name FROM conversations WHERE id = ?").get(conversationId) as
+    const row = (await this.db.prepare("SELECT referral_code, COALESCE(NULLIF(nickname,''), name) AS name FROM conversations WHERE id = ?").get(conversationId)) as
       | { referral_code: string | null; name: string }
       | undefined;
     if (!row) throw new ReferralError("NOT_FOUND", "Không tìm thấy khách");
     if (row.referral_code) return row.referral_code;
     for (let i = 0; i < 10; i++) {
       const code = newReferralCode(row.name);
-      try {
-        this.db.prepare("UPDATE conversations SET referral_code = ? WHERE id = ? AND referral_code IS NULL").run(code, conversationId);
-        return (this.db.prepare("SELECT referral_code FROM conversations WHERE id = ?").get(conversationId) as { referral_code: string }).referral_code;
-      } catch {
-        /* trùng mã: thử lại */
-      }
+      // Không dùng try/catch lỗi trùng: trong giao dịch PostgreSQL một lỗi sẽ huỷ cả giao dịch.
+      if (await this.db.prepare("SELECT 1 FROM conversations WHERE referral_code = ?").get(code)) continue; // trùng mã: thử lại
+      await this.db.prepare("UPDATE conversations SET referral_code = ? WHERE id = ? AND referral_code IS NULL").run(code, conversationId);
+      return ((await this.db.prepare("SELECT referral_code FROM conversations WHERE id = ?").get(conversationId)) as { referral_code: string }).referral_code;
     }
     throw new Error("Không tạo được mã giới thiệu");
   }
 
-  info(conversationId: number) {
-    const ids = groupIdsOf(this.db, conversationId);
-    const asReferred = this.db
+  async info(conversationId: number) {
+    const ids = await groupIdsOf(this.db, conversationId);
+    const asReferred = await this.db
       .prepare(
         `SELECT r.id, r.status, r.code, r.created_at AS createdAt, r.welcome_voucher_code AS welcomeVoucher, COALESCE(NULLIF(c.nickname,''), c.name) AS referrerName
          FROM referrals r JOIN conversations c ON c.id = r.referrer_conversation_id WHERE r.referred_conversation_id IN (${inList(ids)})`,
       )
       .get(...ids);
-    const referred = this.db
+    const referred = await this.db
       .prepare(
         `SELECT r.id, r.status, r.created_at AS createdAt, r.rewarded_at AS rewardedAt, r.reward_voucher_code AS rewardVoucher, COALESCE(NULLIF(c.nickname,''), c.name) AS name
          FROM referrals r JOIN conversations c ON c.id = r.referred_conversation_id WHERE r.referrer_conversation_id IN (${inList(ids)}) ORDER BY r.id DESC`,
       )
       .all(...ids);
-    return { enabled: this.settings().enabled, code: this.codeOf(conversationId), referredBy: asReferred ?? null, referred };
+    return { enabled: (await this.settings()).enabled, code: await this.codeOf(conversationId), referredBy: asReferred ?? null, referred };
   }
 
   /** Ghi nhận khách mới (hội thoại `referredId`) đến nhờ mã của người khác. Phát voucher chào mừng ngay. */
-  apply(referredId: number, rawCode: string, staffId: number) {
-    const st = this.settings();
+  async apply(referredId: number, rawCode: string, staffId: number) {
+    const st = await this.settings();
     if (!st.enabled) throw new ReferralError("REFERRAL_DISABLED", "Chương trình giới thiệu đang tắt");
     const code = rawCode.trim().toUpperCase();
-    const referrer = this.db.prepare("SELECT id, phone FROM conversations WHERE referral_code = ?").get(code) as { id: number; phone: string | null } | undefined;
+    const referrer = (await this.db.prepare("SELECT id, phone FROM conversations WHERE referral_code = ?").get(code)) as { id: number; phone: string | null } | undefined;
     if (!referrer) throw new ReferralError("REFERRAL_CODE_INVALID", "Mã giới thiệu không tồn tại");
-    const referred = this.db.prepare("SELECT id, phone, thread_type FROM conversations WHERE id = ?").get(referredId) as { id: number; phone: string | null; thread_type: number };
+    const referred = (await this.db.prepare("SELECT id, phone, thread_type FROM conversations WHERE id = ?").get(referredId)) as { id: number; phone: string | null; thread_type: number };
     const now = this.clock();
     const p = vnParts(now);
     const monthStart = Date.UTC(p.y, p.m - 1, 1) - 7 * 3_600_000;
-    const rIds = groupIdsOf(this.db, referrer.id);
-    const dIds = groupIdsOf(this.db, referredId);
+    const rIds = await groupIdsOf(this.db, referrer.id);
+    const dIds = await groupIdsOf(this.db, referredId);
     validateReferral({
       referrerId: referrer.id,
       referredId: dIds.includes(referrer.id) ? referrer.id : referredId,
       referrerPhone: referrer.phone,
       referredPhone: referred.phone,
-      referredHasPurchase: !!this.db.prepare(`SELECT 1 FROM purchases WHERE conversation_id IN (${inList(dIds)}) AND performed_at <= ?`).get(...dIds, now),
-      referredAlreadyReferred: !!this.db.prepare(`SELECT 1 FROM referrals WHERE referred_conversation_id IN (${inList(dIds)})`).get(...dIds),
+      referredHasPurchase: !!await this.db.prepare(`SELECT 1 FROM purchases WHERE conversation_id IN (${inList(dIds)}) AND performed_at <= ?`).get(...dIds, now),
+      referredAlreadyReferred: !!await this.db.prepare(`SELECT 1 FROM referrals WHERE referred_conversation_id IN (${inList(dIds)})`).get(...dIds),
       referrerCountThisMonth: (
-        this.db.prepare(`SELECT COUNT(*) AS n FROM referrals WHERE referrer_conversation_id IN (${inList(rIds)}) AND created_at >= ?`).get(...rIds, monthStart) as { n: number }
+        (await this.db.prepare(`SELECT COUNT(*) AS n FROM referrals WHERE referrer_conversation_id IN (${inList(rIds)}) AND created_at >= ?`).get(...rIds, monthStart)) as { n: number }
       ).n,
       maxPerMonth: st.maxPerMonth,
     });
-    return tx(this.db, () => {
-      const welcome = this.care.issueVoucher(referredId, st.welcome, { source: "manual", issuedBy: staffId, note: `Chào mừng – giới thiệu bởi mã ${code}` });
-      const r = this.db
+    return tx(this.db, async () => {
+      const welcome = await this.care.issueVoucher(referredId, st.welcome, { source: "manual", issuedBy: staffId, note: `Chào mừng – giới thiệu bởi mã ${code}` });
+      const r = (await this.db
         .prepare(
           `INSERT INTO referrals (referrer_conversation_id, referred_conversation_id, code, status, welcome_voucher_code, created_by, created_at)
            VALUES (?, ?, ?, 'pending', ?, ?, ?) RETURNING id`,
         )
-        .get(referrer.id, referredId, code, welcome.code, staffId, now) as { id: number };
+        .get(referrer.id, referredId, code, welcome.code, staffId, now)) as { id: number };
       return { id: r.id, welcomeVoucher: welcome.code };
     });
   }
@@ -184,23 +182,23 @@ export class ReferralService {
    * Gọi sau mỗi lần ghi nhận mua: lần mua đầu của khách được giới thiệu → thưởng người giới thiệu,
    * rồi xếp tin cảm ơn (nếu có kịch bản "Cảm ơn người giới thiệu" đang bật).
    */
-  onPurchase(conversationId: number) {
-    const ids = groupIdsOf(this.db, conversationId);
-    const ref = this.db
+  async onPurchase(conversationId: number) {
+    const ids = await groupIdsOf(this.db, conversationId);
+    const ref = (await this.db
       .prepare(
         `SELECT r.id, r.referrer_conversation_id, COALESCE(NULLIF(c.nickname, ''), c.name) AS referred_name
          FROM referrals r JOIN conversations c ON c.id = r.referred_conversation_id
          WHERE r.referred_conversation_id IN (${inList(ids)}) AND r.status = 'pending'`,
       )
-      .get(...ids) as { id: number; referrer_conversation_id: number; referred_name: string } | undefined;
+      .get(...ids)) as { id: number; referrer_conversation_id: number; referred_name: string } | undefined;
     if (!ref) return null;
-    const st = this.settings();
-    const reward = tx(this.db, () => {
-      const v = this.care.issueVoucher(ref.referrer_conversation_id, st.reward, { source: "manual", note: "Cảm ơn đã giới thiệu bạn" });
-      this.db.prepare("UPDATE referrals SET status = 'rewarded', rewarded_at = ?, reward_voucher_code = ? WHERE id = ?").run(this.clock(), v.code, ref.id);
+    const st = await this.settings();
+    const reward = await tx(this.db, async () => {
+      const v = await this.care.issueVoucher(ref.referrer_conversation_id, st.reward, { source: "manual", note: "Cảm ơn đã giới thiệu bạn" });
+      await this.db.prepare("UPDATE referrals SET status = 'rewarded', rewarded_at = ?, reward_voucher_code = ? WHERE id = ?").run(this.clock(), v.code, ref.id);
       return v;
     });
-    const thanks = this.care.enqueueReferralThanks({
+    const thanks = await this.care.enqueueReferralThanks({
       referralId: ref.id,
       referrerId: ref.referrer_conversation_id,
       referredName: ref.referred_name,
@@ -209,13 +207,14 @@ export class ReferralService {
     return { referralId: ref.id, rewardVoucher: reward.code, thanks };
   }
 
-  stats() {
+  async stats() {
     const now = this.clock();
-    const q = (sql: string, ...a: number[]) => (this.db.prepare(sql).get(...a) as { n: number }).n;
+    const q = async (sql: string, ...a: number[]) => ((await this.db.prepare(sql).get(...a)) as { n: number }).n;
     return {
-      total: q("SELECT COUNT(*) AS n FROM referrals"),
-      rewarded: q("SELECT COUNT(*) AS n FROM referrals WHERE status = 'rewarded'"),
-      last30Days: q("SELECT COUNT(*) AS n FROM referrals WHERE created_at >= ?", now - 30 * DAY),
+      total: await q("SELECT COUNT(*) AS n FROM referrals"),
+      rewarded: await q("SELECT COUNT(*) AS n FROM referrals WHERE status = 'rewarded'"),
+      last30Days: await q("SELECT COUNT(*) AS n FROM referrals WHERE created_at >= ?", now - 30 * DAY),
     };
+
   }
 }

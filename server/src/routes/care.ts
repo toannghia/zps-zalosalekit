@@ -44,18 +44,18 @@ function variantsFrom(b: Record<string, unknown>): string[] {
 
 export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: CareEngine; referral: ReferralService }) {
   const { db, manager, care, referral } = deps;
-  const refErr = <T>(fn: () => T): T => {
+  const refErr = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
-      return fn();
+      return await fn();
     } catch (e) {
       if (e instanceof ReferralError) throw new HttpError(e.code === "NOT_FOUND" || e.code === "REFERRAL_CODE_INVALID" ? 404 : 409, e.message);
       throw e;
     }
   };
 
-  const mustSee = (req: Parameters<typeof me>[0], id: number) => {
+  const mustSee = async (req: Parameters<typeof me>[0], id: number) => {
     const u = me(req);
-    const loaded = loadConversationFor(db, u, id);
+    const loaded = await loadConversationFor(db, u, id);
     if (!loaded) throw notFound("Không tìm thấy hội thoại hoặc bạn không có quyền xem");
     return { u, ...loaded };
   };
@@ -78,13 +78,13 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   // ----- Cài đặt -----
   app.get("/care/settings", async (req) => {
     requireAdmin(req);
-    return { settings: care.settings(), paused: care.pausedAccounts() };
+    return { settings: await care.settings(), paused: await care.pausedAccounts() };
   });
 
   app.put("/care/settings", async (req) => {
     requireAdmin(req);
     const b = body(req);
-    const cur = care.settings();
+    const cur = await care.settings();
     const next: CareSettings = { ...cur };
     const num = (k: keyof CareSettings, min: number, max: number) => {
       if (b[k] === undefined) return;
@@ -112,26 +112,26 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
       if (!Array.isArray(b.optOutKeywords)) throw bad('"optOutKeywords" phải là danh sách');
       next.optOutKeywords = b.optOutKeywords.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean).slice(0, 50);
     }
-    care.saveSettings(next);
-    return { settings: next, paused: care.pausedAccounts() };
+    await care.saveSettings(next);
+    return { settings: next, paused: await care.pausedAccounts() };
   });
 
   app.post("/care/settings/reset", async (req) => {
     requireAdmin(req);
-    care.saveSettings(DEFAULT_SETTINGS);
+    await care.saveSettings(DEFAULT_SETTINGS);
     return { settings: DEFAULT_SETTINGS };
   });
 
   app.post("/care/accounts/:id/resume", async (req) => {
     requireAdmin(req);
-    care.resumeAccount(intParam((req.params as { id: string }).id));
-    return { ok: true, paused: care.pausedAccounts() };
+    await care.resumeAccount(intParam((req.params as { id: string }).id));
+    return { ok: true, paused: await care.pausedAccounts() };
   });
 
   // ----- Dịch vụ -----
   app.get("/care/services", async (req) => {
     me(req);
-    return db.prepare("SELECT id, name, recall_days AS recallDays, active FROM services ORDER BY active DESC, name").all();
+    return await db.prepare("SELECT id, name, recall_days AS recallDays, active FROM services ORDER BY active DESC, name").all();
   });
 
   const serviceBody = (b: Record<string, unknown>) => {
@@ -145,7 +145,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   app.post("/care/services", async (req) => {
     requireAdmin(req);
     const s = serviceBody(body(req));
-    return db.prepare("INSERT INTO services (name, recall_days, created_at) VALUES (?, ?, ?) RETURNING id, name, recall_days AS recallDays, active").get(s.name, s.recallDays, now());
+    return await db.prepare("INSERT INTO services (name, recall_days, created_at) VALUES (?, ?, ?) RETURNING id, name, recall_days AS recallDays, active").get(s.name, s.recallDays, now());
   });
 
   app.put("/care/services/:id", async (req) => {
@@ -153,7 +153,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
     const id = intParam((req.params as { id: string }).id);
     const b = body(req);
     const s = serviceBody(b);
-    const r = db
+    const r = await db
       .prepare("UPDATE services SET name = ?, recall_days = ?, active = ? WHERE id = ? RETURNING id, name, recall_days AS recallDays, active")
       .get(s.name, s.recallDays, b.active === false ? 0 : 1, id);
     if (!r) throw notFound();
@@ -162,26 +162,26 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   // ----- Thông tin chăm sóc của một khách -----
   /** Thông tin chăm sóc của KHÁCH: gộp mọi hội thoại 1-1 cùng SĐT (khách nhắn với nhiều số Zalo của shop). */
-  const careInfo = (id: number) => {
-    const ids = groupIdsOf(db, id);
+  const careInfo = async (id: number) => {
+    const ids = await groupIdsOf(db, id);
     const IN = inList(ids);
-    const c = db.prepare("SELECT birth_date, care_opt_out_at FROM conversations WHERE id = ?").get(id) as { birth_date: string | null; care_opt_out_at: number | null };
-    const others = db
+    const c = (await db.prepare("SELECT birth_date, care_opt_out_at FROM conversations WHERE id = ?").get(id)) as { birth_date: string | null; care_opt_out_at: number | null };
+    const others = (await db
       .prepare(`SELECT birth_date, care_opt_out_at FROM conversations WHERE id IN (${IN}) AND id <> ?`)
-      .all(...ids, id) as { birth_date: string | null; care_opt_out_at: number | null }[];
+      .all(...ids, id)) as { birth_date: string | null; care_opt_out_at: number | null }[];
     const optOutAt = c.care_opt_out_at ?? others.find((o) => o.care_opt_out_at)?.care_opt_out_at ?? null;
     return {
       birthDate: c.birth_date ?? others.find((o) => o.birth_date)?.birth_date ?? null,
       optOut: !!optOutAt,
       optOutAt,
       /** Các hội thoại khác của cùng khách (cùng SĐT, khác số Zalo). */
-      linked: db
+      linked: await db
         .prepare(
           `SELECT c.id, z.display_name AS accountName, c.last_message_at AS lastMessageAt FROM conversations c JOIN zalo_accounts z ON z.id = c.zalo_account_id
            WHERE c.id IN (${IN}) AND c.id <> ? ORDER BY c.last_message_at DESC`,
         )
         .all(...ids, id),
-      purchases: db
+      purchases: await db
         .prepare(
           `SELECT p.id, p.service_id AS serviceId, s.name AS serviceName, p.amount_vnd AS amountVnd, p.performed_at AS performedAt, p.note, p.source,
                   u.display_name AS createdBy
@@ -189,76 +189,76 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
            WHERE p.conversation_id IN (${IN}) ORDER BY p.performed_at DESC LIMIT 100`,
         )
         .all(...ids),
-      sends: db
+      sends: (await db
         .prepare(
           `SELECT s.id, s.status, s.reason, s.text, s.scheduled_at AS scheduledAt, s.sent_at AS sentAt, r.name AS ruleName
            FROM care_sends s JOIN care_rules r ON r.id = s.rule_id WHERE s.conversation_id IN (${IN}) ORDER BY s.id DESC LIMIT 20`,
         )
-        .all(...ids)
+        .all(...ids))
         .map((x) => ({ ...(x as { text: string }), text: displayPending((x as { text: string }).text) })),
-      vouchers: (db.prepare(`${VOUCHER_SELECT} WHERE v.conversation_id IN (${IN}) ORDER BY v.id DESC LIMIT 50`).all(...ids) as VoucherRow[]).map(voucherView),
+      vouchers: ((await db.prepare(`${VOUCHER_SELECT} WHERE v.conversation_id IN (${IN}) ORDER BY v.id DESC LIMIT 50`).all(...ids)) as VoucherRow[]).map(voucherView),
     };
   };
 
   app.get("/conversations/:id/care", async (req) => {
     const id = intParam((req.params as { id: string }).id);
-    const { perms } = mustSee(req, id);
-    const info = careInfo(id);
+    const { perms } = await mustSee(req, id);
+    const info = await careInfo(id);
     if (!perms.canSeePhone) for (const s of info.sends as { text: string }[]) s.text = maskPhones(s.text);
     return info;
   });
 
   app.patch("/conversations/:id/care", async (req) => {
     const id = intParam((req.params as { id: string }).id);
-    const { perms } = mustSee(req, id);
+    const { perms } = await mustSee(req, id);
     if (!perms.canSend) throw forbidden("Bạn chỉ có quyền xem hội thoại này");
     const b = body(req);
     // Áp dụng cho mọi hội thoại cùng SĐT (cùng một khách)
-    const ids = groupIdsOf(db, id);
+    const ids = await groupIdsOf(db, id);
     const IN = inList(ids);
     if (b.birthDate !== undefined) {
       const v = str(b, "birthDate", { optional: true });
       if (v) {
         const t = parseDate(v);
         if (t === null) throw bad("Ngày sinh không hợp lệ (YYYY-MM-DD hoặc DD/MM/YYYY)");
-        db.prepare(`UPDATE conversations SET birth_date = ? WHERE id IN (${IN})`).run(toIsoDate(t), ...ids);
-      } else db.prepare(`UPDATE conversations SET birth_date = NULL WHERE id IN (${IN})`).run(...ids);
+        await db.prepare(`UPDATE conversations SET birth_date = ? WHERE id IN (${IN})`).run(toIsoDate(t), ...ids);
+      } else await db.prepare(`UPDATE conversations SET birth_date = NULL WHERE id IN (${IN})`).run(...ids);
     }
     if (b.optOut !== undefined) {
       if (b.optOut === true) {
-        db.prepare(`UPDATE conversations SET care_opt_out_at = COALESCE(care_opt_out_at, ?) WHERE id IN (${IN})`).run(now(), ...ids);
-        db.prepare(`UPDATE care_sends SET status = 'cancelled', reason = 'OPT_OUT', updated_at = ? WHERE conversation_id IN (${IN}) AND status = 'queued'`).run(now(), ...ids);
-      } else db.prepare(`UPDATE conversations SET care_opt_out_at = NULL WHERE id IN (${IN})`).run(...ids);
+        await db.prepare(`UPDATE conversations SET care_opt_out_at = COALESCE(care_opt_out_at, ?) WHERE id IN (${IN})`).run(now(), ...ids);
+        await db.prepare(`UPDATE care_sends SET status = 'cancelled', reason = 'OPT_OUT', updated_at = ? WHERE conversation_id IN (${IN}) AND status = 'queued'`).run(now(), ...ids);
+      } else await db.prepare(`UPDATE conversations SET care_opt_out_at = NULL WHERE id IN (${IN})`).run(...ids);
     }
     return careInfo(id);
   });
 
   app.post("/conversations/:id/purchases", async (req) => {
     const id = intParam((req.params as { id: string }).id);
-    const { u, perms, row } = mustSee(req, id);
+    const { u, perms, row } = await mustSee(req, id);
     if (!perms.canSend) throw forbidden("Bạn chỉ có quyền xem hội thoại này");
     if (row.thread_type !== 0) throw bad("Chỉ ghi nhận mua cho hội thoại cá nhân");
     const b = body(req);
     const performedAt = parseDate(str(b, "date"));
     if (performedAt === null) throw bad("Ngày mua không hợp lệ");
     const serviceId = b.serviceId === undefined || b.serviceId === null || b.serviceId === "" ? null : intParam(b.serviceId, "serviceId");
-    if (serviceId && !db.prepare("SELECT 1 FROM services WHERE id = ?").get(serviceId)) throw bad("Dịch vụ không tồn tại");
+    if (serviceId && !await db.prepare("SELECT 1 FROM services WHERE id = ?").get(serviceId)) throw bad("Dịch vụ không tồn tại");
     const amount = b.amountVnd === undefined || b.amountVnd === null || b.amountVnd === "" ? null : Number(b.amountVnd);
     if (amount !== null && (!Number.isFinite(amount) || amount < 0)) throw bad("Số tiền không hợp lệ");
-    db.prepare(
+    await db.prepare(
       "INSERT INTO purchases (conversation_id, service_id, amount_vnd, performed_at, note, source, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'manual', ?, ?)",
     ).run(id, serviceId, amount, performedAt, str(b, "note", { optional: true, max: 500 }) || null, u.id, now());
-    if (performedAt <= now()) referral.onPurchase(id);
+    if (performedAt <= now()) await referral.onPurchase(id);
     return careInfo(id);
   });
 
   app.delete("/conversations/:id/purchases/:pid", async (req) => {
     const p = req.params as { id: string; pid: string };
     const id = intParam(p.id);
-    const { perms } = mustSee(req, id);
+    const { perms } = await mustSee(req, id);
     if (!perms.canSend) throw forbidden();
-    const ids = groupIdsOf(db, id);
-    db.prepare(`DELETE FROM purchases WHERE id = ? AND conversation_id IN (${inList(ids)})`).run(intParam(p.pid, "pid"), ...ids);
+    const ids = await groupIdsOf(db, id);
+    await db.prepare(`DELETE FROM purchases WHERE id = ? AND conversation_id IN (${inList(ids)})`).run(intParam(p.pid, "pid"), ...ids);
     return careInfo(id);
   });
 
@@ -266,9 +266,9 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   app.post("/care/purchases/import", async (req) => {
     const u = requireAdmin(req);
     const lines = str(body(req), "csv", { max: 2_000_000 }).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const services = db.prepare("SELECT id, name FROM services").all() as { id: number; name: string }[];
-    const convs = db.prepare("SELECT id, phone FROM conversations WHERE thread_type = 0 AND phone IS NOT NULL").all() as { id: number; phone: string }[];
-    const groups = loadGroups(db);
+    const services = (await db.prepare("SELECT id, name FROM services").all()) as { id: number; name: string }[];
+    const convs = (await db.prepare("SELECT id, phone FROM conversations WHERE thread_type = 0 AND phone IS NOT NULL").all()) as { id: number; phone: string }[];
+    const groups = await loadGroups(db);
     // Mỗi SĐT là một khách: ghi lần mua MỘT lần, vào hội thoại chính (khách nhắn gần nhất)
     const byPhone = new Map<string, number>();
     for (const c of convs) if (normPhone(c.phone)) byPhone.set(normPhone(c.phone), groups.primaryOf(c.id));
@@ -278,30 +278,36 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
     );
     let imported = 0;
     const errors: { line: number; error: string }[] = [];
-    lines.forEach((line, i) => {
+    for (const [i, line] of lines.entries()) {
       const cols = line.split(/[,;\t]/).map((x) => x.trim());
-      if (i === 0 && !/\d/.test(cols[0] ?? "")) return; // dòng tiêu đề
+      if (i === 0 && !/\d/.test(cols[0] ?? "")) continue; // dòng tiêu đề
       const [phone = "", svcName = "", date = "", amount = ""] = cols;
       const cid = byPhone.get(normPhone(phone));
-      if (!cid) return void errors.push({ line: i + 1, error: `Không tìm thấy khách có SĐT ${phone}` });
+      if (!cid) {
+        errors.push({ line: i + 1, error: `Không tìm thấy khách có SĐT ${phone}` });
+        continue;
+      }
       const t = parseDate(date);
-      if (t === null) return void errors.push({ line: i + 1, error: `Ngày không hợp lệ: ${date}` });
+      if (t === null) {
+        errors.push({ line: i + 1, error: `Ngày không hợp lệ: ${date}` });
+        continue;
+      }
       let svc = services.find((s) => s.name.toLowerCase() === svcName.toLowerCase());
       if (!svc && svcName) {
-        svc = db.prepare("INSERT INTO services (name, created_at) VALUES (?, ?) RETURNING id, name").get(svcName, now()) as { id: number; name: string };
+        svc = (await db.prepare("INSERT INTO services (name, created_at) VALUES (?, ?) RETURNING id, name").get(svcName, now())) as { id: number; name: string };
         services.push(svc);
       }
       const amt = amount ? Number(amount.replace(/[^\d]/g, "")) : null;
       const ref = `${normPhone(phone)}|${svcName}|${toIsoDate(t)}`;
       const ids = groups.groupOf(cid);
       // Chống trùng cả với dữ liệu cũ (trước khi gộp khách, khoá có dạng ...|<id hội thoại>)
-      const dup = db
+      const dup = await db
         .prepare(`SELECT 1 FROM purchases WHERE source = 'import' AND (external_ref = ? OR external_ref IN (${inList(ids)}))`)
         .get(`${ref}|g${groups.anchorOf(cid)}`, ...ids.map((i) => `${ref}|${i}`));
-      const n = dup ? 0 : Number(ins.run(cid, svc?.id ?? null, amt, t, `${ref}|g${groups.anchorOf(cid)}`, u.id, now()).changes);
+      const n = dup ? 0 : Number((await ins.run(cid, svc?.id ?? null, amt, t, `${ref}|g${groups.anchorOf(cid)}`, u.id, now())).changes);
       imported += n;
-      if (n && t <= now()) referral.onPurchase(cid);
-    });
+      if (n && t <= now()) await referral.onPurchase(cid);
+    }
     return { imported, errors: errors.slice(0, 100), errorCount: errors.length };
   });
 
@@ -309,16 +315,16 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   app.get("/care/segments", async (req) => {
     requireAdmin(req);
     const q = req.query as { accountId?: string };
-    const seg = care.segments(q.accountId ? intParam(q.accountId, "accountId") : null);
+    const seg = await care.segments(q.accountId ? intParam(q.accountId, "accountId") : null);
     return (Object.keys(SEGMENTS) as SegmentKey[])
       .filter((k) => SEGMENTS[k].mode === "segment")
       .map((k) => ({ key: k, ...SEGMENTS[k], count: seg[k].length, members: seg[k].slice(0, 200) }));
   });
 
   // ----- Kịch bản -----
-  const ruleView = (r: RuleRow) => {
+  const ruleView = async (r: RuleRow) => {
     const acc = r.zalo_account_id
-      ? (db.prepare("SELECT display_name FROM zalo_accounts WHERE id = ?").get(r.zalo_account_id) as { display_name: string } | undefined)
+      ? ((await db.prepare("SELECT display_name FROM zalo_accounts WHERE id = ?").get(r.zalo_account_id)) as { display_name: string } | undefined)
       : undefined;
     return {
       id: r.id,
@@ -338,12 +344,12 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
     };
   };
 
-  const ruleBody = (b: Record<string, unknown>) => {
+  const ruleBody = async (b: Record<string, unknown>) => {
     const name = str(b, "name", { max: 200 });
     const kind = b.kind === "campaign" ? "campaign" : "auto";
     if (!isSegment(b.segment)) throw bad("Nhóm khách không hợp lệ");
     const accountId = b.zaloAccountId === undefined || b.zaloAccountId === null || b.zaloAccountId === "" ? null : intParam(b.zaloAccountId, "zaloAccountId");
-    if (accountId && !db.prepare("SELECT 1 FROM zalo_accounts WHERE id = ?").get(accountId)) throw bad("Số Zalo không tồn tại");
+    if (accountId && !await db.prepare("SELECT 1 FROM zalo_accounts WHERE id = ?").get(accountId)) throw bad("Số Zalo không tồn tại");
     const mode = SEGMENTS[b.segment].mode;
     if (mode !== "segment" && kind !== "auto") throw bad("Chuỗi tin và tin theo sự kiện chỉ chạy ở kiểu tự động");
     if (mode === "journey") {
@@ -366,13 +372,13 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   app.get("/care/rules", async (req) => {
     requireAdmin(req);
-    return (db.prepare("SELECT * FROM care_rules ORDER BY id DESC").all() as RuleRow[]).map(ruleView);
+    return Promise.all(((await db.prepare("SELECT * FROM care_rules ORDER BY id DESC").all()) as RuleRow[]).map(ruleView));
   });
 
   app.post("/care/rules", async (req) => {
     const u = requireAdmin(req);
-    const r = ruleBody(body(req));
-    const row = db
+    const r = await ruleBody(body(req));
+    const row = (await db
       .prepare(
         `INSERT INTO care_rules (name, kind, segment, zalo_account_id, variants_json, voucher_json, steps_json, stop_on_reply, enabled, created_by, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
@@ -389,15 +395,15 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
         r.enabled ? 1 : 0,
         u.id,
         now(),
-      ) as RuleRow;
+      )) as RuleRow;
     return ruleView(row);
   });
 
   app.put("/care/rules/:id", async (req) => {
     requireAdmin(req);
     const id = intParam((req.params as { id: string }).id);
-    const r = ruleBody(body(req));
-    const row = db
+    const r = await ruleBody(body(req));
+    const row = (await db
       .prepare(
         "UPDATE care_rules SET name = ?, kind = ?, segment = ?, zalo_account_id = ?, variants_json = ?, voucher_json = ?, steps_json = ?, stop_on_reply = ?, enabled = ? WHERE id = ? RETURNING *",
       )
@@ -412,7 +418,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
         r.stopOnReply ? 1 : 0,
         r.enabled ? 1 : 0,
         id,
-      ) as RuleRow | undefined;
+      )) as RuleRow | undefined;
     if (!row) throw notFound();
     return ruleView(row);
   });
@@ -420,8 +426,8 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   app.delete("/care/rules/:id", async (req) => {
     requireAdmin(req);
     const id = intParam((req.params as { id: string }).id);
-    db.prepare("UPDATE messages SET care_send_id = NULL WHERE care_send_id IN (SELECT id FROM care_sends WHERE rule_id = ?)").run(id);
-    db.prepare("DELETE FROM care_rules WHERE id = ?").run(id);
+    await db.prepare("UPDATE messages SET care_send_id = NULL WHERE care_send_id IN (SELECT id FROM care_sends WHERE rule_id = ?)").run(id);
+    await db.prepare("DELETE FROM care_rules WHERE id = ?").run(id);
     return { ok: true };
   });
 
@@ -434,14 +440,14 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
     const variants = Array.isArray(b.variants) ? b.variants.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
     const steps = SEGMENTS[b.segment].mode === "journey" ? stepsFrom(b.steps) : undefined;
     const ruleId = b.ruleId ? intParam(b.ruleId, "ruleId") : undefined;
-    const list = care.preview({ segment: b.segment, zaloAccountId: accountId, variants, voucher: voucherFrom(b.voucher), steps, ruleId });
+    const list = await care.preview({ segment: b.segment, zaloAccountId: accountId, variants, voucher: voucherFrom(b.voucher), steps, ruleId });
     return { total: list.length, willSend: list.filter((x) => !x.blocked).length, members: list.slice(0, 200) };
   });
 
   app.post("/care/rules/:id/run", async (req) => {
     requireAdmin(req);
     const id = intParam((req.params as { id: string }).id);
-    const added = care.runRule(id);
+    const added = await care.runRule(id);
     if (added === null) throw notFound();
     void care.drain().catch((e) => console.error("[care]", e));
     return { queued: added };
@@ -462,63 +468,63 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
       where.push("s.rule_id = ?");
       params.push(intParam(q.ruleId, "ruleId"));
     }
-    return db
+    return (await db
       .prepare(
         `SELECT s.id, s.rule_id AS ruleId, r.name AS ruleName, s.conversation_id AS conversationId, COALESCE(NULLIF(c.nickname,''), c.name) AS customerName,
                 z.display_name AS accountName, s.segment, s.text, s.status, s.reason, s.scheduled_at AS scheduledAt, s.sent_at AS sentAt, s.attempts, s.created_at AS createdAt
          FROM care_sends s JOIN care_rules r ON r.id = s.rule_id JOIN conversations c ON c.id = s.conversation_id JOIN zalo_accounts z ON z.id = c.zalo_account_id
          ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY s.id DESC LIMIT 300`,
       )
-      .all(...params)
+      .all(...params))
       .map((x) => ({ ...(x as { text: string }), text: displayPending((x as { text: string }).text) }));
   });
 
   app.post("/care/sends/:id/cancel", async (req) => {
     requireAdmin(req);
-    if (!care.cancel(intParam((req.params as { id: string }).id))) throw bad("Tin này không còn ở trạng thái chờ gửi");
+    if (!(await care.cancel(intParam((req.params as { id: string }).id)))) throw bad("Tin này không còn ở trạng thái chờ gửi");
     return { ok: true };
   });
 
   app.get("/care/stats", async (req) => {
     requireAdmin(req);
-    const totals = db.prepare("SELECT status, COUNT(*) AS n FROM care_sends GROUP BY status").all() as { status: string; n: number }[];
-    const optOut = (db.prepare("SELECT COUNT(*) AS n FROM conversations WHERE care_opt_out_at IS NOT NULL").get() as { n: number }).n;
-    const vouchers = db
+    const totals = (await db.prepare("SELECT status, COUNT(*) AS n FROM care_sends GROUP BY status").all()) as { status: string; n: number }[];
+    const optOut = ((await db.prepare("SELECT COUNT(*) AS n FROM conversations WHERE care_opt_out_at IS NOT NULL").get()) as { n: number }).n;
+    const vouchers = await db
       .prepare(
         `SELECT COUNT(CASE WHEN status <> 'void' THEN 1 END) AS issued, COUNT(CASE WHEN status = 'redeemed' THEN 1 END) AS redeemed,
                 COALESCE(SUM(CASE WHEN status = 'redeemed' THEN bill_vnd END), 0) AS revenueVnd, COALESCE(SUM(CASE WHEN status = 'redeemed' THEN discount_vnd END), 0) AS discountVnd
          FROM vouchers`,
       )
       .get();
-    return { totals: Object.fromEntries(totals.map((t) => [t.status, t.n])), optOut, vouchers, rules: care.stats() };
+    return { totals: Object.fromEntries(totals.map((t) => [t.status, t.n])), optOut, vouchers, rules: await care.stats() };
   });
 
   // ----- Voucher: xem routes/vouchers.ts (tra, xác nhận, hoàn tác, gia hạn, báo cáo) -----
-  const findVoucher = (code: string) => db.prepare(`${VOUCHER_SELECT} WHERE v.code = ?`).get(normalizeCode(code)) as VoucherRow | undefined;
+  const findVoucher = async (code: string) => (await db.prepare(`${VOUCHER_SELECT} WHERE v.code = ?`).get(normalizeCode(code))) as VoucherRow | undefined;
 
   /** Cấp mã thủ công cho một khách (nhân viên tự báo khách). */
   app.post("/conversations/:id/vouchers", async (req) => {
     const u = requireAdmin(req);
     const id = intParam((req.params as { id: string }).id);
-    const { row } = mustSee(req, id);
+    const { row } = await mustSee(req, id);
     if (row.thread_type !== 0) throw bad("Chỉ cấp mã cho hội thoại cá nhân");
     const b = body(req);
     const spec = voucherFrom(b);
     if (!spec) throw bad("Thiếu thông tin ưu đãi");
-    const v = care.issueVoucher(id, spec, { source: "manual", issuedBy: u.id, note: str(b, "note", { optional: true, max: 300 }) || undefined });
-    return voucherView(findVoucher(v.code)!);
+    const v = await care.issueVoucher(id, spec, { source: "manual", issuedBy: u.id, note: str(b, "note", { optional: true, max: 300 }) || undefined });
+    return voucherView((await findVoucher(v.code))!);
   });
 
   // ----- Giới thiệu bạn bè -----
   app.get("/care/referral/settings", async (req) => {
     requireAdmin(req);
-    return { settings: referral.settings(), stats: referral.stats() };
+    return { settings: await referral.settings(), stats: await referral.stats() };
   });
 
   app.put("/care/referral/settings", async (req) => {
     requireAdmin(req);
     try {
-      return { settings: referral.saveSettings(body(req)), stats: referral.stats() };
+      return { settings: await referral.saveSettings(body(req)), stats: await referral.stats() };
     } catch (e) {
       if (e instanceof VoucherError || e instanceof ReferralError) throw bad(e.message);
       throw e;
@@ -527,7 +533,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   app.get("/care/referrals", async (req) => {
     requireAdmin(req);
-    return db
+    return await db
       .prepare(
         `SELECT r.id, r.code, r.status, r.created_at AS createdAt, r.rewarded_at AS rewardedAt, r.welcome_voucher_code AS welcomeVoucher, r.reward_voucher_code AS rewardVoucher,
                 COALESCE(NULLIF(a.nickname,''), a.name) AS referrerName, COALESCE(NULLIF(b.nickname,''), b.name) AS referredName
@@ -539,7 +545,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   app.get("/conversations/:id/referral", async (req) => {
     const id = intParam((req.params as { id: string }).id);
-    const { row } = mustSee(req, id);
+    const { row } = await mustSee(req, id);
     if (row.thread_type !== 0) throw bad("Chỉ áp dụng cho hội thoại cá nhân");
     return refErr(() => referral.info(id));
   });
@@ -547,18 +553,19 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   /** Khách mới (hội thoại này) báo mã giới thiệu của người quen. */
   app.post("/conversations/:id/referral", async (req) => {
     const id = intParam((req.params as { id: string }).id);
-    const { u, perms, row } = mustSee(req, id);
+    const { u, perms, row } = await mustSee(req, id);
     if (!perms.canSend) throw forbidden("Bạn chỉ có quyền xem hội thoại này");
     if (row.thread_type !== 0) throw bad("Chỉ áp dụng cho hội thoại cá nhân");
     const code = str(body(req), "code", { max: 20 });
-    refErr(() => referral.apply(id, code, u.id));
+    await refErr(() => referral.apply(id, code, u.id));
     return refErr(() => referral.info(id));
   });
 
   /** Chạy ngay một lượt quét + gửi (thay vì đợi lịch định kỳ). */
   app.post("/care/tick", async (req) => {
     requireAdmin(req);
-    const queued = care.enqueueAll();
+    const queued = await care.enqueueAll();
+
     const { sent } = await care.drain();
     return { queued, sent, driver: manager.driverName };
   });

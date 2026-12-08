@@ -54,18 +54,18 @@ export function groupConversations(convs: GroupConv[]): CustomerGroups {
   };
 }
 
-export function loadGroups(db: DB): CustomerGroups {
-  const rows = db
+export async function loadGroups(db: DB): Promise<CustomerGroups> {
+  const rows = (await db
     .prepare("SELECT id, phone, last_inbound_at, last_message_at FROM conversations WHERE thread_type = 0")
-    .all() as { id: number; phone: string | null; last_inbound_at: number | null; last_message_at: number | null }[];
+    .all()) as { id: number; phone: string | null; last_inbound_at: number | null; last_message_at: number | null }[];
   return groupConversations(rows.map((r) => ({ id: r.id, phone: r.phone, lastInboundAt: r.last_inbound_at, lastMessageAt: r.last_message_at })));
 }
 
 /** Các hội thoại cùng khách với `id` (gọi lẻ, không cần nạp cả bảng nếu hội thoại chưa có SĐT). */
-export function groupIdsOf(db: DB, id: number): number[] {
-  const row = db.prepare("SELECT phone, thread_type FROM conversations WHERE id = ?").get(id) as { phone: string | null; thread_type: number } | undefined;
+export async function groupIdsOf(db: DB, id: number): Promise<number[]> {
+  const row = (await db.prepare("SELECT phone, thread_type FROM conversations WHERE id = ?").get(id)) as { phone: string | null; thread_type: number } | undefined;
   if (!row || row.thread_type !== 0 || normPhone(row.phone).length < 9) return [id];
-  return loadGroups(db).groupOf(id);
+  return (await loadGroups(db)).groupOf(id);
 }
 
 /** "?, ?, ?" cho câu lệnh IN (...). */

@@ -19,7 +19,7 @@ type AccountRow = {
 export async function zaloAccountRoutes(app: FastifyInstance, deps: AppDeps) {
   const { db, manager } = deps;
 
-  const adminView = (a: AccountRow) => ({
+  const adminView = async (a: AccountRow) => ({
     id: a.id,
     zaloUid: a.zalo_uid,
     displayName: a.display_name,
@@ -31,12 +31,12 @@ export async function zaloAccountRoutes(app: FastifyInstance, deps: AppDeps) {
     lastError: a.last_error,
     createdAt: a.created_at,
     updatedAt: a.updated_at,
-    staffCount: (db.prepare("SELECT COUNT(*) AS n FROM staff_zalo_access WHERE zalo_account_id = ?").get(a.id) as { n: number }).n,
-    conversationCount: (db.prepare("SELECT COUNT(*) AS n FROM conversations WHERE zalo_account_id = ?").get(a.id) as { n: number }).n,
+    staffCount: ((await db.prepare("SELECT COUNT(*) AS n FROM staff_zalo_access WHERE zalo_account_id = ?").get(a.id)) as { n: number }).n,
+    conversationCount: ((await db.prepare("SELECT COUNT(*) AS n FROM conversations WHERE zalo_account_id = ?").get(a.id)) as { n: number }).n,
   });
 
-  const getAccount = (id: number) => {
-    const a = db.prepare("SELECT * FROM zalo_accounts WHERE id = ?").get(id) as AccountRow | undefined;
+  const getAccount = async (unitId: number, id: number) => {
+    const a = (await db.prepare("SELECT * FROM zalo_accounts WHERE id = ? AND unit_id = ?").get(id, unitId)) as AccountRow | undefined;
     if (!a) throw notFound("Không tìm thấy số Zalo");
     return a;
   };
@@ -45,14 +45,14 @@ export async function zaloAccountRoutes(app: FastifyInstance, deps: AppDeps) {
   app.get("/zalo-accounts", async (req) => {
     const u = me(req);
     if (u.role === "admin") {
-      return (db.prepare("SELECT * FROM zalo_accounts ORDER BY display_name").all() as AccountRow[]).map(adminView);
+      return Promise.all(((await db.prepare("SELECT * FROM zalo_accounts WHERE unit_id = ? ORDER BY display_name").all(u.unitId)) as AccountRow[]).map(adminView));
     }
-    const rows = db
+    const rows = (await db
       .prepare(
         `SELECT z.id, z.display_name, z.avatar, z.status, s.can_view_unassigned, s.can_send, s.can_see_phone, s.can_assign, s.can_manage_groups, s.can_redeem_vouchers
          FROM staff_zalo_access s JOIN zalo_accounts z ON z.id = s.zalo_account_id WHERE s.user_id = ? ORDER BY z.display_name`,
       )
-      .all(u.id) as {
+      .all(u.id)) as {
       id: number;
       display_name: string;
       avatar: string | null;
@@ -101,31 +101,32 @@ export async function zaloAccountRoutes(app: FastifyInstance, deps: AppDeps) {
 
   // ----- Vòng đời -----
   app.post("/zalo-accounts/:id/reconnect", async (req) => {
-    requireAdmin(req);
+    const u = requireAdmin(req);
     const id = intParam((req.params as { id: string }).id);
-    getAccount(id);
+    await getAccount(u.unitId, id);
     try {
       await manager.reconnect(id);
     } catch (e) {
       throw new HttpError(409, e instanceof Error ? e.message : "Không kết nối lại được");
     }
-    return adminView(getAccount(id));
+    return adminView(await getAccount(u.unitId, id));
   });
 
   app.post("/zalo-accounts/:id/disconnect", async (req) => {
-    requireAdmin(req);
+    const u = requireAdmin(req);
     const id = intParam((req.params as { id: string }).id);
-    getAccount(id);
-    manager.disconnect(id);
-    return adminView(getAccount(id));
+    await getAccount(u.unitId, id);
+    await manager.disconnect(id);
+    return adminView(await getAccount(u.unitId, id));
   });
 
   /** Gỡ liên kết: xoá phiên đăng nhập Zalo khỏi máy chủ, giữ lại lịch sử hội thoại. */
   app.post("/zalo-accounts/:id/unlink", async (req) => {
-    requireAdmin(req);
+    const u = requireAdmin(req);
     const id = intParam((req.params as { id: string }).id);
-    getAccount(id);
-    manager.unlink(id);
-    return adminView(getAccount(id));
+    await getAccount(u.unitId, id);
+    await manager.unlink(id);
+    return adminView(await getAccount(u.unitId, id));
   });
+
 }

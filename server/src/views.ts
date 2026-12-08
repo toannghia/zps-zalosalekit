@@ -38,20 +38,20 @@ export type MessageRow = {
   care_send_id?: number | null;
 };
 
-export function assigneesOf(db: DB, conversationId: number) {
-  return db
+export async function assigneesOf(db: DB, conversationId: number) {
+  return (await db
     .prepare(
       `SELECT u.id, u.display_name AS name FROM conversation_assignees a JOIN users u ON u.id = a.user_id
        WHERE a.conversation_id = ? ORDER BY a.assigned_at`,
     )
-    .all(conversationId) as { id: number; name: string }[];
+    .all(conversationId)) as { id: number; name: string }[];
 }
 
-export function conversationView(db: DB, row: ConversationRow, perms: ConversationPerms) {
+export async function conversationView(db: DB, row: ConversationRow, perms: ConversationPerms) {
   const seePhone = perms.canSeePhone;
   const accountName =
     row.account_name ??
-    ((db.prepare("SELECT display_name FROM zalo_accounts WHERE id = ?").get(row.zalo_account_id) as { display_name: string } | undefined)
+    (((await db.prepare("SELECT display_name FROM zalo_accounts WHERE id = ?").get(row.zalo_account_id)) as { display_name: string } | undefined)
       ?.display_name ?? "");
   return {
     id: row.id,
@@ -70,7 +70,7 @@ export function conversationView(db: DB, row: ConversationRow, perms: Conversati
     birthDate: row.birth_date ?? null,
     careOptOut: !!row.care_opt_out_at,
     waitingSince: row.waiting_since ?? null,
-    assignees: assigneesOf(db, row.id),
+    assignees: await assigneesOf(db, row.id),
     perms: { canSend: perms.canSend, canAssign: perms.canAssign, canSeePhone: perms.canSeePhone, canManageGroup: perms.canManageGroup, isAssignee: perms.isAssignee },
   };
 }
@@ -101,14 +101,14 @@ export function messageView(row: MessageRow, canSeePhone: boolean) {
 
 export const MESSAGE_SELECT = `SELECT m.*, u.display_name AS sent_by_name FROM messages m LEFT JOIN users u ON u.id = m.sent_by_user_id`;
 
-export function loadConversationFor(db: DB, viewer: Viewer, conversationId: number) {
-  const perms = conversationPerms(db, viewer, conversationId);
+export async function loadConversationFor(db: DB, viewer: Viewer, conversationId: number) {
+  const perms = await conversationPerms(db, viewer, conversationId);
   if (!perms.visible) return null;
-  const row = db
+  const row = (await db
     .prepare(
-      `SELECT c.*, z.display_name AS account_name FROM conversations c JOIN zalo_accounts z ON z.id = c.zalo_account_id WHERE c.id = ?`,
+      `SELECT c.*, z.display_name AS account_name FROM conversations c JOIN zalo_accounts z ON z.id = c.zalo_account_id WHERE c.id = ? AND c.unit_id = ?`,
     )
-    .get(conversationId) as ConversationRow | undefined;
+    .get(conversationId, viewer.unitId)) as ConversationRow | undefined;
   if (!row) return null;
-  return { row, perms, view: conversationView(db, row, perms) };
+  return { row, perms, view: await conversationView(db, row, perms) };
 }

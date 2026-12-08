@@ -26,11 +26,11 @@ type Filter = { status?: string; q?: string; origin?: string; from?: string; to?
 export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care: CareEngine; referral: ReferralService }) {
   const { db, care, referral } = deps;
 
-  const findVoucher = (code: string) => db.prepare(`${VOUCHER_SELECT} WHERE v.code = ?`).get(normalizeCode(code)) as VoucherRow | undefined;
+  const findVoucher = async (code: string) => (await db.prepare(`${VOUCHER_SELECT} WHERE v.code = ?`).get(normalizeCode(code))) as VoucherRow | undefined;
 
   /** Quyền của người xem với một mã. Không có quyền gì thì báo như không tồn tại. */
-  const access = (req: FastifyRequest, code: string) => {
-    const v = findVoucher(code);
+  const access = async (req: FastifyRequest, code: string) => {
+    const v = await findVoucher(code);
     if (!v) throw notFound("Không tìm thấy mã ưu đãi");
     const u = me(req);
     if (u.role === "admin") return { v, canRedeem: true, chatId: v.conversation_id as number | null };
@@ -38,16 +38,16 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
     let canRedeem = false;
     let chatId: number | null = null;
     let found = false;
-    for (const id of groupIdsOf(db, v.conversation_id)) {
-      const loaded = loadConversationFor(db, u, id);
+    for (const id of await groupIdsOf(db, v.conversation_id)) {
+      const loaded = await loadConversationFor(db, u, id);
       if (loaded) {
         found = true;
         chatId ??= id;
         if (loaded.perms.canRedeemVoucher) canRedeem = true;
         continue;
       }
-      const acc = db.prepare("SELECT zalo_account_id FROM conversations WHERE id = ?").get(id) as { zalo_account_id: number } | undefined;
-      if (acc && getAccess(db, u.id, acc.zalo_account_id)?.can_redeem_vouchers === 1) {
+      const acc = (await db.prepare("SELECT zalo_account_id FROM conversations WHERE id = ?").get(id)) as { zalo_account_id: number } | undefined;
+      if (acc && (await getAccess(db, u.id, acc.zalo_account_id))?.can_redeem_vouchers === 1) {
         found = true;
         canRedeem = true;
       }
@@ -56,33 +56,33 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
     return { v, canRedeem, chatId };
   };
 
-  const events = (voucherId: number) =>
+  const events = async (voucherId: number) =>
     (
-      db
+      (await db
         .prepare(
           `SELECT e.action, e.detail, e.created_at AS createdAt, u.display_name AS actorName
            FROM voucher_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.voucher_id = ? ORDER BY e.id`,
         )
-        .all(voucherId) as { detail: string | null }[]
+        .all(voucherId)) as { detail: string | null }[]
     ).map((e) => ({ ...e, detail: e.detail ? JSON.parse(e.detail) : null }));
 
-  const full = (code: string, extra: { canRedeem: boolean; chatId: number | null }) => {
-    const v = findVoucher(code)!;
-    return { ...voucherView(v), events: events(v.id), ...extra };
+  const full = async (code: string, extra: { canRedeem: boolean; chatId: number | null }) => {
+    const v = (await findVoucher(code))!;
+    return { ...voucherView(v), events: await events(v.id), canRedeem: extra.canRedeem, chatId: extra.chatId };
   };
 
   // ----- Tra mã & xác nhận (thu ngân, lễ tân, nhân viên) -----
   app.get("/vouchers/:code", async (req) => {
-    care.expireVouchers();
-    const a = access(req, (req.params as { code: string }).code);
+    await care.expireVouchers();
+    const a = await access(req, (req.params as { code: string }).code);
     return full(a.v.code, a);
   });
 
   /** Dùng mã khi khách thanh toán: tính số tiền giảm, ghi nhận lần mua (để đo khách quay lại). */
   app.post("/vouchers/:code/redeem", async (req) => {
     const u = me(req);
-    care.expireVouchers();
-    const a = access(req, (req.params as { code: string }).code);
+    await care.expireVouchers();
+    const a = await access(req, (req.params as { code: string }).code);
     const v = a.v;
     if (!a.canRedeem) throw forbidden("Bạn chưa được cấp quyền xác nhận mã ưu đãi cho khách này");
     const b = body(req);
@@ -98,27 +98,27 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
       throw e;
     }
     const record = b.recordPurchase !== false;
-    tx(db, () => {
+    await tx(db, async () => {
       let purchaseId: number | null = null;
       if (record) {
         purchaseId = Number(
-          db
+          (await db
             .prepare(
               "INSERT INTO purchases (conversation_id, service_id, amount_vnd, performed_at, note, source, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'manual', ?, ?)",
             )
-            .run(v.conversation_id, serviceId, billVnd - discountVnd, t, `Dùng mã ${v.code}${note ? ` – ${note}` : ""}`, u.id, t).lastInsertRowid,
+            .run(v.conversation_id, serviceId, billVnd - discountVnd, t, `Dùng mã ${v.code}${note ? ` – ${note}` : ""}`, u.id, t)).lastInsertRowid,
         );
       }
-      const r = db
+      const r = await db
         .prepare(
           `UPDATE vouchers SET status = 'redeemed', redeemed_at = ?, redeemed_by = ?, bill_vnd = ?, discount_vnd = ?, purchase_id = ?, redeem_note = ?, redeem_source = 'salekit'
            WHERE id = ? AND status = 'issued'`,
         )
         .run(t, u.id, billVnd, discountVnd, purchaseId, note, v.id);
       if (!r.changes) throw new HttpError(409, "Mã ưu đãi vừa được sử dụng");
-      logVoucherEvent(db, v.id, "redeemed", u.id, { billVnd, discountVnd, note }, t);
+      await logVoucherEvent(db, v.id, "redeemed", u.id, { billVnd, discountVnd, note }, t);
     });
-    if (record) referral.onPurchase(v.conversation_id);
+    if (record) await referral.onPurchase(v.conversation_id);
     return full(v.code, a);
   });
 
@@ -131,9 +131,9 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
     const from = dayStart(t);
     const mine = u.role !== "admin" || q.all !== "1";
     const rows = (
-      db
+      (await db
         .prepare(`${VOUCHER_SELECT} WHERE v.status = 'redeemed' AND v.redeemed_at >= ? AND v.redeemed_at < ? ${mine ? "AND v.redeemed_by = ?" : ""} ORDER BY v.redeemed_at DESC`)
-        .all(...[from, from + DAY, ...(mine ? [u.id] : [])]) as VoucherRow[]
+        .all(...[from, from + DAY, ...(mine ? [u.id] : [])])) as VoucherRow[]
     ).map(voucherView);
     return {
       day: from,
@@ -145,7 +145,7 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
   });
 
   // ----- Quản lý (admin) -----
-  const filtered = (f: Filter, limit: number) => {
+  const filtered = async (f: Filter, limit: number) => {
     const where: string[] = [];
     const params: (string | number)[] = [];
     if (f.status) {
@@ -171,22 +171,22 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
       where.push(`${field} < ?`);
       params.push(dayStart(t) + DAY);
     }
-    let rows = db.prepare(`${VOUCHER_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY v.id DESC LIMIT ?`).all(...params, limit) as VoucherRow[];
+    let rows = (await db.prepare(`${VOUCHER_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY v.id DESC LIMIT ?`).all(...params, limit)) as VoucherRow[];
     if (f.origin) rows = rows.filter((r) => voucherOrigin(r) === f.origin);
     return rows;
   };
 
   app.get("/care/vouchers", async (req) => {
     requireAdmin(req);
-    care.expireVouchers();
-    return filtered(req.query as Filter, 500).map(voucherView);
+    await care.expireVouchers();
+    return (await filtered(req.query as Filter, 500)).map(voucherView);
   });
 
   app.get("/care/vouchers/stats", async (req) => {
     requireAdmin(req);
-    care.expireVouchers();
+    await care.expireVouchers();
     const q = req.query as Filter;
-    const rows = filtered({ from: q.from, to: q.to }, 100_000);
+    const rows = await filtered({ from: q.from, to: q.to }, 100_000);
     const by = new Map<string, { origin: string; issued: number; redeemed: number; expired: number; void: number; billVnd: number; discountVnd: number }>();
     const staff = new Map<string, { name: string; count: number; discountVnd: number }>();
     const tot = { issued: 0, active: 0, redeemed: 0, expired: 0, void: 0, billVnd: 0, discountVnd: 0, pos: 0 };
@@ -222,8 +222,8 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
 
   app.get("/care/vouchers/export.csv", async (req, reply) => {
     requireAdmin(req);
-    care.expireVouchers();
-    const rows = filtered(req.query as Filter, 100_000).map(voucherView);
+    await care.expireVouchers();
+    const rows = (await filtered(req.query as Filter, 100_000)).map(voucherView);
     const STATUS: Record<string, string> = { issued: "Còn hiệu lực", redeemed: "Đã dùng", expired: "Hết hạn", void: "Đã huỷ" };
     const d = (t: number | null) => (t ? new Date(t + VN).toISOString().slice(0, 16).replace("T", " ") : "");
     const cell = (x: unknown) => {
@@ -255,13 +255,13 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
 
   app.post("/vouchers/:code/void", async (req) => {
     const u = requireAdmin(req);
-    const v = findVoucher((req.params as { code: string }).code);
+    const v = await findVoucher((req.params as { code: string }).code);
     if (!v) throw notFound("Không tìm thấy mã ưu đãi");
     const reason = str(body(req), "reason", { optional: true, max: 300 }) || "Huỷ thủ công";
-    tx(db, () => {
-      if (!db.prepare("UPDATE vouchers SET status = 'void', void_reason = ? WHERE id = ? AND status IN ('issued','expired')").run(reason, v.id).changes)
+    await tx(db, async () => {
+      if (!(await db.prepare("UPDATE vouchers SET status = 'void', void_reason = ? WHERE id = ? AND status IN ('issued','expired')").run(reason, v.id)).changes)
         throw bad("Chỉ huỷ được mã chưa dùng");
-      logVoucherEvent(db, v.id, "void", u.id, { reason }, now());
+      await logVoucherEvent(db, v.id, "void", u.id, { reason }, now());
     });
     return full(v.code, { canRedeem: true, chatId: v.conversation_id });
   });
@@ -269,17 +269,17 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
   /** Gia hạn mã còn hiệu lực hoặc đã hết hạn: hạn mới = N ngày kể từ hôm nay. */
   app.post("/vouchers/:code/extend", async (req) => {
     const u = requireAdmin(req);
-    care.expireVouchers();
-    const v = findVoucher((req.params as { code: string }).code);
+    await care.expireVouchers();
+    const v = await findVoucher((req.params as { code: string }).code);
     if (!v) throw notFound("Không tìm thấy mã ưu đãi");
     const days = Number(body(req).days);
     if (!Number.isInteger(days) || days < 1 || days > 365) throw bad("Số ngày gia hạn phải từ 1 đến 365");
     const t = now();
     const to = expiryFor(t, days);
-    tx(db, () => {
-      if (!db.prepare("UPDATE vouchers SET status = 'issued', expires_at = ? WHERE id = ? AND status IN ('issued','expired')").run(to, v.id).changes)
+    await tx(db, async () => {
+      if (!(await db.prepare("UPDATE vouchers SET status = 'issued', expires_at = ? WHERE id = ? AND status IN ('issued','expired')").run(to, v.id)).changes)
         throw bad("Chỉ gia hạn được mã chưa dùng và chưa huỷ");
-      logVoucherEvent(db, v.id, "extended", u.id, { from: v.expires_at, to, days }, t);
+      await logVoucherEvent(db, v.id, "extended", u.id, { from: v.expires_at, to, days }, t);
     });
     return full(v.code, { canRedeem: true, chatId: v.conversation_id });
   });
@@ -287,19 +287,19 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
   /** Hoàn tác khi xác nhận nhầm: mã trở lại chưa dùng, xoá lần mua tạo ra lúc xác nhận. */
   app.post("/vouchers/:code/unredeem", async (req) => {
     const u = requireAdmin(req);
-    const v = findVoucher((req.params as { code: string }).code);
+    const v = await findVoucher((req.params as { code: string }).code);
     if (!v) throw notFound("Không tìm thấy mã ưu đãi");
     if (v.status !== "redeemed") throw bad("Mã này chưa được sử dụng");
     const reason = str(body(req), "reason", { max: 300 });
     const t = now();
-    tx(db, () => {
-      if (v.purchase_id) db.prepare("DELETE FROM purchases WHERE id = ?").run(v.purchase_id);
-      db.prepare(
+    await tx(db, async () => {
+      if (v.purchase_id) await db.prepare("DELETE FROM purchases WHERE id = ?").run(v.purchase_id);
+      await db.prepare(
         `UPDATE vouchers SET status = CASE WHEN expires_at < ? THEN 'expired' ELSE 'issued' END,
            redeemed_at = NULL, redeemed_by = NULL, bill_vnd = NULL, discount_vnd = NULL, purchase_id = NULL, redeem_note = NULL, redeem_source = NULL
          WHERE id = ?`,
       ).run(t, v.id);
-      logVoucherEvent(
+      await logVoucherEvent(
         db,
         v.id,
         "unredeemed",

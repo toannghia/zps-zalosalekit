@@ -358,15 +358,16 @@ export class MockSession extends EventEmitter<SessionEvents> implements ZaloSess
 
 const DEMO_ACCOUNT_NAMES = ["Zalo CSKH – Chi nhánh 1", "Zalo Sale – Chi nhánh 2", "Zalo Hotline"];
 
-export function createMockDriver(opts: { traffic: boolean; scanDelayMs?: number; usedNames?: () => string[] }): ZaloDriver {
+export function createMockDriver(opts: { traffic: boolean; scanDelayMs?: number; usedNames?: () => string[] | Promise<string[]> }): ZaloDriver {
   const scanDelay = opts.scanDelayMs ?? 4000;
   return {
     name: "mock",
-    loginQR(onEvent: (e: LinkEvent) => void, signal: AbortSignal): Promise<LinkResult> {
+    async loginQR(onEvent: (e: LinkEvent) => void, signal: AbortSignal): Promise<LinkResult> {
+      const usedNames = await (opts.usedNames?.() ?? []);
       return new Promise((resolve, reject) => {
         const n = Math.floor(Math.random() * 900 + 100);
         // Tên demo đầu tiên chưa có trong hệ thống (không bị trùng kể cả sau khi khởi động lại).
-        const used = new Set(opts.usedNames?.() ?? []);
+        const used = new Set(usedNames);
         const name = DEMO_ACCOUNT_NAMES.find((x) => !used.has(x)) ?? `Zalo thử nghiệm ${n}`;
         const profile: AccountProfile = { uid: `mock-acc-${n}`, name, avatar: null, phone: `0909000${n}` };
         onEvent({ type: "qr", image: qrSvg(profile.uid) });

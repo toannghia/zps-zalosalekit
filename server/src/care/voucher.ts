@@ -100,8 +100,8 @@ export function checkRedeem(v: VoucherState | undefined, conversationId: number 
 export type VoucherAction = "issued" | "redeemed" | "unredeemed" | "extended" | "void";
 
 /** Ghi lịch sử một mã (cấp, xác nhận, hoàn tác, gia hạn, huỷ). */
-export function logVoucherEvent(db: DB, voucherId: number, action: VoucherAction, actorId: number | null, detail: Record<string, unknown> | null, at: number) {
-  db.prepare("INSERT INTO voucher_events (voucher_id, action, actor_id, detail, created_at) VALUES (?, ?, ?, ?, ?)").run(
+export async function logVoucherEvent(db: DB, voucherId: number, action: VoucherAction, actorId: number | null, detail: Record<string, unknown> | null, at: number) {
+  await db.prepare("INSERT INTO voucher_events (voucher_id, action, actor_id, detail, created_at) VALUES (?, ?, ?, ?, ?)").run(
     voucherId,
     action,
     actorId,

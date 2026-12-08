@@ -12,9 +12,9 @@ import { loadConversationFor } from "../views.ts";
  */
 export async function slaRoutes(app: FastifyInstance, deps: AppDeps & { sla: SlaService }) {
   const { db, sla } = deps;
-  const wrap = <T>(fn: () => T): T => {
+  const wrap = async <T>(fn: () => Promise<T> | T): Promise<T> => {
     try {
-      return fn();
+      return await fn();
     } catch (e) {
       if (e instanceof SlaError) throw new HttpError(e.status, e.message);
       throw e;
@@ -23,36 +23,36 @@ export async function slaRoutes(app: FastifyInstance, deps: AppDeps & { sla: Sla
 
   app.get("/alerts", async (req) => {
     const u = me(req);
-    return { unread: sla.unreadCount(u.id), items: sla.alerts(u.id, { limit: 50 }) };
+    return { unread: await sla.unreadCount(u.id), items: await sla.alerts(u.id, { limit: 50 }) };
   });
 
   app.post("/alerts/read-all", async (req) => {
     const u = me(req);
-    sla.markRead(u.id);
-    return { unread: sla.unreadCount(u.id) };
+    await sla.markRead(u.id);
+    return { unread: await sla.unreadCount(u.id) };
   });
 
   app.post("/alerts/:id/read", async (req) => {
     const u = me(req);
-    sla.markRead(u.id, intParam((req.params as { id: string }).id));
-    return { unread: sla.unreadCount(u.id) };
+    await sla.markRead(u.id, intParam((req.params as { id: string }).id));
+    return { unread: await sla.unreadCount(u.id) };
   });
 
   app.get("/sla/open", async (req) => sla.openList(me(req)));
 
   app.get("/sla/stats", async (req) => {
-    requireAdmin(req);
+    const u = requireAdmin(req);
     const q = req.query as { from?: string; to?: string; accountId?: string };
     const to = q.to ? parseDate(q.to) : Date.now();
     const from = q.from ? parseDate(q.from) : (to ?? Date.now()) - 6 * 86_400_000;
     if (from === null || to === null) throw bad("Ngày không hợp lệ (YYYY-MM-DD)");
     if (to < from) throw bad("Ngày kết thúc phải sau ngày bắt đầu");
-    return sla.stats({ from, to, accountId: q.accountId ? intParam(q.accountId, "accountId") : undefined });
+    return await sla.stats({ unitId: u.unitId, from, to, accountId: q.accountId ? intParam(q.accountId, "accountId") : undefined });
   });
 
   app.get("/sla/settings", async (req) => {
     requireAdmin(req);
-    return sla.settings();
+    return await sla.settings();
   });
 
   app.put("/sla/settings", async (req) => {
@@ -64,10 +64,10 @@ export async function slaRoutes(app: FastifyInstance, deps: AppDeps & { sla: Sla
   app.post("/conversations/:id/sla/dismiss", async (req) => {
     const u = me(req);
     const id = intParam((req.params as { id: string }).id);
-    const loaded = loadConversationFor(db, u, id);
+    const loaded = await loadConversationFor(db, u, id);
     if (!loaded) throw notFound("Không tìm thấy hội thoại hoặc bạn không có quyền xem");
     if (!loaded.perms.canSend) throw forbidden("Bạn chỉ có quyền xem hội thoại này");
-    wrap(() => sla.dismiss(id, u.id));
+    await wrap(() => sla.dismiss(id, u.id));
     return { ok: true };
   });
 }

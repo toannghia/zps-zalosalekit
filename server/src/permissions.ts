@@ -9,8 +9,9 @@ import type { DB } from "./db.ts";
  * Admin thấy và làm được mọi thứ.
  */
 
-export type Role = "admin" | "staff";
-export type Viewer = { id: number; role: Role };
+export type Role = "superadmin" | "admin" | "staff";
+/** Người xem: luôn thuộc một đơn vị (quản trị hệ thống không dùng các API nghiệp vụ). */
+export type Viewer = { id: number; role: Role; unitId: number };
 
 export type AccessRow = {
   zalo_account_id: number;
@@ -51,26 +52,27 @@ export function visibilitySql(viewer: Viewer): string {
     )`;
 }
 
-export function getAccess(db: DB, userId: number, zaloAccountId: number): AccessRow | undefined {
-  return db
+export async function getAccess(db: DB, userId: number, zaloAccountId: number): Promise<AccessRow | undefined> {
+  return (await db
     .prepare("SELECT * FROM staff_zalo_access WHERE user_id = ? AND zalo_account_id = ?")
-    .get(userId, zaloAccountId) as AccessRow | undefined;
+    .get(userId, zaloAccountId)) as AccessRow | undefined;
 }
 
-export function conversationPerms(db: DB, viewer: Viewer, conversationId: number): ConversationPerms {
-  const conv = db.prepare("SELECT id, zalo_account_id FROM conversations WHERE id = ?").get(conversationId) as
+export async function conversationPerms(db: DB, viewer: Viewer, conversationId: number): Promise<ConversationPerms> {
+  // Lọc theo đơn vị của người xem (ngoài RLS): hội thoại của đơn vị khác coi như không tồn tại.
+  const conv = (await db.prepare("SELECT id, zalo_account_id FROM conversations WHERE id = ? AND unit_id = ?").get(conversationId, viewer.unitId)) as
     | { id: number; zalo_account_id: number }
     | undefined;
   if (!conv) return NONE;
 
-  const assignees = db
+  const assignees = (await db
     .prepare("SELECT user_id FROM conversation_assignees WHERE conversation_id = ?")
-    .all(conversationId) as { user_id: number }[];
+    .all(conversationId)) as { user_id: number }[];
   const isAssignee = assignees.some((a) => a.user_id === viewer.id);
 
   if (viewer.role === "admin") return { ...ALL, isAssignee };
 
-  const access = getAccess(db, viewer.id, conv.zalo_account_id);
+  const access = await getAccess(db, viewer.id, conv.zalo_account_id);
   if (!access) return NONE;
 
   const visible = isAssignee || (assignees.length === 0 && access.can_view_unassigned === 1);
@@ -89,17 +91,17 @@ export function conversationPerms(db: DB, viewer: Viewer, conversationId: number
 }
 
 /** Những người dùng (đang hoạt động) được nhận sự kiện realtime của một hội thoại. */
-export function audienceFor(db: DB, conversationId: number): number[] {
-  const rows = db
+export async function audienceFor(db: DB, conversationId: number): Promise<number[]> {
+  const rows = (await db
     .prepare(
-      `SELECT u.id FROM users u WHERE u.active = 1 AND (
+      `SELECT u.id FROM users u WHERE u.active = 1 AND u.unit_id = (SELECT unit_id FROM conversations WHERE id = :cid) AND (
          u.role = 'admin' OR EXISTS (
            SELECT 1 FROM conversations c
-           WHERE c.id = :cid AND ${visibilitySql({ id: -1, role: "staff" }).replaceAll(":uid", "u.id")}
+           WHERE c.id = :cid AND ${visibilitySql({ id: -1, role: "staff", unitId: 0 }).replaceAll(":uid", "u.id")}
          )
        )`,
     )
-    .all({ cid: conversationId }) as { id: number }[];
+    .all({ cid: conversationId })) as { id: number }[];
   return rows.map((r) => r.id);
 }
 
@@ -108,26 +110,26 @@ export function audienceFor(db: DB, conversationId: number): number[] {
  *  - Admin: luôn được (người được giao phải có quyền vào số Zalo đó, nếu là nhân viên).
  *  - Nhân viên: cần can_assign và đang thấy hội thoại.
  */
-export function canChangeAssignee(
+export async function canChangeAssignee(
   db: DB,
   viewer: Viewer,
   conversationId: number,
   targetUserId: number,
-): { ok: true } | { ok: false; reason: string } {
-  const perms = conversationPerms(db, viewer, conversationId);
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const perms = await conversationPerms(db, viewer, conversationId);
   if (!perms.visible) return { ok: false, reason: "Không có quyền với hội thoại này" };
   if (!perms.canAssign) return { ok: false, reason: "Bạn không có quyền giao/nhận khách" };
 
-  const target = db.prepare("SELECT id, role, active FROM users WHERE id = ?").get(targetUserId) as
+  const target = (await db.prepare("SELECT id, role, active FROM users WHERE id = ? AND unit_id = ?").get(targetUserId, viewer.unitId)) as
     | { id: number; role: Role; active: number }
     | undefined;
   if (!target || !target.active) return { ok: false, reason: "Nhân viên không tồn tại hoặc đã bị khoá" };
 
   if (target.role === "staff") {
-    const conv = db.prepare("SELECT zalo_account_id FROM conversations WHERE id = ?").get(conversationId) as {
+    const conv = (await db.prepare("SELECT zalo_account_id FROM conversations WHERE id = ?").get(conversationId)) as {
       zalo_account_id: number;
     };
-    if (!getAccess(db, target.id, conv.zalo_account_id)) {
+    if (!(await getAccess(db, target.id, conv.zalo_account_id))) {
       return { ok: false, reason: "Nhân viên này chưa được cấp quyền vào số Zalo của hội thoại" };
     }
   }
