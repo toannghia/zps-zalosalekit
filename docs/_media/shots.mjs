@@ -74,7 +74,7 @@ await sleep(400);
 await shot(admin, "08-giao-khach.png");
 await admin.getByRole("button", { name: "+ Giao cho…" }).click();
 await openConv(admin, "Chị Thảo");
-await admin.getByTitle("Thông tin khách hàng").click();
+await admin.getByTitle("Thông tin hội thoại").click();
 await shot(admin, "09-thong-tin-khach.png");
 
 // 10. Lọc "Chưa phân công" (góc nhìn lễ tân)
@@ -153,7 +153,7 @@ await shot(admin, "21-gioi-thieu-pos.png");
 await admin.goto(BASE + "/#/chat");
 await admin.waitForSelector(".conv");
 await openConv(admin, "Lê Thu Hà");
-await admin.getByTitle("Thông tin khách hàng").click();
+await admin.getByTitle("Thông tin hội thoại").click();
 await admin.locator(".care-panel").first().scrollIntoViewIfNeeded();
 await shot(admin, "22-panel-cham-soc.png");
 
@@ -187,7 +187,7 @@ await shot(admin, "22-panel-cham-soc.png");
 await admin.goto(BASE + "/#/chat");
 await admin.waitForSelector(".conv");
 await openConv(admin, "Khách VIP của shop");
-await admin.getByTitle("Thông tin khách hàng").click();
+await admin.getByTitle("Thông tin hội thoại").click();
 await admin.waitForSelector(".group-members li");
 await admin.locator(".group-panel").scrollIntoViewIfNeeded();
 await shot(admin, "27-nhom-trong-chat.png");

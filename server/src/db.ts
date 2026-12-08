@@ -390,6 +390,26 @@ const MIGRATIONS: string[] = [
   CREATE INDEX idx_promo_use ON promotion_uses(promotion_id, used_at);
   CREATE INDEX idx_promo_use_conv ON promotion_uses(conversation_id);
   `,
+  // 10: tin nhắn nhanh (gõ "/" như Zalo) và ghim hội thoại theo từng người
+  `
+  CREATE TABLE quick_replies (
+    id          INTEGER PRIMARY KEY,
+    shortcut    TEXT NOT NULL,                                     -- gõ /shortcut để chèn
+    text        TEXT NOT NULL,
+    owner_id    INTEGER REFERENCES users(id) ON DELETE CASCADE,    -- NULL = dùng chung cả đội (admin quản lý)
+    created_by  INTEGER REFERENCES users(id),
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+  );
+  CREATE INDEX idx_qr_owner ON quick_replies(owner_id);
+
+  CREATE TABLE conversation_pins (
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    pinned_at       INTEGER NOT NULL,
+    PRIMARY KEY (user_id, conversation_id)
+  );
+  `,
 ];
 
 export function openDb(file: string): DB {

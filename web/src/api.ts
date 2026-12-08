@@ -24,6 +24,8 @@ export type Conversation = {
   waitingSince: number | null;
   assignees: Assignee[];
   perms: { canSend: boolean; canAssign: boolean; canSeePhone: boolean; canManageGroup: boolean; isAssignee: boolean };
+  /** Người xem đã ghim hội thoại lên đầu (chỉ có trong danh sách). */
+  pinned?: boolean;
 };
 
 export type Message = {

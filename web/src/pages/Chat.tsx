@@ -1,10 +1,12 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import type { Socket } from "socket.io-client";
 import { api, connectSocket, fmtDateTime, fmtTime, type Assignee, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
 import { Avatar, errText, StatusDot, useToast } from "../components/ui.tsx";
 import { CarePanel } from "./CarePanel.tsx";
 import { GroupPanel } from "./GroupPanel.tsx";
 import { fmtWait } from "../components/AlertBell.tsx";
+import { ToolIcon } from "../components/chatIcons.tsx";
+import { EmojiPicker, MediaSections, QuickReplyManager, QuickReplyPopup, readForUpload, SearchPanel, useQuickReplies, type QuickReply } from "./ChatTools.tsx";
 
 type Filter = "all" | "unread" | "unreplied" | "mine" | "unassigned";
 const FILTERS: { id: Filter; label: string }[] = [
@@ -15,6 +17,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "unassigned", label: "Chưa phân công" },
 ];
 
+const SIDE_KEY = "zps.chat-side";
 const sortConvs = (list: Conversation[]) => [...list].sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
 
 export function ChatPage({ user }: { user: User }) {
@@ -28,6 +31,8 @@ export function ChatPage({ user }: { user: User }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
+  // Hội thoại ghim lên đầu (riêng từng người, như Zalo)
+  const [pins, setPins] = useState<Set<number>>(new Set());
   const selectedRef = useRef<number | null>(null);
   selectedRef.current = selectedId;
 
@@ -60,7 +65,10 @@ export function ChatPage({ user }: { user: User }) {
     setLoading(true);
     const t = setTimeout(() => {
       api<Conversation[]>("GET", `/conversations?${p}`)
-        .then(setConvs)
+        .then((list) => {
+          setConvs(list);
+          setPins(new Set(list.filter((c) => c.pinned).map((c) => c.id)));
+        })
         .catch((e) => toast(errText(e), "err"))
         .finally(() => setLoading(false));
     }, search ? 250 : 0);
@@ -137,6 +145,23 @@ export function ChatPage({ user }: { user: User }) {
     if (selected && selected.unreadCount > 0) void api("POST", `/conversations/${selected.id}/read`).catch(() => {});
   }, [selected?.id, selected?.unreadCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const togglePin = async (id: number) => {
+    const on = !pins.has(id);
+    try {
+      await api(on ? "PUT" : "DELETE", `/conversations/${id}/pin`);
+      setPins((s) => {
+        const n = new Set(s);
+        if (on) n.add(id);
+        else n.delete(id);
+        return n;
+      });
+      toast(on ? "Đã ghim hội thoại lên đầu" : "Đã bỏ ghim hội thoại");
+    } catch (e) {
+      toast(errText(e), "err");
+    }
+  };
+  const ordered = [...convs].sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)));
+
   const toggleAccount = (id: number) => setAccountIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   return (
@@ -178,13 +203,20 @@ export function ChatPage({ user }: { user: User }) {
               </span>
             </div>
           )}
-          {convs.map((c) => (
+          {ordered.map((c) => (
             <button key={c.id} className={`conv ${c.id === selectedId ? "sel" : ""}`} onClick={() => setSelectedId(c.id)}>
               <Avatar name={c.name} src={c.avatar} size={42} />
               <div className="conv-main">
                 <div className="conv-top">
                   <b className={c.unreadCount ? "bold" : ""}>{c.nickname || c.name}</b>
-                  <span className="muted small">{fmtTime(c.lastMessageAt)}</span>
+                  <span className="muted small conv-time">
+                    {fmtTime(c.lastMessageAt)}
+                    {pins.has(c.id) && (
+                      <span className="conv-pin" title="Đã ghim">
+                        <ToolIcon name="pin" size={13} />
+                      </span>
+                    )}
+                  </span>
                 </div>
                 <div className="conv-preview">
                   <span className={c.unreadCount ? "bold" : "muted"}>
@@ -219,6 +251,8 @@ export function ChatPage({ user }: { user: User }) {
           messages={messages}
           user={user}
           account={accounts.find((a) => a.id === selected.zaloAccountId)}
+          pinned={pins.has(selected.id)}
+          onTogglePin={() => togglePin(selected.id)}
           onSent={(m) => setMessages((ms) => (ms.some((x) => x.id === m.id) ? ms : [...ms, m]))}
           onConvChange={(c) =>
             "removed" in c ? (setConvs((l) => l.filter((x) => x.id !== selected.id)), setSelectedId(null)) : setConvs((l) => l.map((x) => (x.id === c.id ? c : x)))
@@ -244,18 +278,38 @@ function ConversationPane({
   account,
   onSent,
   onConvChange,
+  pinned,
+  onTogglePin,
 }: {
   conv: Conversation;
   messages: Message[];
   user: User;
   account: ZaloAccount | undefined;
+  pinned: boolean;
+  onTogglePin: () => void;
   onSent: (m: Message) => void;
   onConvChange: (c: Conversation | { id: number; removed: true }) => void;
 }) {
   const toast = useToast();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const [showInfo, setShowInfo] = useState(false);
+  // Cột bên phải như Zalo: thông tin hội thoại hoặc tìm tin nhắn (nhớ lựa chọn theo trình duyệt)
+  const [side, setSideState] = useState<"info" | "search" | null>(() => (localStorage.getItem(SIDE_KEY) === "info" ? "info" : null));
+  const setSide = (s: "info" | "search" | null) => {
+    setSideState(s);
+    if (s !== "search") localStorage.setItem(SIDE_KEY, s ?? "");
+  };
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [qrManage, setQrManage] = useState(false);
+  const [qrActive, setQrActive] = useState(0);
+  const [uploading, setUploading] = useState(0);
+  const [dragOver, setDragOver] = useState(false);
+  const [flash, setFlash] = useState<number | null>(null);
+  const quick = useQuickReplies();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const imageRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const isAdmin = user.role === "admin";
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignable, setAssignable] = useState<(Assignee & { role: string })[]>([]);
   const dismissWait = async () => {
@@ -275,14 +329,14 @@ function ConversationPane({
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length]);
 
-  const send = async () => {
-    const t = text.trim();
+  const send = async (override?: string) => {
+    const t = (override ?? text).trim();
     if (!t || sending) return;
     setSending(true);
     try {
       const m = await api<Message>("POST", `/conversations/${conv.id}/messages`, { text: t });
       onSent(m);
-      setText("");
+      if (override === undefined) setText("");
     } catch (e) {
       toast(errText(e), "err");
     } finally {
@@ -290,12 +344,95 @@ function ConversationPane({
     }
   };
 
+  // Gửi ảnh / tệp (nút trên thanh công cụ, dán ảnh, kéo thả vào khung chat)
+  const sendFiles = async (files: File[]) => {
+    if (!conv.perms.canSend || !files.length) return;
+    setUploading((n) => n + files.length);
+    for (const f of files) {
+      try {
+        if (f.size > 25_000_000) throw new Error(`${f.name}: tệp quá lớn (tối đa 25 MB)`);
+        const m = await api<Message>("POST", `/conversations/${conv.id}/attachments`, await readForUpload(f));
+        onSent(m);
+      } catch (e) {
+        toast(errText(e), "err");
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+  };
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = [...e.clipboardData.files];
+    if (files.length) {
+      e.preventDefault();
+      void sendFiles(files);
+    }
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    void sendFiles([...e.dataTransfer.files]);
+  };
+
+  // Tin nhắn nhanh: gõ "/" (đầu dòng hoặc sau dấu cách) để mở danh sách, như Zalo
+  const qrMatch = /(^|\s)\/([\p{L}\p{N}_-]*)$/u.exec(text);
+  const qrQuery = qrMatch ? qrMatch[2]!.toLowerCase() : null;
+  const qrItems: QuickReply[] =
+    qrQuery === null ? [] : quick.list.filter((q) => q.shortcut.includes(qrQuery) || (qrQuery.length > 1 && q.text.toLowerCase().includes(qrQuery))).slice(0, 8);
+  const pickQuick = (q: QuickReply) => {
+    setText((t) => t.replace(/(^|\s)\/[\p{L}\p{N}_-]*$/u, (_m, pre: string) => `${pre}${q.text}`));
+    setQrActive(0);
+    inputRef.current?.focus();
+  };
+  const insertAtCaret = (s: string) => {
+    const el = inputRef.current;
+    if (!el) return setText((t) => t + s);
+    const [a, b] = [el.selectionStart ?? text.length, el.selectionEnd ?? text.length];
+    setText(text.slice(0, a) + s + text.slice(b));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(a + s.length, a + s.length);
+    });
+  };
+
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (qrQuery !== null && qrItems.length) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setQrActive((i) => (i + (e.key === "ArrowDown" ? 1 : qrItems.length - 1)) % qrItems.length);
+        return;
+      }
+      if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) {
+        e.preventDefault();
+        pickQuick(qrItems[Math.min(qrActive, qrItems.length - 1)]!);
+        return;
+      }
+    }
+    if (e.key === "Escape" && qrQuery !== null) {
+      setText((t) => t.replace(/\/[\p{L}\p{N}_-]*$/u, ""));
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void send();
     }
   };
+
+  /** Nhảy tới một tin (từ kết quả tìm kiếm) và nháy sáng. */
+  const jumpTo = (m: Message) => {
+    const el = listRef.current?.querySelector(`[data-mid="${m.id}"]`);
+    if (!el) {
+      toast(`Tin lúc ${fmtDateTime(m.ts)} cũ hơn phần đang hiển thị`);
+      return;
+    }
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    setFlash(m.id);
+    setTimeout(() => setFlash((f) => (f === m.id ? null : f)), 1800);
+  };
+  const copy = (m: Message) =>
+    void navigator.clipboard
+      .writeText(m.text ?? m.attachment?.href ?? "")
+      .then(() => toast("Đã sao chép"))
+      .catch(() => toast("Không sao chép được", "err"));
 
   const openAssign = async () => {
     setAssignOpen((o) => !o);
@@ -340,9 +477,14 @@ function ConversationPane({
               )}
             </div>
           )}
-          <button className={`icon-btn ${showInfo ? "on" : ""}`} onClick={() => setShowInfo((s) => !s)} title="Thông tin khách hàng">
-            ⓘ
-          </button>
+          <div className="head-tools">
+            <button className={`icon-btn ${side === "search" ? "on" : ""}`} onClick={() => setSide(side === "search" ? null : "search")} title="Tìm tin nhắn" aria-label="Tìm tin nhắn">
+              <ToolIcon name="search" />
+            </button>
+            <button className={`icon-btn ${side === "info" ? "on" : ""}`} onClick={() => setSide(side === "info" ? null : "info")} title="Thông tin hội thoại" aria-label="Thông tin hội thoại">
+              <ToolIcon name="panel" />
+            </button>
+          </div>
         </header>
 
         {offline && (
@@ -351,7 +493,23 @@ function ConversationPane({
           </div>
         )}
 
-        <div className="messages" ref={listRef}>
+        <div
+          className={`messages ${dragOver ? "drag-over" : ""}`}
+          ref={listRef}
+          onDragOver={(e) => {
+            if (conv.perms.canSend && e.dataTransfer.types.includes("Files")) {
+              e.preventDefault();
+              setDragOver(true);
+            }
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={onDrop}
+          // Ảnh tải xong làm khung cao thêm: nếu đang ở gần cuối thì giữ ở cuối như Zalo
+          onLoadCapture={(e) => {
+            const el = e.currentTarget;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight < 500) el.scrollTop = el.scrollHeight;
+          }}
+        >
           {messages.map((m, i) => {
             const prev = messages[i - 1];
             const next = messages[i + 1];
@@ -364,7 +522,7 @@ function ConversationPane({
             return (
               <Fragment key={m.id}>
                 {showDay && <div className="day-sep">{dayLabel(m.ts)}</div>}
-                <div className={`msg-row ${m.direction} ${first ? "first" : ""}`}>
+                <div className={`msg-row ${m.direction} ${first ? "first" : ""} ${flash === m.id ? "flash" : ""}`} data-mid={m.id}>
                   {m.direction === "in" && (
                     <div className="msg-avatar">{first && <Avatar name={isGroup ? (m.senderName ?? "?") : conv.name} src={isGroup ? null : conv.avatar} size={36} />}</div>
                   )}
@@ -379,6 +537,11 @@ function ConversationPane({
                           <span>{new Date(m.ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>
                         </div>
                       )}
+                    </div>
+                    <div className="msg-actions">
+                      <button onClick={() => copy(m)} title="Sao chép" aria-label="Sao chép tin nhắn">
+                        <ToolIcon name="copy" size={16} />
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -428,24 +591,77 @@ function ConversationPane({
 
         {conv.perms.canSend ? (
           <div className="composer">
-            <textarea
-              placeholder={`Nhập tin nhắn tới ${conv.nickname || conv.name}`}
-              title="Enter để gửi, Shift+Enter để xuống dòng"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={onKey}
-              rows={2}
-              disabled={sending}
-            />
-            <button className="btn btn-primary" onClick={send} disabled={!text.trim() || sending}>
-              Gửi
-            </button>
+            {/* Thanh công cụ như Zalo PC: biểu tượng cảm xúc, gửi ảnh, đính kèm file, tin nhắn nhanh */}
+            <div className="composer-tools">
+              <button className={`tool-btn ${emojiOpen ? "on" : ""}`} onClick={() => setEmojiOpen((o) => !o)} title="Biểu tượng cảm xúc" aria-label="Biểu tượng cảm xúc">
+                <ToolIcon name="emoji" />
+              </button>
+              <button className="tool-btn" onClick={() => imageRef.current?.click()} title="Gửi hình ảnh" aria-label="Gửi hình ảnh">
+                <ToolIcon name="image" />
+              </button>
+              <button className="tool-btn" onClick={() => fileRef.current?.click()} title="Đính kèm file" aria-label="Đính kèm file">
+                <ToolIcon name="attach" />
+              </button>
+              <button
+                className="tool-btn"
+                onClick={() => {
+                  if (qrQuery === null) setText((t) => (t && !/\s$/.test(t) ? `${t} /` : `${t}/`));
+                  inputRef.current?.focus();
+                }}
+                title="Tin nhắn nhanh (gõ /)"
+                aria-label="Tin nhắn nhanh"
+              >
+                <ToolIcon name="bolt" />
+              </button>
+              {uploading > 0 && <span className="muted small">Đang gửi {uploading} tệp…</span>}
+              <input ref={imageRef} type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden onChange={(e) => (void sendFiles([...(e.target.files ?? [])]), (e.target.value = ""))} />
+              <input ref={fileRef} type="file" multiple hidden onChange={(e) => (void sendFiles([...(e.target.files ?? [])]), (e.target.value = ""))} />
+              {emojiOpen && (
+                <EmojiPicker
+                  onPick={(e) => {
+                    insertAtCaret(e);
+                    setEmojiOpen(false);
+                  }}
+                  onClose={() => setEmojiOpen(false)}
+                />
+              )}
+            </div>
+            <div className="composer-input">
+              {qrQuery !== null && <QuickReplyPopup items={qrItems} active={Math.min(qrActive, Math.max(qrItems.length - 1, 0))} onPick={pickQuick} onManage={() => setQrManage(true)} />}
+              <textarea
+                ref={inputRef}
+                placeholder={`Nhập @, tin nhắn tới ${conv.nickname || conv.name}`}
+                title="Enter để gửi, Shift+Enter để xuống dòng, / để chèn tin nhắn nhanh"
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setQrActive(0);
+                }}
+                onKeyDown={onKey}
+                onPaste={onPaste}
+                rows={1}
+              />
+              <button className="tool-btn" onClick={() => setEmojiOpen((o) => !o)} title="Biểu tượng cảm xúc" aria-label="Chèn biểu tượng cảm xúc">
+                <ToolIcon name="emoji" />
+              </button>
+              {text.trim() ? (
+                <button className="send-btn" onClick={() => void send()} disabled={sending} title="Gửi (Enter)" aria-label="Gửi">
+                  <ToolIcon name="send" />
+                </button>
+              ) : (
+                <button className="send-btn like" onClick={() => void send("👍")} disabled={sending} title="Gửi nhanh 👍" aria-label="Gửi biểu tượng thích">
+                  👍
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="composer readonly muted">🔒 Bạn chỉ có quyền xem hội thoại trên số Zalo này.</div>
         )}
       </section>
-      {showInfo && <InfoPanel conv={conv} onChange={onConvChange} />}
+      {side === "info" && <InfoPanel conv={conv} onChange={onConvChange} pinned={pinned} onTogglePin={onTogglePin} onSearch={() => setSide("search")} mediaKey={messages.length} />}
+      {side === "search" && <SearchPanel convId={conv.id} onJump={jumpTo} onClose={() => setSide(null)} />}
+      {qrManage && <QuickReplyManager isAdmin={isAdmin} onClose={() => setQrManage(false)} onChanged={quick.reload} />}
     </>
   );
 }
@@ -470,6 +686,21 @@ function MessageBody({ m }: { m: Message }) {
       </a>
     );
   }
+  if (m.msgType === "share.file") {
+    const size = (a as { size?: unknown } | null)?.size;
+    return (
+      <a className="msg-file" href={a?.href ?? undefined} target="_blank" rel="noreferrer" title={a?.href ? "Mở / tải tệp" : "Đang tải lên Zalo"}>
+        <span className="file-ic">
+          <ToolIcon name="file" size={22} />
+        </span>
+        <span className="file-meta">
+          <b>{a?.title ?? m.text ?? "Tệp"}</b>
+          {typeof size === "number" && <span className="muted small">{size > 1_000_000 ? `${(size / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1000))} KB`}</span>}
+        </span>
+      </a>
+    );
+  }
+  if (m.msgType === "chat.photo" && !a?.href) return <span className="muted">🖼 Đang gửi ảnh…</span>;
   if (a && (a.href || a.title)) {
     return (
       <div className="msg-attach">
@@ -499,7 +730,21 @@ function labelFor(t: string) {
   return map[t] ?? "[Tin nhắn chưa hỗ trợ hiển thị]";
 }
 
-function InfoPanel({ conv, onChange }: { conv: Conversation; onChange: (c: Conversation) => void }) {
+function InfoPanel({
+  conv,
+  onChange,
+  pinned,
+  onTogglePin,
+  onSearch,
+  mediaKey,
+}: {
+  conv: Conversation;
+  onChange: (c: Conversation) => void;
+  pinned: boolean;
+  onTogglePin: () => void;
+  onSearch: () => void;
+  mediaKey: number;
+}) {
   const toast = useToast();
   const [nickname, setNickname] = useState(conv.nickname ?? "");
   const [note, setNote] = useState(conv.note ?? "");
@@ -525,10 +770,27 @@ function InfoPanel({ conv, onChange }: { conv: Conversation; onChange: (c: Conve
 
   return (
     <aside className="info-col">
+      <div className="side-head center">
+        <b>Thông tin hội thoại</b>
+      </div>
       <div className="info-card">
         <Avatar name={conv.name} src={conv.avatar} size={64} />
-        <b>{conv.name}</b>
-        <span className="muted small">{conv.phone ?? "Chưa có SĐT"}</span>
+        <b>{conv.nickname || conv.name}</b>
+        <span className="muted small">{conv.threadType === "group" ? "Nhóm" : (conv.phone ?? "Chưa có SĐT")}</span>
+      </div>
+      <div className="info-actions">
+        <button onClick={onTogglePin} className={pinned ? "on" : ""}>
+          <span>
+            <ToolIcon name="pin" size={20} />
+          </span>
+          {pinned ? "Bỏ ghim hội thoại" : "Ghim hội thoại"}
+        </button>
+        <button onClick={onSearch}>
+          <span>
+            <ToolIcon name="search" size={20} />
+          </span>
+          Tìm tin nhắn
+        </button>
       </div>
       <label>
         Biệt danh nội bộ
@@ -545,6 +807,7 @@ function InfoPanel({ conv, onChange }: { conv: Conversation; onChange: (c: Conve
       )}
       {conv.threadType === "user" && <CarePanel convId={conv.id} readOnly={readOnly} />}
       {conv.threadType === "group" && <GroupPanel convId={conv.id} />}
+      <MediaSections convId={conv.id} refreshKey={mediaKey} />
       <h4>Lịch sử phân công</h4>
       <ul className="log">
         {log.length === 0 && <li className="muted small">Chưa có</li>}
