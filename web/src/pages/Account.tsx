@@ -209,7 +209,9 @@ export function AccountPage({ user, onUserChange, onLogout }: { user: User; onUs
           )}
           <label className="check">
             <input type="checkbox" checked={notify.groups} onChange={(e) => updateNotify({ ...notify, groups: e.target.checked })} />
-            Báo cả tin nhắn trong <b>nhóm</b> Zalo (mặc định chỉ báo tin nhắn cá nhân)
+            <span>
+              Báo cả tin nhắn trong <b>nhóm</b> Zalo (mặc định chỉ báo tin nhắn cá nhân)
+            </span>
           </label>
         </div>
       )}

@@ -513,3 +513,14 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .notify-ask .row { justify-content: flex-end; }
 .conv-section { padding: 10px 14px 4px; text-transform: uppercase; letter-spacing: 0.03em; font-weight: 600; }
 .conv-contact:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Tài khoản của tôi, Danh bạ: khoảng đệm trong khung */
+.account-page .card { padding: 18px 20px; }
+.account-hero { margin-bottom: 0; }
+.account-page .card-title { margin: 0 0 4px; }
+.account-page .form { gap: 12px; }
+.account-grid { align-items: stretch; }
+.account-grid .form { grid-template-rows: auto; align-content: start; }
+.account-grid .form-actions { margin-top: 4px; }
+.account-logout .btn { border-color: var(--danger); }
+.contact-card { padding: 14px 16px; }

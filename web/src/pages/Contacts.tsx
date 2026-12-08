@@ -139,7 +139,7 @@ export function ContactsPage({ isAdmin }: { isAdmin: boolean }) {
           </div>
 
           {acc && (
-            <div className="card">
+            <div className="card contact-card">
               <div className="contact-toolbar">
                 <input className="contact-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo tên hoặc số điện thoại…" />
                 <div className="filters">
