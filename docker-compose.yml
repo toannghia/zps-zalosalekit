@@ -22,6 +22,8 @@ services:
       retries: 20
     networks:
       default:
+        # Tên riêng: app còn nối vào mạng nginx chung, nơi dự án khác có thể cũng có container tên "postgres"
+        aliases: [zps-salekit-db]
 
   app:
     build: .
@@ -36,7 +38,7 @@ services:
       PORT: 4000
       DATA_DIR: /data
       # Trong Docker luôn nối tới container postgres (giá trị DATABASE_URL trong .env dùng cho lúc chạy ngoài Docker)
-      DATABASE_URL: postgres://${POSTGRES_USER:-salekit}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-salekit}
+      DATABASE_URL: postgres://${POSTGRES_USER:-salekit}:${POSTGRES_PASSWORD}@zps-salekit-db:5432/${POSTGRES_DB:-salekit}
     volumes:
       # Dữ liệu SQLite của bản cũ (nếu có) – chỉ cần cho lệnh chuyển dữ liệu migrate-sqlite
       - salekit-data:/data
