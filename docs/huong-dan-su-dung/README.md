@@ -135,6 +135,7 @@ Tài khoản Quản trị hệ thống chỉ có một trang: **🏢 Đơn vị*
 | Gửi link đăng nhập điền sẵn mã | **Chi tiết & quản trị viên → Chép link** (dạng `https://…/?don-vi=<mã>`) |
 | Đổi tên, mã, ghi chú | **Chi tiết & quản trị viên**, sửa rồi **Lưu thay đổi**. Đổi mã thì mọi người của đơn vị phải nhập mã mới khi đăng nhập |
 | Thêm quản trị viên / đặt lại mật khẩu / khoá quản trị viên | **Chi tiết & quản trị viên**, mục **Quản trị viên của đơn vị** |
+| Chuyển một số Zalo sang đơn vị khác (liên kết nhầm, chi nhánh đổi chủ) | **Chi tiết & quản trị viên**, mục **Số Zalo của đơn vị** → **Chuyển sang đơn vị khác**, chọn đơn vị nhận, đánh dấu xác nhận rồi bấm **Chuyển số Zalo**. Khách và toàn bộ lịch sử tin nhắn, lần mua, mã ưu đãi, kịch bản chăm sóc và từ khoá cấm **riêng của số** đi theo. Quyền của nhân viên/phòng ban đơn vị cũ trên số, người phụ trách khách, ghim, nhắc nhở bị gỡ; dịch vụ, chương trình ưu đãi, kịch bản dùng chung ở lại đơn vị cũ. Số tự kết nối lại ở đơn vị mới; quản trị viên đơn vị mới phân quyền lại cho nhân viên |
 | Tạm ngưng một đơn vị (hết hạn dùng…) | **Khoá**: mọi người của đơn vị bị đăng xuất ngay, các số Zalo ngừng kết nối, chăm sóc tự động dừng. Dữ liệu **vẫn giữ**; **Mở khoá** để dùng lại |
 
 > Quản trị hệ thống **không** xem được khách, tin nhắn, nhân viên thường hay cài đặt của đơn vị. Mọi việc vận hành bên trong đơn vị do quản trị viên đơn vị làm. Kết nối máy bán hàng (POS) cũng dùng khoá API riêng của từng đơn vị (mục 4.9).
@@ -436,7 +437,7 @@ Vào **📇 Danh bạ**, bấm **Quản lý nhóm & gửi hàng loạt** (góc t
 **Cột trái là danh sách khách:**
 
 - **Hàng chip trên cùng**: chọn xem **tất cả số Zalo** hoặc chỉ một số. Chấm xanh nghĩa là số đó đang kết nối.
-- **Ô tìm kiếm**: tìm theo tên hoặc biệt danh khách.
+- **Ô tìm kiếm**: tìm theo tên hoặc biệt danh khách. Gõ từ 2 ký tự, bên dưới còn hiện mục **Trong danh bạ – chưa nhắn**: những người trong danh bạ Zalo (mục 5.8) chưa có hội thoại. Bấm vào để mở hội thoại mới và nhắn ngay. Người đang do nhân viên khác phụ trách thì hiện mờ.
 - **Bộ lọc**:
   - **Tất cả**
   - **Chưa đọc**: khách có tin mới
@@ -643,7 +644,7 @@ Quyền có thể đến từ phòng ban của họ. Mở **Phân quyền** củ
 Đơn vị đã bị Quản trị hệ thống tạm ngưng. Dữ liệu vẫn còn; liên hệ Quản trị hệ thống để mở khoá.
 
 **Liên kết số Zalo báo số này đã thuộc đơn vị khác?**
-Mỗi số Zalo chỉ dùng được trong **một** đơn vị. Số đã từng liên kết ở một đơn vị (kể cả đã gỡ liên kết) vẫn thuộc đơn vị đó, vì lịch sử khách và tin nhắn của số nằm ở đơn vị cũ. Cần chuyển số sang đơn vị khác thì liên hệ bộ phận kỹ thuật.
+Mỗi số Zalo chỉ dùng được trong **một** đơn vị. Số đã từng liên kết ở một đơn vị (kể cả đã gỡ liên kết) vẫn thuộc đơn vị đó, vì lịch sử khách và tin nhắn của số nằm ở đơn vị cũ. Cần chuyển số sang đơn vị khác thì nhờ **Quản trị hệ thống** chuyển (mục 3.2), lịch sử khách đi theo số.
 
 **Khách đã nhắn trên Zalo nhưng SaleKit chưa hiện?**
 SaleKit nhận tin ngay qua kết nối thường trực với Zalo. Nếu kết nối này rớt (mạng chập chờn, Zalo ngắt), hệ thống **tự kết nối lại** sau vài giây và **lấy lại các tin bị lỡ** (trong 48 giờ gần nhất). Trình duyệt cũng tự tải lại danh sách khi có mạng trở lại hoặc khi bạn quay lại tab SaleKit. Nếu chấm trạng thái của số Zalo không xanh quá vài phút, quản trị viên vào **Số Zalo** bấm **Kết nối lại**; nếu báo hết hạn thì liên kết lại bằng QR.

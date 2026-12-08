@@ -511,3 +511,5 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .account-notify { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 .notify-ask { position: fixed; left: 84px; bottom: 16px; z-index: 50; max-width: 380px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
 .notify-ask .row { justify-content: flex-end; }
+.conv-section { padding: 10px 14px 4px; text-transform: uppercase; letter-spacing: 0.03em; font-weight: 600; }
+.conv-contact:disabled { opacity: 0.6; cursor: not-allowed; }

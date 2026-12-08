@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { api, subscribeRealtime, activeChat, fmtDateTime, fmtTime, type Assignee, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
+import { api, subscribeRealtime, activeChat, fmtDateTime, fmtTime, type Assignee, type ContactHit, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
 import { Avatar, errText, StatusDot, useToast } from "../components/ui.tsx";
 import { CarePanel } from "./CarePanel.tsx";
 import { GroupPanel } from "./GroupPanel.tsx";
@@ -25,6 +25,9 @@ export function ChatPage({ user }: { user: User }) {
   const [accountIds, setAccountIds] = useState<number[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
+  // Người trong danh bạ khớp ô tìm nhưng chưa có hội thoại → mở hội thoại mới với họ
+  const [contactHits, setContactHits] = useState<ContactHit[]>([]);
+  const [openingContact, setOpeningContact] = useState<string | null>(null);
   const [convs, setConvs] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -75,6 +78,35 @@ export function ChatPage({ user }: { user: User }) {
     }, search ? 250 : 0);
     return () => clearTimeout(t);
   }, [filter, accountIds, search, reloadKey, syncKey, toast]);
+
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length < 2) {
+      setContactHits([]);
+      return;
+    }
+    const t = setTimeout(() => {
+      const p = new URLSearchParams({ q });
+      if (accountIds.length) p.set("accountIds", accountIds.join(","));
+      api<ContactHit[]>("GET", `/contacts/search?${p}`)
+        .then(setContactHits)
+        .catch(() => setContactHits([]));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [search, accountIds, syncKey]);
+
+  const openContact = async (h: ContactHit) => {
+    setOpeningContact(`${h.zaloAccountId}:${h.uid}`);
+    try {
+      const r = await api<{ conversationId: number }>("POST", "/contacts/chat", { accountId: h.zaloAccountId, uid: h.uid });
+      setContactHits((l) => l.filter((x) => !(x.zaloAccountId === h.zaloAccountId && x.uid === h.uid)));
+      location.hash = `#/chat?c=${r.conversationId}`;
+    } catch (e) {
+      toast(errText(e), "err");
+    } finally {
+      setOpeningContact(null);
+    }
+  };
 
   // ---------- Realtime ----------
   useEffect(() => {
@@ -229,7 +261,7 @@ export function ChatPage({ user }: { user: User }) {
         </div>
         <div className="conv-list">
           {loading && convs.length === 0 && <div className="empty muted">Đang tải…</div>}
-          {!loading && convs.length === 0 && (
+          {!loading && convs.length === 0 && contactHits.length === 0 && (
             <div className="empty">
               <div className="empty-icon">💬</div>
               <b>Chưa có hội thoại</b>
@@ -280,6 +312,32 @@ export function ChatPage({ user }: { user: User }) {
               </div>
             </button>
           ))}
+          {contactHits.length > 0 && (
+            <>
+              <div className="conv-section muted small">Trong danh bạ – chưa nhắn</div>
+              {contactHits.map((h) => (
+                <button
+                  key={`${h.zaloAccountId}:${h.uid}`}
+                  className="conv conv-contact"
+                  onClick={() => openContact(h)}
+                  disabled={h.taken || openingContact === `${h.zaloAccountId}:${h.uid}`}
+                  title={h.taken ? "Khách này đang do nhân viên khác phụ trách" : "Mở hội thoại mới với người này"}
+                >
+                  <Avatar name={h.name} src={h.avatar} size={42} />
+                  <div className="conv-main">
+                    <div className="conv-top">
+                      <b>{h.name}</b>
+                    </div>
+                    <div className="conv-preview muted">{h.taken ? "Người khác đang phụ trách" : h.phone ? `${h.phone} · bấm để nhắn tin` : "Bấm để nhắn tin"}</div>
+                    <div className="conv-tags">
+                      <span className="tag tag-acc">{h.accountName}</span>
+                      <span className="tag tag-group">Danh bạ</span>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </>
+          )}
         </div>
       </aside>
 
@@ -706,7 +764,7 @@ function ConversationPane({
 }
 
 /** Người gửi của một tin (để gom cụm): khách, nhân viên, kịch bản tự động hoặc app Zalo trên điện thoại. */
-const authorKey = (m: Message) => (m.direction === "in" ? `in:${m.senderName ?? ""}` : m.auto ? "auto" : m.sentBy ? `u${m.sentBy.id}` : "native");
+const authorKey = (m: Message) => (m.direction === "in" ? `in:${m.senderName ?? ""}` : m.auto ? "auto" : m.sentBy ? `u${m.sentBy.id || m.sentBy.name}` : "native");
 const sameBlock = (a: Message, b: Message) => a.direction === b.direction && authorKey(a) === authorKey(b) && b.ts - a.ts < 5 * 60_000;
 const senderLabel = (m: Message) => (m.auto ? "Tự động" : m.sentBy ? `Nhân viên ${m.sentBy.name ?? ""}` : "Gửi từ app Zalo trên điện thoại");
 function dayLabel(ts: number) {

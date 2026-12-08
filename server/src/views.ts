@@ -89,7 +89,12 @@ export function messageView(row: MessageRow, canSeePhone: boolean) {
     conversationId: row.conversation_id,
     direction: row.direction,
     senderName: row.sender_name,
-    sentBy: row.sent_by_user_id ? { id: row.sent_by_user_id, name: row.sent_by_name ?? null } : null,
+    // Tin của số Zalo chuyển từ đơn vị khác: người gửi không còn trong đơn vị, vẫn hiện tên đã lưu.
+    sentBy: row.sent_by_user_id
+      ? { id: row.sent_by_user_id, name: row.sent_by_name ?? null }
+      : row.via === "app" && row.direction === "out" && row.sender_name
+        ? { id: 0, name: row.sender_name }
+        : null,
     via: row.via,
     auto: !!row.care_send_id,
     msgType: row.msg_type,

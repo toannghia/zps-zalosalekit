@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { NavIcon } from "../../components/icons.tsx";
-import { api, fmtDate, type Unit, type UnitAdmin } from "../../api.ts";
-import { Avatar, errText, Modal, useToast } from "../../components/ui.tsx";
+import { api, fmtDate, type Unit, type UnitAdmin, type UnitZaloAccount } from "../../api.ts";
+import { Avatar, errText, Modal, StatusDot, useToast } from "../../components/ui.tsx";
 
 /** "Spa Hoa Mai – Q.3" → "spa-hoa-mai-q-3" (gợi ý mã đơn vị). */
 function slugify(s: string): string {
@@ -233,6 +233,7 @@ function UnitDialog({ id, onClose, onChanged }: { id: number; onClose: () => voi
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [resetting, setResetting] = useState<UnitAdmin | null>(null);
+  const [transferring, setTransferring] = useState<UnitZaloAccount | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -356,7 +357,53 @@ function UnitDialog({ id, onClose, onChanged }: { id: number; onClose: () => voi
               ))}
             </tbody>
           </table>
+
+          <div className="section-head">
+            <h4>Số Zalo của đơn vị</h4>
+          </div>
+          <p className="muted small">
+            Chuyển một số Zalo sang đơn vị khác khi liên kết nhầm hoặc chi nhánh đổi chủ: khách và lịch sử tin nhắn của số đi theo. Quản trị hệ thống không xem được nội dung tin nhắn.
+          </p>
+          {(unit.zaloAccounts ?? []).length === 0 ? (
+            <p className="muted small">Đơn vị chưa liên kết số Zalo nào.</p>
+          ) : (
+            <table className="table">
+              <tbody>
+                {(unit.zaloAccounts ?? []).map((z) => (
+                  <tr key={z.id}>
+                    <td>
+                      <div className="row gap">
+                        <StatusDot status={z.status} />
+                        <div>
+                          <b>{z.displayName}</b>
+                          <div className="muted small">
+                            {z.phone ?? "Chưa rõ SĐT"} · {z.conversationCount} hội thoại{z.enabled ? "" : " · đang tạm ngắt"}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="actions">
+                      <button className="btn btn-sm" onClick={() => setTransferring(z)}>
+                        Chuyển sang đơn vị khác
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </>
+      )}
+      {transferring && (
+        <TransferAccountDialog
+          fromUnitId={id}
+          account={transferring}
+          onClose={() => setTransferring(null)}
+          onDone={() => {
+            void load();
+            onChanged();
+          }}
+        />
       )}
       {adding && (
         <AddAdminDialog
@@ -369,6 +416,87 @@ function UnitDialog({ id, onClose, onChanged }: { id: number; onClose: () => voi
         />
       )}
       {resetting && <ResetAdminPasswordDialog unitId={id} admin={resetting} onClose={() => setResetting(null)} />}
+    </Modal>
+  );
+}
+
+/** Chuyển một số Zalo (kèm khách và lịch sử tin nhắn) sang đơn vị khác. */
+function TransferAccountDialog({
+  fromUnitId,
+  account,
+  onClose,
+  onDone,
+}: {
+  fromUnitId: number;
+  account: UnitZaloAccount;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [toUnitId, setToUnitId] = useState<number | "">("");
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<Unit[]>("GET", "/admin/units")
+      .then((l) => setUnits(l.filter((u) => u.id !== fromUnitId)))
+      .catch((e) => setError(errText(e)));
+  }, [fromUnitId]);
+  const target = units.find((u) => u.id === toUnitId);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!target) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ conversations: number; messages: number }>("POST", `/admin/zalo-accounts/${account.id}/transfer`, { toUnitId: target.id });
+      toast(`Đã chuyển “${account.displayName}” sang ${target.name} (${r.conversations} hội thoại, ${r.messages} tin nhắn)`);
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={`Chuyển số Zalo – ${account.displayName}`} onClose={onClose}>
+      <form className="form" onSubmit={submit}>
+        <label>
+          Chuyển sang đơn vị
+          <select value={toUnitId} onChange={(e) => setToUnitId(e.target.value ? Number(e.target.value) : "")} required>
+            <option value="">— Chọn đơn vị —</option>
+            {units.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name} ({u.code}){u.active ? "" : " – đang khoá"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="inherit-note">
+          <b>Đi theo số Zalo:</b> {account.conversationCount} hội thoại và toàn bộ tin nhắn, lần mua, mã ưu đãi, kịch bản chăm sóc và từ khoá cấm riêng của số, danh bạ.
+          <br />
+          <b>Bị gỡ:</b> quyền của nhân viên và phòng ban đơn vị cũ trên số này, người phụ trách khách, ghim, nhắc nhở. Dịch vụ, chương trình ưu đãi và kịch bản dùng chung vẫn ở đơn vị cũ.
+          <br />
+          Số Zalo tự kết nối lại trong đơn vị mới. Quản trị viên đơn vị mới cần phân quyền cho nhân viên của mình.
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
+          Tôi hiểu đơn vị cũ sẽ không còn thấy khách và tin nhắn của số này
+        </label>
+        {error && <div className="form-error">{error}</div>}
+        <div className="form-actions">
+          <button type="button" className="btn" onClick={onClose}>
+            Huỷ
+          </button>
+          <button className="btn btn-danger" disabled={!target || !confirm || busy}>
+            {busy ? "Đang chuyển…" : "Chuyển số Zalo"}
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

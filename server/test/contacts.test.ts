@@ -136,4 +136,21 @@ describe("Danh bạ: đồng bộ theo từng số Zalo, xem theo quyền", () =
     // Mở lại: cùng hội thoại
     assert.equal((await call("lan", "POST", "/api/contacts/chat", { accountId: acc[0], uid: "f-1" })).json.conversationId, r.json.conversationId);
   });
+  it("tìm ở Tin nhắn: gợi ý người trong danh bạ chưa có hội thoại để nhắn mới", async () => {
+    const hits = (await call("boss", "GET", "/api/contacts/search?q=bình")).json as { uid: string; zaloAccountId: number; taken: boolean }[];
+    assert.deepEqual(
+      hits.map((h) => [h.uid, h.zaloAccountId, h.taken]),
+      [["f-2", acc[0], false]],
+    );
+    // f-1 đã có hội thoại (lan đang phụ trách) → lan không thấy gợi ý; mai (không thấy hội thoại đó) thấy "người khác phụ trách"
+    assert.deepEqual((await call("lan", "GET", "/api/contacts/search?q=hoa")).json, []);
+    const mai = (await call("mai", "GET", "/api/contacts/search?q=hoa")).json as { uid: string; taken: boolean; phone: string }[];
+    assert.deepEqual(
+      mai.map((h) => [h.uid, h.taken]),
+      [["f-1", true]],
+    );
+    // Lọc theo số Zalo; chuỗi quá ngắn thì không tìm
+    assert.deepEqual((await call("boss", "GET", `/api/contacts/search?q=bình&accountIds=${acc[1]}`)).json, []);
+    assert.deepEqual((await call("boss", "GET", "/api/contacts/search?q=b")).json, []);
+  });
 });

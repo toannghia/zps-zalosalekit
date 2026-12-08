@@ -98,6 +98,41 @@ export class ZaloManager {
     await Promise.allSettled(rows.map((r) => this.reconnect(r.id)));
   }
 
+  /**
+   * Quản trị hệ thống chuyển số Zalo (kèm lịch sử khách) sang đơn vị khác: dừng phiên, chuyển dữ liệu,
+   * rồi kết nối lại trong đơn vị mới (nếu số đang bật và đơn vị mới đang hoạt động).
+   */
+  async transferAccount(accountId: number, toUnitId: number, move: () => Promise<unknown>) {
+    const running = this.sessions.has(accountId);
+    if (running) {
+      await this.learnUnit(accountId);
+      await this.persist(accountId);
+      this.sessions.get(accountId)?.stop();
+      this.sessions.delete(accountId);
+      // Chờ xử lý xong các tin đang trong hàng đợi của đơn vị cũ
+      await this.queues.get(accountId);
+    }
+    try {
+      await move();
+    } catch (e) {
+      if (running) void this.reconnect(accountId).catch(() => {});
+      throw e;
+    }
+    this.units.set(accountId, toUnitId);
+    const row = (await runInUnit(toUnitId, () =>
+      this.db
+        .prepare(
+          `SELECT z.enabled, z.credentials_enc IS NOT NULL AS has_creds, n.active FROM zalo_accounts z JOIN units n ON n.id = z.unit_id WHERE z.id = ?`,
+        )
+        .get(accountId),
+    )) as { enabled: number; has_creds: boolean; active: number } | undefined;
+    if (row && row.enabled === 1 && row.has_creds && row.active === 1) {
+      await this.reconnect(accountId).catch((e) => console.warn("[zalo] kết nối lại sau khi chuyển đơn vị lỗi", accountId, e));
+    } else {
+      await this.inUnit(accountId, () => this.setStatus(accountId, "disconnected", row?.active === 1 ? null : "Đơn vị đang bị khoá"));
+    }
+  }
+
   /** Khoá đơn vị: lưu phiên rồi dừng mọi số Zalo của đơn vị (không đổi cờ enabled). */
   async stopUnit(unitId: number) {
     for (const [accountId, unit] of this.units) {

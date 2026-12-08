@@ -144,6 +144,61 @@ export async function contactRoutes(app: FastifyInstance, deps: AppDeps) {
     return { items, total, page, pageSize: PAGE_SIZE };
   });
 
+  /**
+   * Tìm trong danh bạ của mọi số Zalo người dùng được vào (dùng ở ô tìm khách của Tin nhắn):
+   * chỉ trả người CHƯA có hội thoại mà người dùng thấy được, để mở hội thoại mới với họ.
+   */
+  app.get("/contacts/search", async (req) => {
+    const u = me(req);
+    const q = req.query as Record<string, string | undefined>;
+    const search = (q.q ?? "").trim();
+    if (search.length < 2) return [];
+    const only = (q.accountIds ?? "")
+      .split(",")
+      .map((x) => Number(x))
+      .filter((x) => Number.isInteger(x) && x > 0);
+    const accounts = (await db
+      .prepare(
+        u.role === "admin"
+          ? "SELECT id, display_name, 1 AS can_see_phone FROM zalo_accounts WHERE unit_id = ?"
+          : "SELECT z.id, z.display_name, s.can_see_phone FROM staff_zalo_access s JOIN zalo_accounts z ON z.id = s.zalo_account_id WHERE s.user_id = ?",
+      )
+      .all(u.role === "admin" ? u.unitId : u.id)) as { id: number; display_name: string; can_see_phone: number }[];
+    const out = [];
+    for (const a of accounts.filter((x) => !only.length || only.includes(x.id))) {
+      const seePhone = a.can_see_phone === 1;
+      const digits = search.replace(/\D/g, "");
+      const params: Record<string, unknown> = { acc: a.id, q: `%${search.replace(/[%_]/g, "")}%` };
+      let cond = "(k.name LIKE :q OR k.zalo_name LIKE :q)";
+      if (seePhone && digits.length >= 3) {
+        params.d = `%${digits.replace(/^84/, "0")}%`;
+        cond = "(k.name LIKE :q OR k.zalo_name LIKE :q OR regexp_replace(regexp_replace(COALESCE(k.phone, ''), '\\D', '', 'g'), '^84', '0') LIKE :d)";
+      }
+      const rows = (await db
+        .prepare(
+          `SELECT k.uid, k.name, k.avatar, k.phone, c.id AS conversation_id FROM zalo_contacts k
+           LEFT JOIN conversations c ON c.zalo_account_id = k.zalo_account_id AND c.thread_id = k.uid AND c.thread_type = 0
+           WHERE k.zalo_account_id = :acc AND ${cond} ORDER BY lower(k.name) LIMIT 10`,
+        )
+        .all(params)) as { uid: string; name: string; avatar: string | null; phone: string | null; conversation_id: number | null }[];
+      for (const r of rows) {
+        // Đã có hội thoại mà người dùng thấy → đã hiện ở danh sách Tin nhắn, không lặp lại
+        if (r.conversation_id && (u.role === "admin" || (await conversationPerms(db, u, r.conversation_id)).visible)) continue;
+        out.push({
+          zaloAccountId: a.id,
+          accountName: a.display_name,
+          uid: r.uid,
+          name: seePhone ? r.name : maskPhones(r.name),
+          avatar: r.avatar,
+          phone: seePhone ? r.phone : maskPhone(r.phone),
+          /** Đã có hội thoại do người khác phụ trách */
+          taken: r.conversation_id !== null,
+        });
+      }
+    }
+    return out.slice(0, 20);
+  });
+
   /** Đồng bộ danh bạ của một số Zalo từ Zalo về (thay toàn bộ). */
   app.post("/contacts/sync", async (req) => {
     const u = me(req);

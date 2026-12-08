@@ -29,7 +29,10 @@ export type Unit = {
   zaloAccountCount: number;
   connectedCount: number;
   admins?: UnitAdmin[];
+  /** Số Zalo của đơn vị (chỉ có ở trang chi tiết). */
+  zaloAccounts?: UnitZaloAccount[];
 };
+export type UnitZaloAccount = { id: number; displayName: string; phone: string | null; status: string; enabled: boolean; conversationCount: number };
 
 export type Assignee = { id: number; name: string };
 export type Conversation = {
@@ -134,6 +137,8 @@ export type Contact = {
   conversationId: number | null;
   lastMessageAt: number | null;
 };
+/** Người trong danh bạ chưa có hội thoại (kết quả tìm ở màn hình Tin nhắn). */
+export type ContactHit = { zaloAccountId: number; accountName: string; uid: string; name: string; avatar: string | null; phone: string | null; taken: boolean };
 export type ContactPage = { items: Contact[]; total: number; page: number; pageSize: number };
 
 export type Department = {

@@ -3,6 +3,7 @@ import type { AppDeps } from "../app.ts";
 import { hashPassword } from "../crypto.ts";
 import { now, tx } from "../db.ts";
 import { bad, body, bool, intParam, notFound, requireSuperAdmin, str } from "../http.ts";
+import { transferZaloAccount } from "../transferAccount.ts";
 
 /**
  * Quản trị hệ thống (vai trò superadmin của ZPS): tạo / sửa / khoá đơn vị và tài khoản admin của đơn vị.
@@ -101,10 +102,53 @@ export async function unitRoutes(app: FastifyInstance, deps: AppDeps) {
     return { ...(await unitView(await getUnit(id))), admins: await adminsOf(id) };
   });
 
+  /** Số Zalo của một đơn vị (chỉ thông tin số, không xem được tin nhắn). */
+  const accountsOf = async (unitId: number) =>
+    (
+      (await db
+        .prepare(
+          `SELECT z.id, z.display_name, z.phone, z.status, z.enabled,
+                  (SELECT COUNT(*) FROM conversations c WHERE c.zalo_account_id = z.id) AS convs
+           FROM zalo_accounts z WHERE z.unit_id = ? ORDER BY z.display_name`,
+        )
+        .all(unitId)) as { id: number; display_name: string; phone: string | null; status: string; enabled: number; convs: number }[]
+    ).map((z) => ({
+      id: z.id,
+      displayName: z.display_name,
+      phone: z.phone,
+      status: z.status,
+      enabled: !!z.enabled,
+      conversationCount: Number(z.convs),
+    }));
+
   app.get("/admin/units/:id", async (req) => {
     requireSuperAdmin(req);
     const id = intParam((req.params as { id: string }).id);
-    return { ...(await unitView(await getUnit(id))), admins: await adminsOf(id) };
+    return { ...(await unitView(await getUnit(id))), admins: await adminsOf(id), zaloAccounts: await accountsOf(id) };
+  });
+
+  /**
+   * Chuyển một số Zalo (kèm lịch sử khách) sang đơn vị khác. Quyền nhân viên/phòng ban, người phụ trách trên số này
+   * bị gỡ; quản trị viên đơn vị mới cấp lại quyền. Người dùng của cả hai đơn vị được tải lại dữ liệu ngay.
+   */
+  app.post("/admin/zalo-accounts/:id/transfer", async (req) => {
+    requireSuperAdmin(req);
+    const accountId = intParam((req.params as { id: string }).id);
+    const toUnitId = intParam(body(req).toUnitId, "toUnitId");
+    const acc = (await db.prepare("SELECT id, unit_id, display_name FROM zalo_accounts WHERE id = ?").get(accountId)) as
+      | { id: number; unit_id: number; display_name: string }
+      | undefined;
+    if (!acc) throw notFound("Không tìm thấy số Zalo");
+    await getUnit(toUnitId);
+    if (acc.unit_id === toUnitId) throw bad("Số Zalo đã thuộc đơn vị này");
+    let summary: Awaited<ReturnType<typeof transferZaloAccount>> | null = null;
+    await manager.transferAccount(accountId, toUnitId, async () => {
+      summary = await transferZaloAccount(db, accountId, toUnitId);
+    });
+    const users = (await db.prepare("SELECT id FROM users WHERE unit_id IN (?, ?)").all(acc.unit_id, toUnitId)) as { id: number }[];
+    for (const u of users) deps.revokeRealtime(u.id);
+    console.log(`[units] chuyển số Zalo #${accountId} (${acc.display_name}) từ đơn vị #${acc.unit_id} sang #${toUnitId}`);
+    return { ok: true, fromUnitId: acc.unit_id, toUnitId, ...summary! };
   });
 
   /** Sửa tên / ghi chú, khoá hoặc mở khoá đơn vị. */
