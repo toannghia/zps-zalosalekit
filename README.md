@@ -54,6 +54,8 @@ Tạo tài khoản quản trị đầu tiên (mật khẩu sẽ được hỏi k
 pnpm create-admin admin "Chủ shop"
 ```
 
+Không có tài khoản mặc định; quên mật khẩu thì chạy lại lệnh này với cùng tên đăng nhập. Chi tiết: [Tài khoản quản trị viên](docs/huong-dan-su-dung/README.md#31-tài-khoản-quản-trị-viên).
+
 Chạy:
 
 ```bash

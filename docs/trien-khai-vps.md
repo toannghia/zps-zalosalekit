@@ -38,15 +38,21 @@ docker compose --profile https up -d --build
 docker compose up -d --build
 ```
 
-Tạo tài khoản quản trị (hỏi mật khẩu khi chạy):
+## 4. Tài khoản quản trị viên
+
+Không có tài khoản mặc định. Tạo quản trị viên đầu tiên (`admin` là tên đăng nhập, `"Chủ shop"` là tên hiển thị; **mật khẩu được hỏi khi chạy**, tối thiểu 8 ký tự):
 
 ```bash
 docker compose exec app node server/src/cli/createAdmin.ts admin "Chủ shop"
 ```
 
-Mở `https://<DOMAIN>`, đăng nhập, rồi liên kết số Zalo bằng mã QR.
+Mở `https://<DOMAIN>`, đăng nhập bằng `admin` và mật khẩu vừa đặt, rồi liên kết số Zalo bằng mã QR. Giao tên đăng nhập và mật khẩu cho chủ shop qua kênh riêng (không gửi kèm trong tài liệu hay nhóm chat chung), và nhắc đổi mật khẩu ở **Nhân viên & phân quyền → Đổi mật khẩu**.
 
-## 4. Vận hành
+**Quên mật khẩu quản trị:** chạy lại đúng lệnh trên với **cùng tên đăng nhập**. Hệ thống đặt mật khẩu mới, mở khoá tài khoản nếu đang bị khoá và đăng xuất mọi phiên cũ. Dữ liệu không bị ảnh hưởng.
+
+Thêm quản trị viên khác: trong giao diện, **Nhân viên & phân quyền → + Thêm nhân viên**, chọn vai trò **Quản trị viên**.
+
+## 5. Vận hành
 
 | Việc | Lệnh |
 |---|---|
@@ -64,7 +70,7 @@ docker compose cp app:/data/backup.db ./salekit-$(date +%F).db
 
 Giữ bản sao lưu **cùng với `APP_SECRET`**: thiếu khoá thì phiên Zalo trong bản sao lưu không dùng được (phải quét QR lại).
 
-## 5. Lưu ý an toàn
+## 6. Lưu ý an toàn
 
 - Luôn chạy sau HTTPS; không mở cổng 4000 ra Internet (compose chỉ mở trên `127.0.0.1`).
 - Chỉ chạy **một** container ứng dụng cho mỗi database: mỗi số Zalo chỉ nên đăng nhập ở một nơi.

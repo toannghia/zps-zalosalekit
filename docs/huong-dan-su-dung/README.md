@@ -13,6 +13,7 @@
 1. [ZPS SaleKit là gì?](#1-zps-salekit-là-gì)
 2. [Các khái niệm cần biết](#2-các-khái-niệm-cần-biết)
 3. [Đăng nhập](#3-đăng-nhập)
+   - 3.1 [Tài khoản quản trị viên](#31-tài-khoản-quản-trị-viên)
 4. [Dành cho quản trị viên](#4-dành-cho-quản-trị-viên)
    - 4.1 [Liên kết số Zalo](#41-liên-kết-số-zalo)
    - 4.2 [Thêm nhân viên](#42-thêm-nhân-viên)
@@ -79,6 +80,27 @@ Mở địa chỉ hệ thống do quản trị viên cung cấp, nhập **tên �
 ![Màn hình đăng nhập](images/01-dang-nhap.png)
 
 > Nhập sai mật khẩu quá 10 lần thì tài khoản bị tạm chặn đăng nhập 15 phút.
+
+### 3.1 Tài khoản quản trị viên
+
+Hệ thống **không có tài khoản hay mật khẩu mặc định**. Tài khoản quản trị đầu tiên do người cài đặt tạo bằng một lệnh trên máy chủ, ngay sau khi cài:
+
+| Cách cài | Lệnh tạo quản trị viên |
+|---|---|
+| Docker (VPS) | `docker compose exec app node server/src/cli/createAdmin.ts admin "Chủ shop"` |
+| Chạy trực tiếp | `pnpm create-admin admin "Chủ shop"` |
+
+- `admin` là **tên đăng nhập** (có thể đặt tên khác), `"Chủ shop"` là tên hiển thị.
+- **Mật khẩu** được hỏi khi chạy lệnh (ít nhất 8 ký tự). Mật khẩu không ghi trong lệnh, tài liệu hay mã nguồn; người cài đặt giao lại cho chủ shop qua kênh riêng.
+- Đăng nhập lần đầu xong, nên **đổi mật khẩu**: vào **👥 Nhân viên & phân quyền**, bấm **Đổi mật khẩu** ở dòng của chính mình.
+
+| Việc cần làm | Cách làm |
+|---|---|
+| Thêm một quản trị viên nữa (VD quản lý chi nhánh) | **Nhân viên & phân quyền → + Thêm nhân viên**, mục **Vai trò** chọn **Quản trị viên (toàn quyền)** |
+| Quản trị viên **quên mật khẩu** | Nhờ một quản trị viên khác bấm **Đổi mật khẩu** cho mình. Nếu không còn ai, người cài đặt chạy lại **đúng lệnh tạo quản trị viên ở trên với cùng tên đăng nhập**: hệ thống đặt mật khẩu mới, mở khoá tài khoản nếu đang bị khoá, và đăng xuất mọi phiên cũ |
+| Nghi lộ mật khẩu | Đổi mật khẩu ngay; mọi phiên đăng nhập cũ của tài khoản đó hết hiệu lực |
+
+> Quản trị viên thấy toàn bộ khách và tin nhắn của mọi số Zalo. Chỉ cấp vai trò này cho chủ shop hoặc người quản lý tin cậy; nhân viên thường dùng vai trò **Nhân viên** kèm phân quyền (mục 4.3).
 
 Thanh bên trái gồm:
 
