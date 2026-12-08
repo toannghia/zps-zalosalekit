@@ -216,12 +216,37 @@ type Handler = (...args: any[]) => void;
 let shared: Socket | null = null;
 let subscribers = 0;
 
+/** Tab đang được xem: hiện trên màn hình và cửa sổ đang dùng. Không thì máy chủ gửi thông báo đẩy. */
+export const pageActive = () => !document.hidden && document.hasFocus();
+let presenceLast: boolean | null = null;
+let presenceBound = false;
+function reportPresence() {
+  const active = pageActive();
+  if (active === presenceLast || !shared?.connected) return;
+  presenceLast = active;
+  shared.emit("presence", active);
+}
+function bindPresence() {
+  if (presenceBound) return;
+  presenceBound = true;
+  document.addEventListener("visibilitychange", reportPresence);
+  for (const ev of ["focus", "blur", "pagehide", "pageshow"]) window.addEventListener(ev, reportPresence);
+}
+
 /** Đăng ký nghe sự kiện realtime trên kết nối dùng chung. Gọi `off()` khi không cần nữa. */
 export function subscribeRealtime(handlers: Record<string, Handler>): { socket: Socket; off: () => void } {
   if (!shared) {
     // auth dạng hàm: mỗi lần (kết nối lại) đều lấy token mới nhất (VD vừa đổi mật khẩu).
     // tryAllTransports: proxy chặn WebSocket thì vẫn nhận tin qua long-polling.
-    const s = io({ auth: (cb) => cb({ token: getToken() }), transports: ["websocket", "polling"], tryAllTransports: true });
+    // active: tab có đang được xem không (máy chủ chỉ gửi thông báo đẩy khi không có tab nào đang xem).
+    const s = io({
+      auth: (cb) => {
+        presenceLast = pageActive();
+        cb({ token: getToken(), active: presenceLast });
+      },
+      transports: ["websocket", "polling"],
+      tryAllTransports: true,
+    });
     // Máy chủ chủ động ngắt (đổi quyền, đổi mật khẩu...) thì socket.io không tự nối lại → nối lại nếu còn đăng nhập.
     s.on("disconnect", (reason) => {
       if (reason === "io server disconnect")
@@ -230,6 +255,7 @@ export function subscribeRealtime(handlers: Record<string, Handler>): { socket: 
         }, 1000);
     });
     shared = s;
+    bindPresence();
   }
   const s = shared;
   subscribers++;

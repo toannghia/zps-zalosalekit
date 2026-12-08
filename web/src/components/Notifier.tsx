@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { activeChat, subscribeRealtime, type Conversation, type Message } from "../api.ts";
+import { activeChat, api, getToken, pageActive, subscribeRealtime, type Conversation, type Message } from "../api.ts";
 import { useToast } from "./ui.tsx";
 
 /** Cài đặt thông báo tin nhắn mới (lưu trên từng trình duyệt). */
@@ -48,6 +48,82 @@ export function playDing() {
   }
 }
 
+// ---------- Thông báo đẩy (Web Push): báo cả khi tab đang ẩn, trình duyệt thu nhỏ hay tab đã đóng ----------
+
+/** Trình duyệt hỗ trợ thông báo đẩy. Cần HTTPS (hoặc localhost). */
+export const pushSupported = () =>
+  typeof window !== "undefined" && window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && desktopSupported();
+
+/** Trình duyệt này đã đăng ký nhận thông báo đẩy với máy chủ (thì trang không tự hiện thông báo màn hình nữa). */
+let pushOn = false;
+export const pushEnabled = () => pushOn;
+
+function b64urlToBytes(b64: string): Uint8Array<ArrayBuffer> {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  const out = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+const sameBytes = (a: ArrayBuffer | null | undefined, b: Uint8Array) => {
+  if (!a || a.byteLength !== b.length) return false;
+  const x = new Uint8Array(a);
+  return x.every((v, i) => v === b[i]);
+};
+
+let syncing: Promise<boolean> | null = null;
+/**
+ * Đồng bộ đăng ký thông báo đẩy với cài đặt: bật "Thông báo màn hình" + đã cho phép → đăng ký (hoặc cập nhật
+ * "báo cả tin nhóm"); tắt → huỷ. Gọi khi vào trang, sau khi cho phép thông báo và khi đổi cài đặt.
+ */
+export function syncPush(): Promise<boolean> {
+  const run = async () => {
+    if (!pushSupported() || !getToken()) return (pushOn = false);
+    const prefs = getNotifyPrefs();
+    try {
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      let sub = await reg.pushManager.getSubscription();
+      if (!prefs.desktop || Notification.permission !== "granted") {
+        if (sub) {
+          await api("POST", "/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => {});
+          await sub.unsubscribe().catch(() => {});
+        }
+        return (pushOn = false);
+      }
+      const { publicKey } = await api<{ publicKey: string }>("GET", "/push/key");
+      const key = b64urlToBytes(publicKey);
+      if (sub && !sameBytes(sub.options.applicationServerKey, key)) {
+        await sub.unsubscribe().catch(() => {});
+        sub = null;
+      }
+      sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const r = await api<{ enabled: boolean }>("POST", "/push/subscribe", { subscription: sub.toJSON(), groups: prefs.groups });
+      return (pushOn = r.enabled);
+    } catch (e) {
+      console.warn("[thông báo] không đăng ký được thông báo đẩy", e);
+      return (pushOn = false);
+    }
+  };
+  syncing = (syncing ?? Promise.resolve(false)).then(run, run);
+  return syncing;
+}
+
+/** Đăng xuất: máy này thôi nhận thông báo của tài khoản (gọi TRƯỚC khi xoá token). */
+export async function stopPushForLogout() {
+  pushOn = false;
+  if (!pushSupported()) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return;
+    await api("POST", "/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => {});
+    await sub.unsubscribe().catch(() => {});
+  } catch {
+    /* bỏ qua */
+  }
+}
+
 const openConversation = (id: number) => {
   window.focus();
   location.hash = `#/chat?c=${id}`;
@@ -62,6 +138,21 @@ export function Notifier() {
   const [ask, setAsk] = useState(() => desktopSupported() && Notification.permission === "default" && !localStorage.getItem(DISMISS_KEY));
   const unseen = useRef(0);
   const baseTitle = useRef(document.title);
+
+  // Đăng ký thông báo đẩy; bấm thông báo (service worker gửi về) thì mở đúng hội thoại.
+  useEffect(() => {
+    void syncPush();
+    if (!pushSupported()) return;
+    const onMsg = (e: MessageEvent) => {
+      const d = e.data as { type?: string; url?: string } | null;
+      if (d?.type === "open" && d.url) {
+        const u = new URL(d.url, location.origin);
+        if (u.origin === location.origin) location.hash = u.hash || "#/chat";
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", onMsg);
+    return () => navigator.serviceWorker.removeEventListener("message", onMsg);
+  }, []);
 
   // Số tin mới trên tiêu đề tab khi đang ở tab khác
   useEffect(() => {
@@ -99,13 +190,17 @@ export function Notifier() {
       const sender = isGroup && message.senderName ? `${message.senderName}: ` : "";
       const body = `${sender}${conversation.lastMessagePreview ?? message.text ?? "Tin nhắn mới"}`;
 
-      if (prefs.sound) playDing();
+      const away = !pageActive();
+      // Đang không xem trang + đã bật thông báo đẩy: máy chủ gửi thông báo của hệ điều hành (kèm âm báo),
+      // trang không tự báo nữa để khỏi trùng.
+      const viaPush = away && pushOn;
+      if (prefs.sound && !viaPush) playDing();
 
-      const away = document.hidden || !document.hasFocus();
       if (away) {
         unseen.current++;
         document.title = `(${unseen.current}) Tin nhắn mới – ${baseTitle.current}`;
       }
+      if (viaPush) return;
       if (prefs.desktop && away && desktopSupported() && Notification.permission === "granted") {
         try {
           const n = new Notification(who, {
@@ -132,7 +227,7 @@ export function Notifier() {
     <div className="notify-ask card" role="dialog" aria-label="Bật thông báo tin nhắn">
       <div>
         <b>Bật thông báo tin nhắn mới?</b>
-        <div className="muted small">Biết ngay khi khách nhắn, kể cả khi bạn đang mở tab hoặc ứng dụng khác.</div>
+        <div className="muted small">Biết ngay khi khách nhắn, kể cả khi bạn đang mở tab, ứng dụng khác hay đã đóng tab SaleKit.</div>
       </div>
       <div className="row gap">
         <button
@@ -148,7 +243,9 @@ export function Notifier() {
           className="btn btn-sm btn-primary"
           onClick={() => {
             playDing();
-            void Notification.requestPermission().finally(() => setAsk(false));
+            void Notification.requestPermission()
+              .then(() => syncPush())
+              .finally(() => setAsk(false));
           }}
         >
           Bật thông báo

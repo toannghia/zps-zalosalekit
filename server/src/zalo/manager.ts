@@ -5,6 +5,11 @@ import { MESSAGE_SELECT, loadConversationFor, messageView, type MessageRow } fro
 import { previewFor, type IncomingMessage, type OutgoingFile, type ThreadKind, type ZaloDriver, type ZaloSession } from "./types.ts";
 
 export type EmitTo = (userId: number, event: string, payload: unknown) => void;
+/** Báo tin khách mới cho một người dùng (VD thông báo đẩy). view/message giống payload của sự kiện "message:new". */
+export type IncomingNotifier = (userId: number, conversation: ConversationViewOf, message: ReturnType<typeof messageView>) => unknown;
+type ConversationViewOf = NonNullable<Awaited<ReturnType<typeof loadConversationFor>>>["view"];
+/** Tin khách cũ hơn mức này (VD lấy lại sau khi mất kết nối) thì không báo. */
+const INCOMING_NOTIFY_MAX_AGE_MS = 10 * 60_000;
 export type StoredMessageEvent = {
   conversationId: number;
   direction: "in" | "out";
@@ -40,6 +45,8 @@ export class ZaloManager {
   private driver: ZaloDriver;
   private box: SecretBox;
   private emitTo: EmitTo;
+  /** Gọi khi có tin khách mới cho từng người xem được hội thoại (thông báo đẩy khi họ không mở trang). */
+  private incomingNotifier: IncomingNotifier | null = null;
   private sessions = new Map<number, ZaloSession>();
   /** Số Zalo → đơn vị. Mọi việc của một số Zalo chạy trong phạm vi đơn vị của nó (RLS). */
   private units = new Map<number, number>();
@@ -574,13 +581,21 @@ export class ZaloManager {
 
   // ---------------- Realtime ----------------
 
+  setIncomingNotifier(fn: IncomingNotifier | null) {
+    this.incomingNotifier = fn;
+  }
+
   async broadcastMessage(conversationId: number, messageId: number) {
     const msg = (await this.db.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).get(messageId)) as MessageRow;
+    // Tin cũ được lấy lại sau khi mất kết nối thì không báo.
+    const notify = this.incomingNotifier && msg.direction === "in" && now() - msg.ts < INCOMING_NOTIFY_MAX_AGE_MS ? this.incomingNotifier : null;
     for (const uid of await audienceFor(this.db, conversationId)) {
       const viewer = await this.viewer(uid);
       const loaded = viewer && (await loadConversationFor(this.db, viewer, conversationId));
       if (!loaded) continue;
-      this.emitTo(uid, "message:new", { conversation: loaded.view, message: messageView(msg, loaded.perms.canSeePhone) });
+      const message = messageView(msg, loaded.perms.canSeePhone);
+      this.emitTo(uid, "message:new", { conversation: loaded.view, message });
+      if (notify) void Promise.resolve(notify(uid, loaded.view, message)).catch((e) => console.warn("[push] lỗi", (e as Error).message));
     }
   }
 

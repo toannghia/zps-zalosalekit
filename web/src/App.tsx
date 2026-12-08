@@ -15,7 +15,7 @@ import { AccountPage } from "./pages/Account.tsx";
 import { SlaPage } from "./pages/admin/Sla.tsx";
 import { UnitsPage } from "./pages/admin/Units.tsx";
 import { AlertBell } from "./components/AlertBell.tsx";
-import { Notifier } from "./components/Notifier.tsx";
+import { Notifier, stopPushForLogout } from "./components/Notifier.tsx";
 
 type Page = "account" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units";
 
@@ -99,7 +99,8 @@ export function App() {
     });
   };
   const current: Page = page === "account" || nav.some((n) => n.id === page) ? page : nav[0]!.id;
-  const logout = () => {
+  const logout = async () => {
+    await stopPushForLogout();
     setToken(null);
     setUser(null);
     location.hash = "";

@@ -25,6 +25,8 @@ import { GroupService } from "./groups/service.ts";
 import { SlaService } from "./sla/service.ts";
 import { slaRoutes } from "./routes/sla.ts";
 import { unitRoutes } from "./routes/units.ts";
+import { pushRoutes } from "./routes/push.ts";
+import { PushService } from "./push.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -46,6 +48,8 @@ export type AppDeps = {
   groups?: GroupService;
   /** Thời gian phản hồi khách & nhắc nhở. Không truyền thì tạo mới (không chạy quét định kỳ). */
   sla?: SlaService;
+  /** Thông báo đẩy tới trình duyệt. Không truyền thì tạo mới với khoá VAPID tạm trong bộ nhớ. */
+  push?: PushService;
   webDist?: string;
   logger?: boolean;
 };
@@ -55,6 +59,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const referral = deps.referral ?? new ReferralService(deps.db, care);
   const groups = deps.groups ?? new GroupService(deps.db, deps.manager);
   const sla = deps.sla ?? new SlaService(deps.db, deps.manager);
+  const push = deps.push ?? new PushService(deps.db, null);
   const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 1_000_000, trustProxy: true });
 
   app.setErrorHandler((err, _req, reply) => sendError(reply, err));
@@ -113,6 +118,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       await groupRoutes(api, { ...deps, groups });
       await slaRoutes(api, { ...deps, sla });
       await unitRoutes(api, deps);
+      await pushRoutes(api, { ...deps, push });
       api.get("/health", async () => ({ ok: true, driver: deps.manager.driverName }));
 
       // Chỉ với Zalo giả lập (ZALO_DRIVER=mock): cho admin dàn cảnh "khách nhắn tới" khi demo / quay video.

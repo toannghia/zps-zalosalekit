@@ -451,11 +451,19 @@ Vào **📇 Danh bạ**, bấm **Quản lý nhóm & gửi hàng loạt** (góc t
 **Báo tin nhắn mới (như Zalo):** khi khách nhắn, bạn được báo ngay dù đang ở trang khác của SaleKit:
 
 - tiếng **“ting”**;
-- **thông báo trên màn hình** khi bạn đang ở tab hoặc ứng dụng khác (lần đầu trình duyệt hỏi, bấm **Bật thông báo** → **Cho phép**); bấm vào thông báo để mở đúng hội thoại;
+- **thông báo trên màn hình** khi bạn **không xem SaleKit**: đang ở tab khác, ứng dụng khác, thu nhỏ trình duyệt, hay **đã đóng tab SaleKit** (trình duyệt vẫn mở). Lần đầu trình duyệt hỏi, bấm **Bật thông báo** → **Cho phép**. Bấm vào thông báo để mở đúng hội thoại;
 - số tin mới trên **tiêu đề tab**, VD *(3) Tin nhắn mới*;
 - khi đang ở trang khác trong SaleKit: một dòng báo nhỏ ở góc dưới.
 
 Tin của hội thoại bạn đang mở thì không báo. Mặc định chỉ báo tin **cá nhân**; muốn báo cả tin trong **nhóm** Zalo, hoặc tắt tiếng, vào **Tài khoản của tôi → Thông báo tin nhắn mới**. Bạn chỉ được báo tin của những khách mình được xem.
+
+Kiểm tra thông báo: vào **Tài khoản của tôi → Thông báo tin nhắn mới**. Dòng **Đã bật thông báo đẩy** nghĩa là máy này sẽ được báo kể cả khi đã đóng tab; bấm **Gửi thử thông báo** để xem thông báo có hiện không. Không thấy thông báo thì kiểm tra:
+
+- trình duyệt đã **cho phép thông báo** của trang (biểu tượng ổ khoá cạnh địa chỉ trang);
+- **cài đặt máy**: macOS → *Cài đặt hệ thống → Thông báo* → cho phép trình duyệt (Chrome, Safari…), tắt *Tập trung / Không làm phiền*; Windows → *Cài đặt → Hệ thống → Thông báo*;
+- SaleKit được mở bằng địa chỉ **https://**. Mở bằng `http://` (trừ trên chính máy chủ) thì chỉ báo được khi tab SaleKit còn mở.
+
+Đóng hẳn trình duyệt thì không nhận được thông báo; mở lại trình duyệt là các thông báo trong vài giờ gần nhất hiện ra.
 
 - Cách hiển thị giống Zalo: tin của khách ở bên trái (kèm ảnh đại diện), tin shop gửi ở bên phải (nền xanh nhạt). Các tin liên tiếp của cùng một người được gom lại, giờ gửi nằm ở tin cuối của cụm.
 - Ở tin cuối của mỗi cụm **shop gửi đi**, cạnh giờ gửi có ghi:

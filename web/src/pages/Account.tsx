@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { NavIcon } from "../components/icons.tsx";
 import { api, fmtDate, setToken, type MyProfile, type User } from "../api.ts";
 import { Avatar, errText, useToast } from "../components/ui.tsx";
-import { desktopSupported, getNotifyPrefs, playDing, setNotifyPrefs, type NotifyPrefs } from "../components/Notifier.tsx";
+import { desktopSupported, getNotifyPrefs, playDing, pushEnabled, pushSupported, setNotifyPrefs, syncPush, type NotifyPrefs } from "../components/Notifier.tsx";
 
 const ROLE_LABEL: Record<User["role"], string> = { superadmin: "Quản trị hệ thống", admin: "Quản trị viên", staff: "Nhân viên" };
 
@@ -16,9 +16,31 @@ export function AccountPage({ user, onUserChange, onLogout }: { user: User; onUs
   const [pwError, setPwError] = useState<string | null>(null);
   const [notify, setNotify] = useState<NotifyPrefs>(getNotifyPrefs);
   const [perm, setPerm] = useState(() => (desktopSupported() ? Notification.permission : "denied"));
+  const [pushOn, setPushOn] = useState(pushEnabled);
+  const [testing, setTesting] = useState(false);
+  useEffect(() => {
+    void syncPush().then(setPushOn);
+  }, []);
+  const askPermission = () =>
+    void Notification.requestPermission().then((p) => {
+      setPerm(p);
+      void syncPush().then(setPushOn);
+    });
+  const testPush = async () => {
+    setTesting(true);
+    try {
+      const r = await api<{ sent: number }>("POST", "/push/test");
+      toast(r.sent ? "Đã gửi thông báo thử – nếu không thấy, xem phần lưu ý bên dưới" : "Trình duyệt này chưa đăng ký nhận thông báo");
+    } catch (e) {
+      toast(errText(e), "err");
+    } finally {
+      setTesting(false);
+    }
+  };
   const updateNotify = (p: NotifyPrefs) => {
     setNotify(p);
     setNotifyPrefs(p);
+    void syncPush().then(setPushOn);
   };
 
   const load = useCallback(async () => {
@@ -191,8 +213,33 @@ export function AccountPage({ user, onUserChange, onLogout }: { user: User; onUs
           </label>
           <label className="check">
             <input type="checkbox" checked={notify.desktop} onChange={(e) => updateNotify({ ...notify, desktop: e.target.checked })} />
-            Hiện thông báo trên màn hình khi đang ở tab hoặc ứng dụng khác
+            <span>Hiện thông báo trên màn hình khi không xem SaleKit (đang ở tab, ứng dụng khác hoặc đã đóng tab)</span>
           </label>
+          {notify.desktop && perm === "granted" && (
+            <div className="inherit-note">
+              {pushOn ? (
+                <>
+                  <b>Đã bật thông báo đẩy</b> cho trình duyệt này: khách nhắn là báo ngay, kể cả khi đã đóng tab SaleKit (trình duyệt vẫn
+                  mở).{" "}
+                  <button type="button" className="btn btn-sm" disabled={testing} onClick={() => void testPush()}>
+                    Gửi thử thông báo
+                  </button>
+                  <div className="muted small" style={{ marginTop: 6 }}>
+                    Không thấy thông báo? Kiểm tra cài đặt máy: macOS → Cài đặt hệ thống → Thông báo → cho phép trình duyệt (Chrome/Safari…) và
+                    tắt chế độ Tập trung / Không làm phiền; Windows → Cài đặt → Thông báo.
+                  </div>
+                </>
+              ) : !pushSupported() ? (
+                <>
+                  {window.isSecureContext
+                    ? "Trình duyệt này không hỗ trợ thông báo đẩy: chỉ báo được khi tab SaleKit còn mở."
+                    : "Trang đang mở bằng http:// nên chỉ báo được khi tab SaleKit còn mở. Mở SaleKit bằng địa chỉ https:// để nhận thông báo cả khi đã đóng tab."}
+                </>
+              ) : (
+                <>Đang bật thông báo đẩy…</>
+              )}
+            </div>
+          )}
           {notify.desktop && perm !== "granted" && (
             <div className="inherit-note">
               {perm === "denied" ? (
@@ -200,7 +247,7 @@ export function AccountPage({ user, onUserChange, onLogout }: { user: User; onUs
               ) : (
                 <>
                   Trình duyệt chưa cho phép thông báo.{" "}
-                  <button type="button" className="btn btn-sm btn-primary" onClick={() => void Notification.requestPermission().then(setPerm)}>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={askPermission}>
                     Cho phép thông báo
                   </button>
                 </>

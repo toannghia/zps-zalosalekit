@@ -45,6 +45,9 @@ const DEPARTMENT_CHILDREN: [string, [string, string][]][] = [
 /** Bảng của migration 3 (danh bạ). */
 const CONTACT_CHILDREN: [string, [string, string][]][] = [["zalo_contacts", [["zalo_accounts", "zalo_account_id"]]]];
 
+/** Bảng của migration 4 (thông báo đẩy). */
+const PUSH_CHILDREN: [string, [string, string][]][] = [["push_subscriptions", [["users", "user_id"]]]];
+
 function tenantDdl(children = CHILDREN, roots = ROOTS): string {
   const parts: string[] = [];
   for (const [table, refs] of children) {
@@ -600,5 +603,35 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX idx_zalo_contacts_name ON zalo_contacts(zalo_account_id, lower(name));
 
   ${tenantDdl(CONTACT_CHILDREN, [])}
+  `,
+  // 4: thông báo đẩy (Web Push) tới trình duyệt của nhân viên; khoá dùng chung của hệ thống (chỉ phạm vi hệ thống đọc được).
+  `
+  SELECT set_config('app.system', 'on', true);
+
+  CREATE TABLE system_keys (
+    name       TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    created_at BIGINT NOT NULL
+  );
+  ALTER TABLE system_keys ENABLE ROW LEVEL SECURITY; ALTER TABLE system_keys FORCE ROW LEVEL SECURITY;
+  CREATE POLICY system_only ON system_keys
+    USING (COALESCE(current_setting('app.system', true) = 'on', false))
+    WITH CHECK (COALESCE(current_setting('app.system', true) = 'on', false));
+
+  CREATE TABLE push_subscriptions (
+    ${UNIT_COL},
+    endpoint     TEXT PRIMARY KEY,
+    user_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    p256dh       TEXT NOT NULL,
+    auth         TEXT NOT NULL,
+    groups       INTEGER NOT NULL DEFAULT 0,  -- 1 = báo cả tin nhắn nhóm Zalo
+    origin       TEXT,
+    user_agent   TEXT,
+    created_at   BIGINT NOT NULL,
+    last_used_at BIGINT NOT NULL
+  );
+  CREATE INDEX idx_push_subscriptions_user ON push_subscriptions(user_id);
+
+  ${tenantDdl(PUSH_CHILDREN, [])}
   `,
 ];

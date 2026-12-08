@@ -10,6 +10,7 @@ import { ReferralService } from "./care/referral.ts";
 import { GroupService } from "./groups/service.ts";
 import { SlaService } from "./sla/service.ts";
 import { createMockDriver } from "./zalo/mockDriver.ts";
+import { incomingPushNotifier, PushService } from "./push.ts";
 import type { ZaloDriver } from "./zalo/types.ts";
 
 const db = await openDb(config.databaseUrl);
@@ -33,6 +34,11 @@ const care = new CareEngine(db, manager);
 const referral = new ReferralService(db, care);
 const groups = new GroupService(db, manager);
 const sla = new SlaService(db, manager);
+const push = new PushService(db, box);
+
+manager.setIncomingNotifier(
+  incomingPushNotifier(push, async (userId) => ((await io?.in(room(userId)).fetchSockets()) ?? []).some((s) => s.data.active === true)),
+);
 
 const app = await buildApp({
   db,
@@ -41,6 +47,7 @@ const app = await buildApp({
   referral,
   groups,
   sla,
+  push,
   tokens,
   tokenTtlHours: config.tokenTtlHours,
   revokeRealtime: (userId) => io?.in(room(userId)).disconnectSockets(true),
@@ -64,6 +71,11 @@ io.use((socket, next) => {
 });
 io.on("connection", (socket) => {
   void socket.join(room(socket.data.userId as number));
+  // Tab đang được xem (hiện trên màn hình và đang dùng) hay không: quyết định có gửi thông báo đẩy.
+  socket.data.active = (socket.handshake.auth as { active?: unknown } | undefined)?.active === true;
+  socket.on("presence", (active: unknown) => {
+    socket.data.active = active === true;
+  });
 });
 
 await app.listen({ port: config.port, host: config.host });
