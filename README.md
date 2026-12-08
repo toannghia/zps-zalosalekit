@@ -31,7 +31,7 @@ Thiết kế dựa trên phân tích Salework Zalo: [docs/phan-tich-salework-zal
 
 ## Cài đặt
 
-Yêu cầu: **Node.js ≥ 24** (dùng SQLite và TypeScript có sẵn trong Node, không cần build backend), **pnpm**.
+Yêu cầu: **Node.js ≥ 24** (chạy thẳng TypeScript có sẵn trong Node, không cần build backend), **pnpm**, **PostgreSQL ≥ 15** (dùng luôn container `postgres` trong `docker-compose.yml`: `docker compose up -d postgres`).
 
 ```bash
 pnpm install
@@ -44,19 +44,21 @@ cp .env.example .env
 
 `.env` là **file cấu hình duy nhất** cho mọi cách chạy (production, Docker, chạy thử, dựng tài liệu); các mục được chia nhóm và giải thích ngay trong [.env.example](.env.example). Muốn chỉnh gì, chỉ sửa file này rồi khởi động lại.
 
-Mở `.env`, điền `APP_SECRET` (chuỗi ngẫu nhiên ≥ 32 ký tự):
+Mở `.env`, điền `APP_SECRET` (chuỗi ngẫu nhiên ≥ 32 ký tự), `POSTGRES_PASSWORD` và `DATABASE_URL` (xem chú thích trong `.env.example`):
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 ```
 
-Tạo tài khoản quản trị đầu tiên (mật khẩu sẽ được hỏi khi chạy):
+Bảng trong database được tạo tự động khi ứng dụng khởi động. Tạo tài khoản **Quản trị hệ thống** đầu tiên (mật khẩu sẽ được hỏi khi chạy) — tài khoản này tạo các **đơn vị** và quản trị viên của từng đơn vị trên trang *Quản trị hệ thống*:
 
 ```bash
-pnpm create-admin admin "Chủ shop"
+pnpm create-admin root "Quản trị hệ thống"
 ```
 
-Không có tài khoản mặc định; quên mật khẩu thì chạy lại lệnh này với cùng tên đăng nhập. Chi tiết: [Tài khoản quản trị viên](docs/huong-dan-su-dung/README.md#31-tài-khoản-quản-trị-viên).
+Không có tài khoản mặc định; quên mật khẩu thì chạy lại lệnh này với cùng tên đăng nhập (thêm `--unit <mã đơn vị>` để đặt lại cho quản trị viên của một đơn vị). Chi tiết: [Tài khoản quản trị](docs/huong-dan-su-dung/README.md#31-tài-khoản-quản-trị-viên).
+
+Đang dùng bản cũ (SQLite)? Chuyển dữ liệu sang PostgreSQL thành "Đơn vị #1": `pnpm migrate-sqlite data/salekit.db` — xem [docs/trien-khai-vps.md](docs/trien-khai-vps.md#chuyển-dữ-liệu-từ-bản-sqlite-cũ).
 
 Chạy:
 
@@ -72,7 +74,7 @@ Mở http://127.0.0.1:4000 rồi làm theo thứ tự:
 
 ### Chạy thử không cần Zalo thật
 
-Dùng Zalo giả lập (QR giả tự "được quét" sau vài giây, khách giả tự nhắn tin), dữ liệu để riêng ở `DEMO_DATA_DIR`, không đụng dữ liệu thật. Điền `DEMO_ADMIN_PASSWORD`, `DEMO_STAFF_PASSWORD` trong `.env`, rồi:
+Dùng Zalo giả lập (QR giả tự "được quét" sau vài giây, khách giả tự nhắn tin), dữ liệu để riêng ở database `DEMO_DATABASE_URL`, không đụng dữ liệu thật. Điền `DEMO_DATABASE_URL`, `DEMO_ADMIN_PASSWORD`, `DEMO_STAFF_PASSWORD` trong `.env`, rồi:
 
 ```bash
 pnpm demo:admin
@@ -110,7 +112,9 @@ pnpm typecheck
 server/src
   index.ts            khởi động Fastify + Socket.IO, phục vụ web/dist
   app.ts              ghép route, xác thực Bearer token
-  db.ts               SQLite (node:sqlite) + migration
+  db.ts               PostgreSQL (pg): phạm vi đơn vị (AsyncLocalStorage → RLS), dịch SQL, giao dịch, migration
+  schema.ts           lược đồ: unit_id mọi bảng, trigger chống tham chiếu khác đơn vị, Row-Level Security
+
   crypto.ts           scrypt (mật khẩu), HMAC token, AES-GCM (phiên Zalo)
   permissions.ts      ★ toàn bộ luật phân quyền: visibilitySql, conversationPerms, audienceFor, che SĐT
   views.ts            dữ liệu trả về theo từng người xem (đã che SĐT nếu cần)
@@ -118,7 +122,7 @@ server/src
   zalo/zcaDriver.ts   driver thật (zca-js)
   zalo/mockDriver.ts  driver giả lập cho dev/test
   zalo/manager.ts     giữ phiên từng số, luồng QR, nhận/lưu tin, chống trùng tin, đẩy realtime đúng người
-  routes/*            auth, staff (phân quyền, bàn giao), zaloAccounts, conversations, keywords, care, integration
+  routes/*            auth, units (Quản trị hệ thống), staff (phân quyền, bàn giao), zaloAccounts, conversations, keywords, care, integration
   care/segments.ts    phân nhóm khách quay lại (hàm thuần, port từ zalo-cskh-spec)
   care/guard.ts       luật trước khi gửi: giờ yên lặng, tần suất, điều tốc theo số Zalo, từ chối nhận tin
   care/engine.ts      xếp hàng (chống trùng), gửi giãn nhịp, huỷ khi khách nhắn lại, thống kê

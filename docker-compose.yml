@@ -1,18 +1,44 @@
 # Triển khai trên VPS – xem docs/trien-khai-vps.md
-#   docker compose up -d --build                   # ứng dụng, nối vào mạng nginx chung (WEB_NETWORK)
+#   docker compose up -d --build                   # ứng dụng + PostgreSQL, ứng dụng nối vào mạng nginx chung (WEB_NETWORK)
 #   docker compose --profile https up -d --build   # kèm Caddy tự xin chứng chỉ HTTPS cho DOMAIN
 # nginx (container) trên cùng mạng WEB_NETWORK gọi tới ứng dụng ở  http://zps-salekit:4000
+# PostgreSQL chỉ nằm trong mạng riêng của compose (không vào mạng nginx), mở thêm 127.0.0.1:PG_PORT để sao lưu.
 services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-salekit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Đặt POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: ${POSTGRES_DB:-salekit}
+    volumes:
+      - salekit-pg:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${PG_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      default:
+
   app:
     build: .
     image: zps-salekit:latest
     restart: unless-stopped
     env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
       HOST: 0.0.0.0
       PORT: 4000
       DATA_DIR: /data
+      # Trong Docker luôn nối tới container postgres (giá trị DATABASE_URL trong .env dùng cho lúc chạy ngoài Docker)
+      DATABASE_URL: postgres://${POSTGRES_USER:-salekit}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-salekit}
     volumes:
+      # Dữ liệu SQLite của bản cũ (nếu có) – chỉ cần cho lệnh chuyển dữ liệu migrate-sqlite
       - salekit-data:/data
     ports:
       - "127.0.0.1:${APP_PORT:-4000}:4000"
@@ -43,6 +69,7 @@ networks:
     external: true
 
 volumes:
+  salekit-pg:
   salekit-data:
   caddy-data:
   caddy-config:

@@ -1,5 +1,6 @@
 # ZPS SaleKit – ảnh chạy production (server Fastify + giao diện web đã build).
-# Node 26: dùng node:sqlite và chạy thẳng file .ts (type stripping), không cần bước biên dịch server.
+# Node 26: chạy thẳng file .ts (type stripping), không cần bước biên dịch server. Dữ liệu ở PostgreSQL (DATABASE_URL);
+# /data chỉ còn giữ file SQLite của bản cũ để chuyển dữ liệu (node server/src/cli/migrateSqlite.ts /data/salekit.db).
 
 FROM node:26-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1

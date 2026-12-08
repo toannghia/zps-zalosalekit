@@ -4,7 +4,7 @@ Dùng để **chụp lại ảnh màn hình, xuất PDF hướng dẫn và dựn
 
 Yêu cầu: Google Chrome, `ffmpeg`, và **ZPS Voice TTS** đang chạy (mặc định `http://127.0.0.1:8001`) để lồng tiếng video.
 
-Cấu hình lấy từ **file `.env` duy nhất ở gốc dự án** (mục "Chạy thử & dựng tài liệu" trong `.env.example`): `MEDIA_PORT`, `MEDIA_DATA_DIR`, mật khẩu `DEMO_ADMIN_PASSWORD` / `DEMO_STAFF_PASSWORD`, giọng đọc `TTS_URL`, `TTS_VOICE` (xem `GET /voices`), `TTS_SPEED`, `TTS_API_KEY`. Có thể ghi đè tạm cho một lần chạy, VD `TTS_VOICE="Mai Anh" node video.mjs`. Audio TTS được lưu cache ở `docs/_media/tts-cache/` theo (giọng, tốc độ, lời đọc); sửa lời trong `SCENES` thì chỉ cảnh đó đọc lại. Cách đọc tên riêng (VD "ZPS SaleKit") đặt trong bảng `SAY`; phụ đề vẫn hiện chữ gốc, mốc thời gian lấy từ TTS theo từng câu.
+Cấu hình lấy từ **file `.env` duy nhất ở gốc dự án** (mục "Chạy thử & dựng tài liệu" trong `.env.example`): `MEDIA_PORT`, `MEDIA_DATABASE_URL`, mật khẩu `DEMO_ADMIN_PASSWORD` / `DEMO_STAFF_PASSWORD`, giọng đọc `TTS_URL`, `TTS_VOICE` (xem `GET /voices`), `TTS_SPEED`, `TTS_API_KEY`. Có thể ghi đè tạm cho một lần chạy, VD `TTS_VOICE="Mai Anh" node video.mjs`. Audio TTS được lưu cache ở `docs/_media/tts-cache/` theo (giọng, tốc độ, lời đọc); sửa lời trong `SCENES` thì chỉ cảnh đó đọc lại. Cách đọc tên riêng (VD "ZPS SaleKit") đặt trong bảng `SAY`; phụ đề vẫn hiện chữ gốc, mốc thời gian lấy từ TTS theo từng câu.
 
 > **Giọng đọc là giọng AI.** Video tự ghi nhãn "Giọng đọc được tạo bằng AI (ZPS Voice TTS)" trên thẻ mở đầu, thẻ kết và trong metadata MP4 (`comment`, `AI-generated=true`). Khi đăng video, ghi thêm dòng này vào phần mô tả.
 
@@ -12,7 +12,7 @@ Cấu hình lấy từ **file `.env` duy nhất ở gốc dự án** (mục "Ch�
 cd docs/_media && npm install
 ```
 
-1. Điền `MEDIA_DATA_DIR` (thư mục tạm, **bị xoá mỗi lần reset**, VD `/tmp/zps-media-data`) và hai mật khẩu demo trong `.env` ở gốc dự án.
+1. Điền `MEDIA_DATABASE_URL` (database PostgreSQL riêng, **bị xoá sạch mỗi lần reset**, VD `.../salekit_media`; tạo trước bằng `createdb`) và hai mật khẩu demo trong `.env` ở gốc dự án.
 
 2. Ở gốc dự án: xoá dữ liệu tạm và tạo admin, rồi chạy server dựng tài liệu (Zalo giả lập, cổng `MEDIA_PORT`):
 

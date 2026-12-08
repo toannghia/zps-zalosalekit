@@ -7,13 +7,16 @@ import { now, openDb, runAsSystem } from "../db.ts";
 // Dùng:
 //   pnpm create-admin <tên_đăng_nhập> "<Tên hiển thị>"                 → Quản trị hệ thống (tạo đơn vị)
 //   pnpm create-admin <tên_đăng_nhập> "<Tên hiển thị>" --unit <mã>     → quản trị viên của một đơn vị
+//   … --unit <mã> --create-unit "<Tên đơn vị>"                          → tạo đơn vị nếu chưa có (dùng cho bản chạy thử)
 // Mật khẩu được hỏi khi chạy (không nhận qua tham số để không lưu vào lịch sử shell).
 
 const args = process.argv.slice(2);
 let unitCode: string | null = null;
+let createUnitName: string | null = null;
 const rest: string[] = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--unit") unitCode = (args[++i] ?? "").trim().toLowerCase() || null;
+  else if (args[i] === "--create-unit") createUnitName = (args[++i] ?? "").trim() || null;
   else rest.push(args[i]!);
 }
 const [username, displayName] = rest;
@@ -35,7 +38,20 @@ try {
   await runAsSystem(async () => {
     let unitId: number | null = null;
     if (unitCode) {
-      const unit = (await db.prepare("SELECT id, name FROM units WHERE lower(code) = ?").get(unitCode)) as { id: number; name: string } | undefined;
+      let unit = (await db.prepare("SELECT id, name FROM units WHERE lower(code) = ?").get(unitCode)) as { id: number; name: string } | undefined;
+      if (!unit && createUnitName) {
+        if (!/^[a-z0-9][a-z0-9-]{1,31}$/.test(unitCode)) {
+          console.error("Mã đơn vị chỉ gồm chữ thường không dấu, số và gạch ngang (2–32 ký tự)");
+          process.exitCode = 1;
+          return;
+        }
+        unit = (await db.prepare("INSERT INTO units (code, name, created_at) VALUES (?, ?, ?) RETURNING id, name").get(unitCode, createUnitName, now())) as {
+          id: number;
+          name: string;
+        };
+        console.log(`Đã tạo đơn vị "${createUnitName}" (mã ${unitCode}).`);
+      }
+
       if (!unit) {
         console.error(`Không có đơn vị mã "${unitCode}". Quản trị hệ thống tạo đơn vị trên trang Quản trị hệ thống.`);
         process.exitCode = 1;
