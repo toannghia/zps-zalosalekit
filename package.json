@@ -10,6 +10,7 @@
     "test": "pnpm --filter server test",
     "typecheck": "pnpm -r typecheck",
     "create-admin": "pnpm --filter server create-admin",
+    "migrate-sqlite": "pnpm --filter server migrate-sqlite",
     "demo": "node scripts/env.mjs demo node server/src/index.ts",
     "demo:admin": "node scripts/env.mjs demo:admin",
     "media:reset": "node scripts/env.mjs media:reset",
