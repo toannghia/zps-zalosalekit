@@ -11,10 +11,12 @@ import { CarePage } from "./pages/admin/Care.tsx";
 import { GroupsPage } from "./pages/admin/Groups.tsx";
 import { VouchersPage } from "./pages/Vouchers.tsx";
 import { SlaPage } from "./pages/admin/Sla.tsx";
+import { UnitsPage } from "./pages/admin/Units.tsx";
 import { AlertBell } from "./components/AlertBell.tsx";
 
-type Page = "chat" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla";
+type Page = "chat" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units";
 
+/** Menu của người dùng thuộc một đơn vị. Quản trị hệ thống chỉ có trang Đơn vị (SYSTEM_NAV). */
 const NAV: { id: Page; icon: NavIconName; label: string; admin?: boolean }[] = [
   { id: "chat", icon: "chat", label: "Tin nhắn" },
   { id: "vouchers", icon: "vouchers", label: "Mã ưu đãi" },
@@ -25,15 +27,26 @@ const NAV: { id: Page; icon: NavIconName; label: string; admin?: boolean }[] = [
   { id: "groups", icon: "groups", label: "Nhóm Zalo", admin: true },
   { id: "sla", icon: "sla", label: "Phản hồi khách", admin: true },
 ];
+const SYSTEM_NAV: typeof NAV = [{ id: "units", icon: "units", label: "Đơn vị" }];
 
 const NAV_KEY = "zps.nav-open";
 
 function pageFromHash(): Page {
   const h = location.hash.replace("#/", "").split("?")[0] as Page;
-  return NAV.some((n) => n.id === h) ? h : "chat";
+  return [...NAV, ...SYSTEM_NAV].some((n) => n.id === h) ? h : "chat";
+}
+
+/** "Spa Hoa Mai" → "SH" (huy hiệu đơn vị khi menu thu gọn). */
+function unitInitials(name: string): string {
+  const words = name
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ""))
+    .filter(Boolean);
+  return (words.length > 1 ? words[0]![0]! + words[1]![0]! : (words[0] ?? "?").slice(0, 2)).toUpperCase();
 }
 
 export function App() {
+
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [page, setPage] = useState<Page>(pageFromHash);
@@ -63,14 +76,17 @@ export function App() {
   if (!ready) return <div className="center muted">Đang tải…</div>;
   if (!user) return <LoginPage onLogin={setUser} />;
 
+  const isSystem = user.role === "superadmin";
   const isAdmin = user.role === "admin";
+  const nav = isSystem ? SYSTEM_NAV : NAV.filter((n) => !n.admin || isAdmin);
   const toggleNav = () => {
     setNavOpen((o) => {
       localStorage.setItem(NAV_KEY, o ? "0" : "1");
       return !o;
     });
   };
-  const current = !isAdmin && NAV.find((n) => n.id === page)?.admin ? "chat" : page;
+  const current: Page = nav.some((n) => n.id === page) ? page : nav[0]!.id;
+  const unitLabel = isSystem ? "Quản trị hệ thống" : (user.unit?.name ?? "");
 
   return (
     <div className={`shell ${navOpen ? "nav-open" : ""}`}>
@@ -81,7 +97,18 @@ export function App() {
             ZPS <b>SaleKit</b>
           </span>
         </div>
-        {NAV.filter((n) => !n.admin || isAdmin).map((n) => (
+        {unitLabel && (
+          <div className={`rail-unit ${isSystem ? "is-system" : ""}`} data-tip={unitLabel} title={unitLabel}>
+            <span className="rail-unit-badge" aria-hidden="true">
+              {unitInitials(unitLabel)}
+            </span>
+            <span className="rail-label rail-unit-name">
+              <small>{isSystem ? "Vai trò" : "Đơn vị"}</small>
+              <b>{unitLabel}</b>
+            </span>
+          </div>
+        )}
+        {nav.map((n) => (
           <a
             key={n.id}
             href={`#/${n.id}`}
@@ -95,7 +122,7 @@ export function App() {
           </a>
         ))}
         <div className="rail-spacer" />
-        <AlertBell />
+        {!isSystem && <AlertBell />}
         <button
           className="rail-btn"
           data-tip={`${user.displayName} – Đăng xuất`}
@@ -135,6 +162,7 @@ export function App() {
         {current === "groups" && <GroupsPage />}
         {current === "vouchers" && <VouchersPage user={user} />}
         {current === "sla" && <SlaPage />}
+        {current === "units" && <UnitsPage />}
       </main>
     </div>
   );

@@ -1,7 +1,23 @@
 import { io, type Socket } from "socket.io-client";
 
-export type Role = "admin" | "staff";
-export type User = { id: number; username: string; displayName: string; role: Role };
+export type Role = "superadmin" | "admin" | "staff";
+export type UnitRef = { id: number; name: string; code: string };
+export type User = { id: number; username: string; displayName: string; role: Role; /** null = Quản trị hệ thống */ unit: UnitRef | null };
+
+export type UnitAdmin = { id: number; username: string; displayName: string; active: boolean; createdAt: number };
+export type Unit = {
+  id: number;
+  code: string;
+  name: string;
+  active: boolean;
+  note: string | null;
+  createdAt: number;
+  userCount: number;
+  adminCount: number;
+  zaloAccountCount: number;
+  connectedCount: number;
+  admins?: UnitAdmin[];
+};
 
 export type Assignee = { id: number; name: string };
 export type Conversation = {

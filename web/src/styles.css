@@ -123,6 +123,17 @@ a { color: var(--brand); }
 .rail-user small { font-size: 11px; color: #94a3b8; }
 .rail-toggle { margin-top: 4px; border-top: 1px solid rgb(255 255 255 / 8%); border-radius: 0 0 8px 8px; }
 .rail-spacer { flex: 1; }
+/* Đơn vị đang dùng (hoặc vai trò Quản trị hệ thống), ngay dưới logo */
+.rail-unit { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px 7px; margin: -4px 0 8px; border-radius: 8px; background: rgb(255 255 255 / 4%); border: 1px solid rgb(22 177 181 / 22%); }
+.rail-unit-badge {
+  width: 30px; height: 30px; flex: none; display: grid; place-items: center; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: #fff;
+  background: rgb(22 177 181 / 22%); clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+}
+.rail-unit.is-system .rail-unit-badge { background: rgb(93 187 70 / 28%); }
+.rail-unit-name { display: grid; line-height: 1.25; }
+.rail-unit-name small { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--zps-teal); }
+.rail-unit.is-system .rail-unit-name small { color: var(--zps-green); }
+.rail-unit-name b { font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; }
 
 /* Tooltip khi menu thu gọn */
 .rail:not(.expanded) [data-tip]::after {
@@ -266,6 +277,19 @@ a { color: var(--brand); }
 .login-logo { width: 150px; height: auto; display: block; margin-bottom: 4px; }
 .login-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--brand); }
 @media (prefers-color-scheme: dark) { .login-logo { content: url("/brand/zps-mark-white.png"); } }
+.login-card label small { font-weight: 400; font-size: 12px; line-height: 1.4; }
+
+/* ---------- Quản trị hệ thống: đơn vị ---------- */
+.unit-code { font-family: var(--mono); font-size: 12.5px; padding: 2px 7px; border-radius: 6px; background: var(--brand-soft); color: var(--brand); }
+.unit-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); }
+.unit-link code { font-family: var(--mono); font-size: 12px; word-break: break-all; flex: 1; min-width: 200px; }
+.form-group { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; margin: 0; display: grid; gap: 12px; }
+.form-group legend { padding: 0 6px; font-weight: 600; color: var(--heading); font-size: 13px; }
+.form label small { font-weight: 400; font-size: 12px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 22px 0 4px; padding-top: 16px; border-top: 1px solid var(--line); }
+.section-head h4 { margin: 0; color: var(--heading); }
+.empty-state { padding: 28px; text-align: center; }
+
 
 /* ---------- Toast ---------- */
 .toasts { position: fixed; bottom: 16px; right: 16px; display: grid; gap: 8px; z-index: 100; }

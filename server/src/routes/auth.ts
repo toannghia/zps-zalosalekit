@@ -54,12 +54,18 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps) {
       const sys = (await db.prepare(`SELECT ${cols} ${from} WHERE u.unit_id IS NULL AND lower(u.username) = lower(?)`).get(username)) as LoginRow | undefined;
       if (sys) return sys;
       const units = (await db.prepare("SELECT id FROM units LIMIT 2").all()) as { id: number }[];
+      if (units.length > 1) return "NEED_UNIT" as const;
       if (units.length !== 1) return undefined;
       return (await db.prepare(`SELECT ${cols} ${from} WHERE u.unit_id = ? AND lower(u.username) = lower(?)`).get(units[0]!.id, username)) as
         | LoginRow
         | undefined;
     });
+    if (u === "NEED_UNIT") {
+      recordFail(key);
+      throw new HttpError(401, "Nhập mã đơn vị của bạn (hỏi quản trị viên cửa hàng) rồi đăng nhập lại");
+    }
     if (!u || !verifyPassword(password, u.password_hash)) {
+
       recordFail(key);
       throw new HttpError(401, unitCode ? "Sai mã đơn vị, tên đăng nhập hoặc mật khẩu" : "Sai tên đăng nhập hoặc mật khẩu");
     }
