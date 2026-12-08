@@ -159,7 +159,7 @@ try {
     for (const w of warnings) console.log(`  ! ${w}`);
     const admins = (await db.prepare("SELECT username FROM users WHERE role = 'admin' AND active = 1 ORDER BY id").all()) as { username: string }[];
     console.log(`\nQuản trị viên đơn vị: ${admins.map((a) => a.username).join(", ") || "(chưa có)"}`);
-    console.log(`Đăng nhập: mã đơn vị "${code}" + tên đăng nhập + mật khẩu cũ (chỉ có một đơn vị thì không cần nhập mã).`);
+    console.log(`Đăng nhập: tên đăng nhập + mật khẩu cũ (hệ thống tự vào đơn vị "${code}").`);
     console.log('Tạo tài khoản Quản trị hệ thống:  pnpm create-admin <tên_đăng_nhập> "<Tên hiển thị>"\n');
   });
 } catch (e) {

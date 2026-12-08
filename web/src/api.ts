@@ -132,9 +132,12 @@ export function setToken(t: string | null) {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Mã lỗi máy chủ gửi kèm (VD "NEED_UNIT"). */
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -152,7 +155,8 @@ export async function api<T>(method: string, url: string, body?: unknown): Promi
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && url !== "/auth/login") onUnauthorized();
-    throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? `Lỗi ${res.status}`);
+    const d = data as { error?: string; code?: string } | null;
+    throw new ApiError(res.status, d?.error ?? `Lỗi ${res.status}`, d?.code);
   }
   return data as T;
 }

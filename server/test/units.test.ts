@@ -92,9 +92,23 @@ describe("Nhiều đơn vị: dữ liệu tách biệt", () => {
     assert.equal((await call("root", "GET", "/api/conversations")).status, 403);
   });
 
-  it("đăng nhập không có mã đơn vị khi có nhiều đơn vị thì bị từ chối", async () => {
-    assert.equal((await login("quanly", "password123")).status, 401);
+  it("đăng nhập không cần mã đơn vị: tự vào đúng đơn vị theo tên đăng nhập + mật khẩu", async () => {
+    // Cùng tên đăng nhập ở hai đơn vị, khác mật khẩu → mỗi người vào đúng đơn vị của mình
+    assert.equal((await call("a", "POST", "/api/staff", { username: "thu.ngan", displayName: "Thu ngân A", password: "mat-khau-a1" })).status, 200);
+    assert.equal((await call("b", "POST", "/api/staff", { username: "thu.ngan", displayName: "Thu ngân B", password: "mat-khau-b2" })).status, 200);
+    const la = await login("thu.ngan", "mat-khau-a1");
+    assert.equal(la.status, 200, JSON.stringify(la.json));
+    assert.equal(la.json.user.unit.code, "spa-a");
+    const lb = await login("THU.NGAN", "mat-khau-b2");
+    assert.equal(lb.json.user.unit.code, "spa-b");
+    assert.equal((await login("thu.ngan", "sai-mat-khau")).status, 401);
+
+    // Trùng cả tên lẫn mật khẩu ở hai đơn vị → yêu cầu mã đơn vị
+    const amb = await login("quanly", "password123");
+    assert.equal(amb.status, 409);
+    assert.equal(amb.json.code, "NEED_UNIT");
     assert.equal((await login("quanly", "password123", "spa-x")).status, 401);
+    assert.equal((await login("quanly", "password123", "spa-b")).json.user.unit.code, "spa-b");
   });
 
   it("quản trị đơn vị B không thấy hội thoại, số Zalo, nhân viên, dịch vụ, từ khoá của A", async () => {
@@ -104,11 +118,9 @@ describe("Nhiều đơn vị: dữ liệu tách biệt", () => {
     assert.equal((await call("b", "POST", `/api/conversations/${convA}/messages`, { text: "xin chào" })).status, 404);
     assert.equal((await call("b", "GET", "/api/zalo-accounts")).json.length, 0);
     assert.equal((await call("b", "POST", `/api/zalo-accounts/${accountA}/disconnect`)).status, 404);
-    const staffB = (await call("b", "GET", "/api/staff")).json as { username: string }[];
-    assert.deepEqual(
-      staffB.map((s) => s.username),
-      ["quanly"],
-    );
+    const staffB = (await call("b", "GET", "/api/staff")).json as { id: number; displayName: string }[];
+    assert.equal(staffB.some((s) => s.id === staffA), false, "không thấy nhân viên của A");
+    assert.equal(staffB.some((s) => / A$/.test(s.displayName)), false);
     assert.equal((await call("b", "PATCH", `/api/staff/${staffA}`, { active: false })).status, 404);
     assert.equal((await call("b", "GET", "/api/care/services")).json.length, 0);
     assert.equal((await call("b", "GET", "/api/keywords")).json.length, 0);

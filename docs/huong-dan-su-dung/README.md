@@ -58,7 +58,7 @@ ZPS SaleKit giúp **cả đội cùng chăm sóc khách hàng qua các số Zalo
 | Khái niệm | Ý nghĩa |
 |---|---|
 | **Đơn vị** | Một cửa hàng hoặc chuỗi cửa hàng dùng hệ thống. Một đơn vị có nhiều chi nhánh, **mỗi chi nhánh là một số Zalo**. Dữ liệu của mỗi đơn vị (nhân viên, số Zalo, khách, tin nhắn, kịch bản, mã ưu đãi…) **tách biệt hoàn toàn** với đơn vị khác. |
-| **Mã đơn vị** | Mã ngắn của đơn vị, VD `spa-hoa-mai`, nhập ở màn hình đăng nhập. |
+| **Mã đơn vị** | Mã ngắn của đơn vị, VD `spa-hoa-mai`. Thường **không cần nhập** khi đăng nhập; chỉ dùng trong trường hợp hiếm ở mục 3. |
 | **Quản trị hệ thống** | Người vận hành hệ thống (đơn vị cung cấp dịch vụ). Tạo, sửa, khoá đơn vị và tạo quản trị viên đầu tiên cho mỗi đơn vị. **Không** xem khách hay tin nhắn của đơn vị nào. |
 | **Quản trị viên** | Chủ shop hoặc quản lý **của một đơn vị**. Thấy và làm được mọi thứ trong đơn vị mình: liên kết Zalo, tạo nhân viên, phân quyền. |
 | **Nhân viên** | Người trực chat (sale, kỹ thuật viên, lễ tân…). Chỉ thấy những gì được cấp quyền. |
@@ -81,14 +81,13 @@ ZPS SaleKit giúp **cả đội cùng chăm sóc khách hàng qua các số Zalo
 
 ## 3. Đăng nhập
 
-Mở địa chỉ hệ thống do quản trị viên cung cấp, nhập **mã đơn vị**, **tên đăng nhập** và **mật khẩu** rồi bấm **Đăng nhập**.
+Mở địa chỉ hệ thống do quản trị viên cung cấp, nhập **tên đăng nhập** và **mật khẩu** rồi bấm **Đăng nhập**. Hệ thống tự đưa bạn vào đúng cửa hàng (đơn vị) của tài khoản.
 
 ![Màn hình đăng nhập](images/01-dang-nhap.png)
 
-- **Mã đơn vị** do quản trị viên cửa hàng cung cấp (VD `spa-hoa-mai`). Trình duyệt nhớ mã cho lần sau. Nếu được gửi link dạng `https://…/?don-vi=spa-hoa-mai` thì mã đã được điền sẵn.
-- Hai cửa hàng khác nhau có thể có nhân viên **trùng tên đăng nhập**; mã đơn vị cho biết bạn thuộc cửa hàng nào.
-- Hệ thống chỉ có một đơn vị (bản cài cho riêng một cửa hàng): có thể bỏ trống mã đơn vị.
-- **Quản trị hệ thống** để trống ô mã đơn vị.
+- Hai cửa hàng khác nhau có thể có nhân viên **trùng tên đăng nhập**; hệ thống phân biệt bằng mật khẩu.
+- Chỉ khi hai cửa hàng trùng **cả tên đăng nhập lẫn mật khẩu**, màn hình đăng nhập mới hiện thêm ô **Mã đơn vị** (VD `spa-hoa-mai`, hỏi quản trị viên cửa hàng). Nên đổi sang mật khẩu riêng để lần sau không phải nhập mã.
+- Link dạng `https://…/?don-vi=spa-hoa-mai` mở sẵn ô mã đơn vị đã điền mã.
 - Đơn vị đang bị khoá thì không đăng nhập được: liên hệ Quản trị hệ thống.
 
 > Nhập sai mật khẩu quá 10 lần thì tài khoản bị tạm chặn đăng nhập 15 phút.
@@ -595,8 +594,8 @@ Nhân viên mới chỉ cần đưa vào đúng phòng ban là dùng được ng
 
 ## 7. Câu hỏi thường gặp và xử lý sự cố
 
-**Đăng nhập báo "Nhập mã đơn vị của bạn"?**
-Hệ thống phục vụ nhiều cửa hàng, cần biết bạn thuộc cửa hàng nào. Hỏi quản trị viên cửa hàng **mã đơn vị** (hoặc link đăng nhập có sẵn mã) rồi nhập vào ô **Mã đơn vị**.
+**Màn hình đăng nhập hiện thêm ô "Mã đơn vị"?**
+Tên đăng nhập và mật khẩu của bạn trùng với một tài khoản ở cửa hàng khác, nên hệ thống cần biết bạn thuộc cửa hàng nào. Hỏi quản trị viên cửa hàng **mã đơn vị** rồi nhập vào ô đó. Sau khi vào được, đổi mật khẩu khác để lần sau không phải nhập mã.
 
 **Bỏ một quyền riêng nhưng nhân viên vẫn còn quyền đó?**
 Quyền có thể đến từ phòng ban của họ. Mở **Phân quyền** của nhân viên: dòng màu xanh lá trong ô số Zalo cho biết quyền nào đến từ phòng ban nào. Bỏ người đó khỏi phòng ban, hoặc sửa quyền của phòng ban.

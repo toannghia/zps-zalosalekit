@@ -4,9 +4,12 @@ import type { Role, Viewer } from "./permissions.ts";
 
 export class HttpError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Mã lỗi cho client xử lý (VD "NEED_UNIT"), gửi kèm trong trường `code`. */
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -84,7 +87,7 @@ export function requireSuperAdmin(req: FastifyRequest): SessionUser {
 }
 
 export function sendError(reply: FastifyReply, err: unknown) {
-  if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message });
+  if (err instanceof HttpError) return reply.code(err.status).send(err.code ? { error: err.message, code: err.code } : { error: err.message });
   const e = err as { statusCode?: number; message?: string; code?: string };
   // Lỗi ràng buộc của PostgreSQL: dữ liệu tham chiếu không hợp lệ / khác đơn vị, hoặc trùng
   if (e?.code === "23503" || e?.code === "23514") return reply.code(400).send({ error: "Dữ liệu tham chiếu không hợp lệ hoặc không thuộc đơn vị của bạn" });

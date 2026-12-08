@@ -68,7 +68,7 @@ Không có tài khoản mặc định. Tạo tài khoản **Quản trị hệ th
 docker compose exec app node server/src/cli/createAdmin.ts root "Quản trị hệ thống"
 ```
 
-Mở `https://<DOMAIN>`, để trống ô **Mã đơn vị**, đăng nhập bằng `root`. Vào trang **Đơn vị → + Tạo đơn vị**: nhập tên, mã đơn vị (VD `spa-hoa-mai`) và tài khoản quản trị viên đầu tiên của đơn vị. Giao cho chủ cửa hàng **mã đơn vị, tên đăng nhập và mật khẩu** qua kênh riêng (không gửi trong tài liệu hay nhóm chat chung); có thể gửi kèm link đăng nhập điền sẵn mã: `https://<DOMAIN>/?don-vi=spa-hoa-mai` (nút **Chép link** trong chi tiết đơn vị).
+Mở `https://<DOMAIN>`, đăng nhập bằng `root`. Vào trang **Đơn vị → + Tạo đơn vị**: nhập tên, mã đơn vị (VD `spa-hoa-mai`) và tài khoản quản trị viên đầu tiên của đơn vị. Giao cho chủ cửa hàng **tên đăng nhập và mật khẩu** qua kênh riêng (không gửi trong tài liệu hay nhóm chat chung). Khi đăng nhập, hệ thống tự tìm đúng đơn vị theo tên đăng nhập + mật khẩu; chỉ khi hai đơn vị trùng cả hai thì mới hỏi thêm **mã đơn vị** (link `https://<DOMAIN>/?don-vi=spa-hoa-mai`, nút **Chép link** trong chi tiết đơn vị, điền sẵn mã).
 
 **Quên mật khẩu:**
 
@@ -133,7 +133,7 @@ docker compose restart app                        # kết nối lại các số 
 docker compose exec app node server/src/cli/createAdmin.ts root "Quản trị hệ thống"
 ```
 
-Lệnh in số dòng đã chuyển của từng bảng và tên quản trị viên đơn vị. Khi chỉ có một đơn vị, mọi người đăng nhập như cũ (không cần nhập mã đơn vị); khi đã thêm đơn vị khác, người của đơn vị cũ nhập mã `don-vi-1` (đổi được trên trang **Đơn vị**).
+Lệnh in số dòng đã chuyển của từng bảng và tên quản trị viên đơn vị. Mọi người đăng nhập như cũ bằng tên đăng nhập + mật khẩu, không cần nhập mã đơn vị (mã `don-vi-1` chỉ dùng khi trùng cả tên đăng nhập lẫn mật khẩu với đơn vị khác; đổi được trên trang **Đơn vị**).
 
 Chạy trực tiếp không qua Docker: `pnpm migrate-sqlite data/salekit.db --code don-vi-1 --name "Đơn vị #1"` (đọc `DATABASE_URL` trong `.env`).
 

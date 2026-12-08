@@ -141,7 +141,7 @@ function CreateUnitDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
     setError(null);
     try {
       const u = await api<Unit>("POST", "/admin/units", f);
-      toast(`Đã tạo ${u.name}. Gửi cho quản trị viên: mã đơn vị “${u.code}”, tên đăng nhập và mật khẩu.`);
+      toast(`Đã tạo ${u.name}. Gửi cho quản trị viên tên đăng nhập và mật khẩu (đăng nhập tự vào đúng đơn vị).`);
       onDone();
       onClose();
     } catch (err) {
@@ -164,7 +164,7 @@ function CreateUnitDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
           />
         </label>
         <label>
-          Mã đơn vị (dùng khi đăng nhập)
+          Mã đơn vị
           <input
             value={f.code}
             onChange={(e) => {
@@ -251,7 +251,7 @@ function UnitDialog({ id, onClose, onChanged }: { id: number; onClose: () => voi
     e.preventDefault();
     if (!unit) return;
     setError(null);
-    if (f.code !== unit.code && !window.confirm(`Đổi mã đơn vị thành “${f.code}”? Mọi người của đơn vị phải nhập mã mới khi đăng nhập.`)) return;
+    if (f.code !== unit.code && !window.confirm(`Đổi mã đơn vị thành “${f.code}”? Link đăng nhập có mã cũ sẽ không dùng được nữa.`)) return;
     try {
       await api("PATCH", `/admin/units/${id}`, f);
       toast("Đã lưu");

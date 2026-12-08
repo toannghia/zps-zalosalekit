@@ -29,10 +29,11 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps) {
   const { db, tokens } = deps;
 
   /**
-   * Đăng nhập. Tên đăng nhập là duy nhất TRONG một đơn vị, nên người dùng đơn vị nhập kèm mã đơn vị.
-   *  - Có mã đơn vị: tìm người dùng trong đơn vị đó.
-   *  - Không có mã đơn vị: tìm tài khoản quản trị hệ thống; nếu không có và hệ thống chỉ có MỘT đơn vị
-   *    thì tìm trong đơn vị đó (bản cài một doanh nghiệp đăng nhập như trước, không cần mã).
+   * Đăng nhập. Tên đăng nhập là duy nhất TRONG một đơn vị.
+   *  - Có mã đơn vị (link ?don-vi=…): tìm người dùng trong đơn vị đó.
+   *  - Không có mã: tìm mọi tài khoản trùng tên đăng nhập (quản trị hệ thống + mọi đơn vị) và chọn tài khoản
+   *    có mật khẩu đúng, nên người dùng tự vào đúng đơn vị của mình mà không phải nhập mã.
+   *    Chỉ khi hai đơn vị có cùng tên đăng nhập VÀ cùng mật khẩu mới phải nhập mã đơn vị (trả code NEED_UNIT).
    */
   app.post("/auth/login", async (req) => {
     const b = body(req);
@@ -42,30 +43,21 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps) {
     const key = `${unitCode}|${username.toLowerCase()}|${req.ip}`;
     if (tooMany(key)) throw new HttpError(429, "Sai quá nhiều lần, thử lại sau 15 phút");
 
-    const u = await runAsSystem(async () => {
+    const candidates = await runAsSystem(async () => {
       const cols = `u.id, u.unit_id, u.username, u.display_name, u.role, u.active, u.password_hash, u.token_version,
                     n.active AS unit_active, n.name AS unit_name, n.code AS unit_code`;
       const from = "FROM users u LEFT JOIN units n ON n.id = u.unit_id";
       if (unitCode) {
-        return (await db.prepare(`SELECT ${cols} ${from} WHERE lower(n.code) = ? AND lower(u.username) = lower(?)`).get(unitCode, username)) as
-          | LoginRow
-          | undefined;
+        return (await db.prepare(`SELECT ${cols} ${from} WHERE lower(n.code) = ? AND lower(u.username) = lower(?)`).all(unitCode, username)) as LoginRow[];
       }
-      const sys = (await db.prepare(`SELECT ${cols} ${from} WHERE u.unit_id IS NULL AND lower(u.username) = lower(?)`).get(username)) as LoginRow | undefined;
-      if (sys) return sys;
-      const units = (await db.prepare("SELECT id FROM units LIMIT 2").all()) as { id: number }[];
-      if (units.length > 1) return "NEED_UNIT" as const;
-      if (units.length !== 1) return undefined;
-      return (await db.prepare(`SELECT ${cols} ${from} WHERE u.unit_id = ? AND lower(u.username) = lower(?)`).get(units[0]!.id, username)) as
-        | LoginRow
-        | undefined;
+      return (await db.prepare(`SELECT ${cols} ${from} WHERE lower(u.username) = lower(?) ORDER BY u.id`).all(username)) as LoginRow[];
     });
-    if (u === "NEED_UNIT") {
-      recordFail(key);
-      throw new HttpError(401, "Nhập mã đơn vị của bạn (hỏi quản trị viên cửa hàng) rồi đăng nhập lại");
+    const matches = candidates.filter((c) => verifyPassword(password, c.password_hash));
+    if (matches.length > 1) {
+      throw new HttpError(409, "Tên đăng nhập này có ở nhiều đơn vị. Nhập mã đơn vị (hỏi quản trị viên cửa hàng) rồi đăng nhập lại", "NEED_UNIT");
     }
-    if (!u || !verifyPassword(password, u.password_hash)) {
-
+    const u = matches[0];
+    if (!u) {
       recordFail(key);
       throw new HttpError(401, unitCode ? "Sai mã đơn vị, tên đăng nhập hoặc mật khẩu" : "Sai tên đăng nhập hoặc mật khẩu");
     }

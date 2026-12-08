@@ -1,22 +1,17 @@
 import { useRef, useState, type FormEvent } from "react";
-import { api, setToken, type User } from "../api.ts";
+import { api, ApiError, setToken, type User } from "../api.ts";
 import { errText } from "../components/ui.tsx";
 
-const UNIT_KEY = "zps.unit-code";
+/** Mã đơn vị trong link đăng nhập (?don-vi=ma-don-vi), nếu có. */
+const unitCodeFromUrl = () => (new URLSearchParams(location.search).get("don-vi") ?? "").trim().toLowerCase();
 
-/** Mã đơn vị: lấy từ link (?don-vi=ma-don-vi) nếu có, không thì lần đăng nhập trước trên máy này. */
-function initialUnitCode(): string {
-  const fromUrl = new URLSearchParams(location.search).get("don-vi");
-  if (fromUrl) return fromUrl.trim().toLowerCase();
-  try {
-    return localStorage.getItem(UNIT_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
+/**
+ * Đăng nhập bằng tên đăng nhập + mật khẩu; máy chủ tự tìm đúng đơn vị (công ty) của tài khoản.
+ * Ô "Mã đơn vị" chỉ hiện khi máy chủ cần (hai đơn vị trùng cả tên đăng nhập lẫn mật khẩu) hoặc mở từ link có sẵn mã.
+ */
 export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
-  const [unitCode, setUnitCode] = useState(initialUnitCode);
+  const [unitCode, setUnitCode] = useState(unitCodeFromUrl);
+  const [askUnit, setAskUnit] = useState(() => !!unitCodeFromUrl());
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,21 +23,16 @@ export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
     setBusy(true);
     setError(null);
     try {
-      const code = unitCode.trim().toLowerCase();
+      const code = askUnit ? unitCode.trim().toLowerCase() : "";
       const r = await api<{ token: string; user: User }>("POST", "/auth/login", { username, password, ...(code ? { unitCode: code } : {}) });
-      try {
-        // Nhớ mã đơn vị cho lần sau (Quản trị hệ thống không thuộc đơn vị nào: giữ nguyên ô trống)
-        if (r.user.unit) localStorage.setItem(UNIT_KEY, r.user.unit.code);
-        else if (!code) localStorage.removeItem(UNIT_KEY);
-      } catch {
-        /* bỏ qua */
-      }
       setToken(r.token);
       onLogin(r.user);
     } catch (err) {
-      const msg = errText(err);
-      setError(msg);
-      if (/mã đơn vị/i.test(msg)) unitRef.current?.focus();
+      setError(errText(err));
+      if (err instanceof ApiError && err.code === "NEED_UNIT") {
+        setAskUnit(true);
+        setTimeout(() => unitRef.current?.focus(), 0);
+      }
     } finally {
       setBusy(false);
     }
@@ -56,20 +46,6 @@ export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
         <h1>Đăng nhập</h1>
         <p className="muted">Chăm sóc khách hàng qua Zalo cho cả đội</p>
         <label>
-          Mã đơn vị
-          <input
-            ref={unitRef}
-            value={unitCode}
-            onChange={(e) => setUnitCode(e.target.value)}
-            placeholder="VD: spa-hoa-mai"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            autoComplete="organization"
-          />
-          <small className="muted">Quản trị viên cửa hàng cung cấp mã này. Bỏ trống nếu bạn là Quản trị hệ thống.</small>
-        </label>
-        <label>
           Tên đăng nhập
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required />
         </label>
@@ -77,6 +53,23 @@ export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
           Mật khẩu
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
         </label>
+        {askUnit && (
+          <label>
+            Mã đơn vị
+            <input
+              ref={unitRef}
+              value={unitCode}
+              onChange={(e) => setUnitCode(e.target.value)}
+              placeholder="VD: spa-hoa-mai"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoComplete="organization"
+              required
+            />
+            <small className="muted">Quản trị viên cửa hàng cung cấp mã này.</small>
+          </label>
+        )}
         {error && <div className="form-error">{error}</div>}
         <button className="btn btn-primary btn-block" disabled={busy}>
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
