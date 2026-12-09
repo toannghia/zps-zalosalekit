@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Chăm sóc tự động">
+  <defs>
+    <linearGradient id="face" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#1D5B73"/>
+      <stop offset="1" stop-color="#112943"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#64F0E5"/>
+      <stop offset="1" stop-color="#2D8F9F"/>
+    </linearGradient>
+  </defs>
+  <path d="M29.6 3.8Q32 2.45 34.4 3.8L55.5 15.9Q58 17.3 58 20.2v23.6q0 2.9-2.5 4.3L34.4 60.2q-2.4 1.35-4.8 0L8.5 48.1Q6 46.7 6 43.8V20.2q0-2.9 2.5-4.3Z" fill="url(#face)" stroke="url(#rim)" stroke-width="2"/>
+  <path d="M10.5 20.5 32 8l21.5 12.5" fill="none" stroke="#A4FCF0" stroke-width=".9" stroke-linecap="round" opacity=".24"/>
+  <g>
+<path fill="none" stroke="#68E8DA" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" d="M16 33a16 16 0 0 1 25.5-12.8l3.5 2.5m.1-6v6.2h-6.2M48 32a16 16 0 0 1-25.5 12.8L19 42.3m-.1 6v-6.2h6.2"/>
+<path fill="#F1FCFF" d="M32 41.8c-2.6-1.7-10.2-6-10.2-11.4 0-3.25 2.5-5.75 5.55-5.75 2.1 0 3.6 1 4.65 2.48 1.05-1.48 2.55-2.48 4.65-2.48 3.05 0 5.55 2.5 5.55 5.75 0 5.4-7.6 9.7-10.2 11.4Z"/>
+<path fill="none" stroke="#15364F" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" d="M25.6 32.8H29l1.8-2.7 2.2 4.5 1.55-1.8h3.9"/>
+  </g>
+</svg>

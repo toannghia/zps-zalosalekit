@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Số Zalo">
+  <defs>
+    <linearGradient id="face" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#1D5B73"/>
+      <stop offset="1" stop-color="#112943"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#64F0E5"/>
+      <stop offset="1" stop-color="#2D8F9F"/>
+    </linearGradient>
+  </defs>
+  <path d="M29.6 3.8Q32 2.45 34.4 3.8L55.5 15.9Q58 17.3 58 20.2v23.6q0 2.9-2.5 4.3L34.4 60.2q-2.4 1.35-4.8 0L8.5 48.1Q6 46.7 6 43.8V20.2q0-2.9 2.5-4.3Z" fill="url(#face)" stroke="url(#rim)" stroke-width="2"/>
+  <path d="M10.5 20.5 32 8l21.5 12.5" fill="none" stroke="#A4FCF0" stroke-width=".9" stroke-linecap="round" opacity=".24"/>
+  <g>
+<rect x="19" y="16" width="21" height="32" rx="5" fill="#F1FCFF"/>
+<rect x="22.5" y="20" width="14" height="21" rx="2" fill="#15364F"/>
+<path stroke="#15364F" stroke-width="1.8" stroke-linecap="round" d="M28 44.5h3"/>
+<path fill="#68E8DA" stroke="#15364F" stroke-width="1.6" stroke-linejoin="round" d="M34 23h9a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4h-4l-5 4v-4a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4Z"/>
+<path stroke="#15364F" stroke-width="1.7" stroke-linecap="round" d="M35 29.5h7"/>
+  </g>
+</svg>

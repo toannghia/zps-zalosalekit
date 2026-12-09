@@ -120,6 +120,18 @@ a { color: var(--brand); }
 .rail-btn:hover { color: #ffffff; background: rgb(255 255 255 / 5%); }
 .rail-btn:focus-visible { outline: 2px solid var(--zps-teal); outline-offset: 1px; }
 .rail-btn .nav-icon { display: block; flex: none; }
+/* Icon menu dạng ảnh (thiết kế mới): hai bản chồng lên nhau, mục đang chọn hiện bản xanh ngọc */
+.nav-img { position: relative; display: block; flex: none; width: 30px; height: 30px; }
+.nav-img img { position: absolute; inset: -1px; width: 32px; height: 32px; transition: opacity .15s, filter .15s; user-select: none; }
+.nav-img .ni-selected { opacity: 0; }
+.active > .nav-img .ni-selected, .active .m-tab-icon .nav-img .ni-selected, .page-title .nav-img .ni-selected { opacity: 1; }
+.active > .nav-img .ni-default, .active .m-tab-icon .nav-img .ni-default, .page-title .nav-img .ni-default { opacity: 0; }
+.rail-btn:hover .nav-img .ni-default { filter: brightness(1.25); }
+/* Icon chưa có bản thiết kế mới (Nhắc nhở, Giao diện, Quản lý, Cá nhân…): tô khối lục giác cùng tông với bộ mới */
+.rail-btn svg.nav-icon .hex, .m-tab svg.nav-icon .hex { fill: #22385a; stroke: #6888ac; stroke-opacity: 1; }
+.rail-btn svg.nav-icon g, .m-tab svg.nav-icon g { color: #e2eeff; }
+.rail-btn.active svg.nav-icon .hex, .m-tab.active svg.nav-icon .hex { fill: #174a63; stroke: #64f0e5; }
+.rail-btn.active svg.nav-icon g, .m-tab.active svg.nav-icon g { color: #f1fcff; }
 .rail-btn .hex { stroke-opacity: .45; transition: fill .15s, stroke .15s; }
 .rail-btn:hover .hex { stroke-opacity: .8; }
 .rail-btn.active { color: #ffffff; }
@@ -573,6 +585,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
   }
   .m-tab-icon { position: relative; display: grid; }
   .m-tab .nav-icon { width: 28px; height: 28px; }
+  .m-tab .nav-img img { width: 30px; height: 30px; }
   .m-tab .hex { stroke-opacity: 0; transition: fill .15s, stroke .15s; }
   .m-tab.active { color: var(--brand); font-weight: 600; }
   .m-tab.active .hex { stroke: var(--zps-teal); stroke-opacity: 1; fill: rgb(22 177 181 / 14%); }

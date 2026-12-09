@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Nhân viên &amp; phân quyền">
+  <defs>
+    <linearGradient id="face" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#1D5B73"/>
+      <stop offset="1" stop-color="#112943"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#64F0E5"/>
+      <stop offset="1" stop-color="#2D8F9F"/>
+    </linearGradient>
+  </defs>
+  <path d="M29.6 3.8Q32 2.45 34.4 3.8L55.5 15.9Q58 17.3 58 20.2v23.6q0 2.9-2.5 4.3L34.4 60.2q-2.4 1.35-4.8 0L8.5 48.1Q6 46.7 6 43.8V20.2q0-2.9 2.5-4.3Z" fill="url(#face)" stroke="url(#rim)" stroke-width="2"/>
+  <path d="M10.5 20.5 32 8l21.5 12.5" fill="none" stroke="#A4FCF0" stroke-width=".9" stroke-linecap="round" opacity=".24"/>
+  <g>
+<circle cx="36" cy="23.5" r="5" fill="#68E8DA"/>
+<circle cx="25" cy="24" r="5.6" fill="#F1FCFF" stroke="#15364F" stroke-width="1.1"/>
+<path fill="#68E8DA" d="M29 36a8.2 8.2 0 0 1 16.1 2.3V41H29Z"/>
+<path fill="#F1FCFF" stroke="#15364F" stroke-width="1.3" d="M15.5 39.7a9.5 9.5 0 0 1 19 0V43H15.5Z"/>
+<path fill="#F1FCFF" stroke="#15364F" stroke-width="1.6" stroke-linejoin="round" d="m41.5 33 7 2.8v4.3c0 4.4-4.3 7.3-7 8.4-2.7-1.1-7-4-7-8.4v-4.3Z"/>
+<path stroke="#15364F" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m39 40.6 1.7 1.7 3.5-3.5"/>
+  </g>
+</svg>
