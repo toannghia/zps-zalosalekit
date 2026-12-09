@@ -81,8 +81,14 @@ export type Conversation = {
   waitingSince: number | null;
   assignees: Assignee[];
   perms: { canSend: boolean; canAssign: boolean; canSeePhone: boolean; canManageGroup: boolean; isAssignee: boolean };
+  /** Thẻ phân loại (mã trong server/src/convLabels.ts), dùng chung cả đội. */
+  label: string | null;
   /** Người xem đã ghim hội thoại lên đầu (chỉ có trong danh sách). */
   pinned?: boolean;
+  /** Người xem đã tắt thông báo tới lúc này (chỉ có trong danh sách). */
+  mutedUntil?: number | null;
+  /** Người xem đã ẩn trò chuyện (chỉ hiện khi tìm theo tên). */
+  hidden?: boolean;
 };
 
 export type Message = {

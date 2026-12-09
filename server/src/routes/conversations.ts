@@ -5,6 +5,7 @@ import { HttpError, bad, body, forbidden, intParam, me, notFound, str } from "..
 import { canChangeAssignee, conversationPerms, visibilitySql } from "../permissions.ts";
 import { MESSAGE_SELECT, conversationView, loadConversationFor, messageView, type ConversationRow, type MessageRow } from "../views.ts";
 import { findBannedKeyword } from "./keywords.ts";
+import { MUTE_FOREVER, isConvLabel } from "../convLabels.ts";
 
 const FILTERS = ["all", "unread", "unreplied", "mine", "unassigned"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -38,9 +39,17 @@ export async function conversationRoutes(app: FastifyInstance, deps: AppDeps) {
     if (filter === "unreplied") where.push("c.last_message_dir = 'in'");
     if (filter === "mine") where.push("EXISTS (SELECT 1 FROM conversation_assignees a WHERE a.conversation_id = c.id AND a.user_id = :uid)");
     if (filter === "unassigned") where.push("NOT EXISTS (SELECT 1 FROM conversation_assignees a WHERE a.conversation_id = c.id)");
+    if (q.label) {
+      if (!isConvLabel(q.label)) throw bad("Thẻ phân loại không hợp lệ");
+      where.push("c.label = :label");
+      params.label = q.label;
+    }
     if (q.q) {
       where.push("(c.name LIKE :q OR c.nickname LIKE :q" + (u.role === "admin" ? " OR c.phone LIKE :q" : "") + ")");
       params.q = `%${q.q.replace(/[%_]/g, "")}%`;
+    } else {
+      // Trò chuyện đã ẩn chỉ hiện lại khi tìm theo tên (như Zalo) hoặc khi khách nhắn tin mới
+      where.push("NOT EXISTS (SELECT 1 FROM conversation_prefs p WHERE p.conversation_id = c.id AND p.user_id = :uid AND p.hidden_at IS NOT NULL)");
     }
     if (q.before) {
       where.push("COALESCE(c.last_message_at, c.created_at) < :before");
@@ -67,8 +76,29 @@ export async function conversationRoutes(app: FastifyInstance, deps: AppDeps) {
         rows.push(...((await ps.all({ ...params, ...Object.fromEntries(missing.map((id, i) => [`pin${i}`, id])) })) as ConversationRow[]));
       }
     }
-    return Promise.all(rows.map(async (r) => ({ ...(await conversationView(db, r, await conversationPerms(db, u, r.id))), pinned: pinned.has(r.id) })));
+    const prefs = await prefsOf(u.id);
+    return Promise.all(
+      rows.map(async (r) => ({
+        ...(await conversationView(db, r, await conversationPerms(db, u, r.id))),
+        pinned: pinned.has(r.id),
+        mutedUntil: prefs.get(r.id)?.mutedUntil ?? null,
+        hidden: prefs.get(r.id)?.hidden ?? false,
+      })),
+    );
   });
+
+  /** Tắt thông báo / ẩn trò chuyện của một người (chỉ lấy dòng còn hiệu lực). */
+  const prefsOf = async (userId: number) => {
+    const rows = (await db
+      .prepare("SELECT conversation_id AS id, muted_until, hidden_at FROM conversation_prefs WHERE user_id = ? AND (muted_until > ? OR hidden_at IS NOT NULL)")
+      .all(userId, now())) as { id: number; muted_until: number | null; hidden_at: number | null }[];
+    return new Map(rows.map((r) => [Number(r.id), { mutedUntil: r.muted_until && r.muted_until > now() ? Number(r.muted_until) : null, hidden: r.hidden_at !== null }]));
+  };
+  const setPref = async (userId: number, id: number, col: "muted_until" | "hidden_at", value: number | null) => {
+    await db
+      .prepare(`INSERT INTO conversation_prefs (user_id, conversation_id, ${col}) VALUES (?, ?, ?) ON CONFLICT (user_id, conversation_id) DO UPDATE SET ${col} = EXCLUDED.${col}`)
+      .run(userId, id, value);
+  };
 
   app.get("/conversations/:id", async (req) => {
     const id = intParam((req.params as { id: string }).id);
@@ -99,6 +129,53 @@ export async function conversationRoutes(app: FastifyInstance, deps: AppDeps) {
     const { u } = await mustSee(req, id);
     await db.prepare("DELETE FROM conversation_pins WHERE user_id = ? AND conversation_id = ?").run(u.id, id);
     return { pinned: false };
+  });
+
+  /** Gán / bỏ thẻ phân loại (dùng chung cả đội, cần quyền nhắn trên hội thoại). */
+  app.put("/conversations/:id/label", async (req) => {
+    const id = intParam((req.params as { id: string }).id);
+    const { perms } = await mustSee(req, id);
+    if (!perms.canSend) throw forbidden("Bạn chỉ có quyền xem hội thoại này");
+    const label = body(req).label ?? null;
+    if (label !== null && !isConvLabel(label)) throw bad("Thẻ phân loại không hợp lệ");
+    await db.prepare("UPDATE conversations SET label = ? WHERE id = ?").run(label, id);
+    await manager.broadcastConversation(id);
+    return (await mustSee(req, id)).view;
+  });
+
+  /** Đánh dấu chưa đọc (như Zalo): hội thoại hiện lại số tin chưa đọc. */
+  app.post("/conversations/:id/unread", async (req) => {
+    const id = intParam((req.params as { id: string }).id);
+    await mustSee(req, id);
+    await db.prepare("UPDATE conversations SET unread_count = GREATEST(unread_count, 1) WHERE id = ?").run(id);
+    await manager.broadcastConversation(id);
+    return (await mustSee(req, id)).view;
+  });
+
+  /** Tắt thông báo tới một thời điểm (riêng người bấm). until = null để bật lại. */
+  app.put("/conversations/:id/mute", async (req) => {
+    const id = intParam((req.params as { id: string }).id);
+    const { u } = await mustSee(req, id);
+    const raw = body(req).until;
+    const until = raw === null || raw === undefined ? null : Number(raw);
+    if (until !== null && (!Number.isSafeInteger(until) || until <= now() || until > MUTE_FOREVER)) throw bad("Thời gian tắt thông báo không hợp lệ");
+    await setPref(u.id, id, "muted_until", until);
+    return { mutedUntil: until };
+  });
+
+  /** Ẩn trò chuyện khỏi danh sách (riêng người bấm); tự hiện lại khi khách nhắn tin mới. */
+  app.put("/conversations/:id/hidden", async (req) => {
+    const id = intParam((req.params as { id: string }).id);
+    const { u } = await mustSee(req, id);
+    await setPref(u.id, id, "hidden_at", now());
+    await db.prepare("DELETE FROM conversation_pins WHERE user_id = ? AND conversation_id = ?").run(u.id, id);
+    return { hidden: true };
+  });
+  app.delete("/conversations/:id/hidden", async (req) => {
+    const id = intParam((req.params as { id: string }).id);
+    const { u } = await mustSee(req, id);
+    await setPref(u.id, id, "hidden_at", null);
+    return { hidden: false };
   });
 
   /** Ảnh, video, tệp đã gửi/nhận trong hội thoại (mục Ảnh/Video, File của bảng thông tin). */

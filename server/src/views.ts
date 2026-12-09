@@ -19,6 +19,7 @@ export type ConversationRow = {
   birth_date?: string | null;
   care_opt_out_at?: number | null;
   waiting_since?: number | null;
+  label?: string | null;
   account_name?: string;
 };
 
@@ -71,6 +72,7 @@ export async function conversationView(db: DB, row: ConversationRow, perms: Conv
     birthDate: row.birth_date ?? null,
     careOptOut: !!row.care_opt_out_at,
     waitingSince: row.waiting_since ?? null,
+    label: row.label ?? null,
     assignees: await assigneesOf(db, row.id),
     perms: { canSend: perms.canSend, canAssign: perms.canAssign, canSeePhone: perms.canSeePhone, canManageGroup: perms.canManageGroup, isAssignee: perms.isAssignee },
   };

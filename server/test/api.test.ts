@@ -211,6 +211,53 @@ describe("Phân quyền chat Zalo", () => {
     assert.equal(v.length, 1);
   });
 
+  it("menu ⋯ của hội thoại: thẻ phân loại, đánh dấu chưa đọc, tắt thông báo, ẩn trò chuyện", async () => {
+    const all = await convsOf("boss");
+    const c1 = all.find((c) => c.name === "Nguyễn Văn An")!;
+    const c2 = all.find((c) => c.name === "Trần Thị Bình")!;
+    const conv = (who: string, id: number) => call(who, "GET", `/api/conversations/${id}`);
+
+    // Thẻ phân loại: dùng chung cả đội, lọc được
+    assert.equal((await call("boss", "PUT", `/api/conversations/${c2.id}/label`, { label: "khong-co" })).status, 400);
+    const lb = await call("boss", "PUT", `/api/conversations/${c2.id}/label`, { label: "tiem-nang" });
+    assert.equal(lb.status, 200);
+    assert.equal(lb.json.label, "tiem-nang");
+    assert.equal((await conv("letan", c2.id)).json.label, "tiem-nang", "người khác cũng thấy thẻ");
+    const byLabel = (await call("boss", "GET", "/api/conversations?label=tiem-nang")).json as { id: number }[];
+    assert.deepEqual(byLabel.map((c) => c.id), [c2.id]);
+    assert.equal((await call("boss", "PUT", `/api/conversations/${c2.id}/label`, { label: null })).json.label, null);
+
+    // Đánh dấu chưa đọc
+    await call("boss", "POST", `/api/conversations/${c2.id}/read`);
+    assert.equal((await call("boss", "POST", `/api/conversations/${c2.id}/unread`)).json.unreadCount, 1);
+
+    // Tắt thông báo: riêng người bấm; tin mới vẫn tới nhưng có cờ muted, người khác vẫn được báo
+    assert.equal((await call("boss", "PUT", `/api/conversations/${c1.id}/mute`, { until: Date.now() - 1000 })).status, 400);
+    const until = Date.now() + 3_600_000;
+    assert.equal((await call("boss", "PUT", `/api/conversations/${c1.id}/mute`, { until })).status, 200);
+    const listed = (await call("boss", "GET", "/api/conversations")).json as { id: number; mutedUntil: number | null }[];
+    assert.equal(listed.find((c) => c.id === c1.id)!.mutedUntil, until);
+    events.length = 0;
+    session.simulateIncoming("mock-c1", "Shop ơi còn lịch chiều không", "Nguyễn Văn An");
+    await manager.idle();
+    await sleep(5);
+    const newMsg = (uid: number) => events.find((e) => e.event === "message:new" && e.userId === uid)?.payload as { muted?: boolean } | undefined;
+    const bossId = (await call("boss", "GET", "/api/me")).json.id as number;
+    assert.equal(newMsg(bossId)?.muted, true, "boss đã tắt thông báo");
+    assert.ok(!newMsg(ids.sale!)?.muted, "sale không tắt nên vẫn được báo");
+    assert.equal((await call("boss", "PUT", `/api/conversations/${c1.id}/mute`, { until: null })).status, 200);
+
+    // Ẩn trò chuyện: mất khỏi danh sách, tìm theo tên thì thấy, khách nhắn mới thì hiện lại
+    assert.equal((await call("boss", "PUT", `/api/conversations/${c2.id}/hidden`)).status, 200);
+    assert.ok(!(await convsOf("boss")).some((c) => c.id === c2.id));
+    assert.ok((await convsOf("letan")).some((c) => c.id === c2.id), "chỉ ẩn với người bấm");
+    const found = (await call("boss", "GET", `/api/conversations?q=${encodeURIComponent("Bình")}`)).json as { id: number; hidden: boolean }[];
+    assert.equal(found.find((c) => c.id === c2.id)?.hidden, true);
+    session.simulateIncoming("mock-c2", "Mình hỏi thêm chút", "Trần Thị Bình");
+    await manager.idle();
+    assert.ok((await convsOf("boss")).some((c) => c.id === c2.id), "khách nhắn mới thì hiện lại");
+  });
+
   it("không có can_send thì chỉ xem, không gửi được", async () => {
     await call("boss", "PUT", `/api/staff/${ids.sale}/access`, {
       accounts: [{ zaloAccountId: accountId, canViewUnassigned: false, canSend: false, canSeePhone: false, canAssign: false }],

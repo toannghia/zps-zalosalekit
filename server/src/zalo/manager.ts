@@ -471,6 +471,8 @@ export class ZaloManager {
     if (conv.created) void this.inUnit(accountId, () => this.refreshPeer(conv.id, session, m.threadId, m.threadType)).catch(() => {});
     if (updated !== null) await this.broadcastMessage(conv.id, updated);
     if (inserted !== null) {
+      // Trò chuyện ai đó đã ẩn: khách nhắn mới thì hiện lại, để không sót khách
+      if (direction === "in") await this.db.prepare("UPDATE conversation_prefs SET hidden_at = NULL WHERE conversation_id = ? AND hidden_at IS NOT NULL").run(conv.id);
       if (direction === "in" && !isGroup) {
         await this.db.prepare("UPDATE conversations SET last_inbound_at = GREATEST(COALESCE(last_inbound_at, 0), ?) WHERE id = ?").run(m.ts, conv.id);
         try {
@@ -597,13 +599,20 @@ export class ZaloManager {
     const msg = (await this.db.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).get(messageId)) as MessageRow;
     // Tin cũ được lấy lại sau khi mất kết nối thì không báo.
     const notify = this.incomingNotifier && msg.direction === "in" && now() - msg.ts < INCOMING_NOTIFY_MAX_AGE_MS ? this.incomingNotifier : null;
+    // Người đã tắt thông báo hội thoại này: vẫn nhận tin realtime nhưng không kêu, không thông báo đẩy
+    const muted = new Set(
+      ((await this.db.prepare("SELECT user_id FROM conversation_prefs WHERE conversation_id = ? AND muted_until > ?").all(conversationId, now())) as { user_id: number }[]).map((r) =>
+        Number(r.user_id),
+      ),
+    );
     for (const uid of await audienceFor(this.db, conversationId)) {
       const viewer = await this.viewer(uid);
       const loaded = viewer && (await loadConversationFor(this.db, viewer, conversationId));
       if (!loaded) continue;
       const message = messageView(msg, loaded.perms.canSeePhone);
-      this.emitTo(uid, "message:new", { conversation: loaded.view, message });
-      if (notify) void Promise.resolve(notify(uid, loaded.view, message)).catch((e) => console.warn("[push] lỗi", (e as Error).message));
+      const isMuted = muted.has(Number(uid));
+      this.emitTo(uid, "message:new", { conversation: loaded.view, message, ...(isMuted ? { muted: true } : {}) });
+      if (notify && !isMuted) void Promise.resolve(notify(uid, loaded.view, message)).catch((e) => console.warn("[push] lỗi", (e as Error).message));
     }
   }
 

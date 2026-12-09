@@ -513,7 +513,20 @@ Trang này cũng có **mã đơn vị** và nút **Chép link đăng nhập**: g
   - **Chưa trả lời**: tin cuối cùng là của khách
   - **Của tôi**: khách mình phụ trách
   - **Chưa phân công**: khách chưa ai nhận
-- Mỗi khách hiển thị số tin chưa đọc (chấm đỏ), số Zalo mà khách nhắn tới, và **thẻ tên người phụ trách**. Thẻ tô xanh là chính bạn.
+  - **Phân loại**: chỉ xem khách mang một thẻ phân loại (VD *Tiềm năng*)
+- Mỗi khách hiển thị số tin chưa đọc (chấm đỏ), **thẻ phân loại** (nếu có), số Zalo mà khách nhắn tới, và **thẻ tên người phụ trách**. Mỗi người phụ trách có một màu riêng để dễ nhận ra ai đang giữ khách; thẻ của bạn có chữ *(tôi)*.
+
+**Menu ⋯ của từng khách (như Zalo):** rê chuột lên một khách rồi bấm **⋯** ở góc phải, hoặc bấm chuột phải vào khách. Trên điện thoại, nút **⋯** luôn hiện ở bên phải mỗi dòng.
+
+| Mục | Tác dụng |
+|---|---|
+| **Ghim / Bỏ ghim hội thoại** | Đưa khách lên đầu danh sách của **riêng bạn** |
+| **Phân loại (gán thẻ)** | Gắn một thẻ: *Khách hàng, Tiềm năng, Đang tư vấn, Đã chốt, Trả lời sau, Đồng nghiệp*. Thẻ **dùng chung cả đội**: ai xem khách này cũng thấy. Cần quyền nhắn tin với khách |
+| **Phân công phụ trách…** | Chọn một hoặc nhiều người phụ trách, hoặc gỡ người đang phụ trách. Chỉ hiện với người có quyền giao khách |
+| **Biệt danh & ghi chú…** | Sửa nhanh biệt danh và ghi chú mà không cần mở hội thoại (giống mục 5.4) |
+| **Đánh dấu chưa đọc / đã đọc** | Để nhớ quay lại trả lời sau. Chấm đỏ hiện lại cho cả đội |
+| **Tắt thông báo** | Trong 1 giờ, 4 giờ, đến 8 giờ sáng, hoặc đến khi mở lại. Chỉ tắt **với bạn**: tin vẫn về, nhưng không kêu và không bật thông báo. Khách đang tắt có biểu tượng chuông gạch cạnh giờ. Bấm **Bật lại thông báo** để mở |
+| **Ẩn trò chuyện** | Ẩn khách khỏi danh sách của **riêng bạn**. Muốn xem lại, gõ tên khách vào ô tìm (khách hiện thẻ *Đã ẩn*, bấm **⋯ → Bỏ ẩn trò chuyện**). Khách nhắn tin mới thì **tự hiện lại**, để không sót khách |
 
 **Bên phải là nội dung hội thoại.** Tin nhắn mới hiện ngay, không cần tải lại trang.
 

@@ -676,4 +676,18 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX idx_login_events_user ON login_events(user_id, created_at DESC);
   ${tenantDdl([["login_events", [["users", "user_id"]]]], ["positions"])}
   `,
+  // 8: thẻ phân loại hội thoại (dùng chung cả đội); tắt thông báo / ẩn trò chuyện (riêng từng người, như Zalo).
+  `
+  ALTER TABLE conversations ADD COLUMN label TEXT;
+  CREATE INDEX idx_conv_label ON conversations(unit_id, label) WHERE label IS NOT NULL;
+  CREATE TABLE conversation_prefs (
+    ${UNIT_COL},
+    user_id         BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    conversation_id BIGINT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    muted_until     BIGINT,  -- tắt thông báo tới lúc này (ms)
+    hidden_at       BIGINT,  -- đã ẩn khỏi danh sách; tự hiện lại khi khách nhắn tin mới
+    PRIMARY KEY (user_id, conversation_id)
+  );
+  ${tenantDdl([["conversation_prefs", [["conversations", "conversation_id"], ["users", "user_id"]]]], [])}
+  `,
 ];

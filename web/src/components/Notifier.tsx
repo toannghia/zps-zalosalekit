@@ -176,9 +176,10 @@ export function Notifier() {
     const { off } = subscribeRealtime({
       "conversation:updated": (c: Conversation) => unreadStore.set(c.id, c.unreadCount),
       "conversation:removed": ({ id }: { id: number }) => unreadStore.set(id, null),
-      "message:new": ({ conversation, message }: { conversation: Conversation; message: Message }) => {
+      "message:new": ({ conversation, message, muted }: { conversation: Conversation; message: Message; muted?: boolean }) => {
       unreadStore.set(conversation.id, conversation.unreadCount);
-      if (message.direction !== "in" || recent.has(message.id)) return;
+      // Hội thoại đã tắt thông báo (menu ⋯): không kêu, không bật thông báo
+      if (muted || message.direction !== "in" || recent.has(message.id)) return;
       recent.add(message.id);
       if (recent.size > 500) recent.clear();
       // Tin cũ được lấy lại sau khi mất kết nối: không báo ầm ĩ

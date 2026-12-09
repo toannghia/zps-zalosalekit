@@ -936,3 +936,26 @@ button.rail-unit:disabled { cursor: default; }
 .page-tab-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 12px; font-weight: 600; text-align: center; }
 .page-tab.on .page-tab-count { background: var(--brand-soft); color: var(--brand); }
 @media (max-width: 760px) { .page-tabs { margin-left: -4px; margin-right: -4px; } .page-tab { padding: 10px 10px 12px; } }
+
+/* ---------- Menu ⋯ của hội thoại trong danh sách (giống Zalo) ---------- */
+.conv { position: relative; }
+.conv:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.conv-more { position: absolute; right: 10px; top: 8px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; opacity: 0; box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
+.conv:hover .conv-more, .conv:focus-within .conv-more, .conv.menu-open .conv-more { opacity: 1; }
+.conv-more:hover, .conv.menu-open .conv-more { background: var(--panel-2); }
+@media (hover: none), (max-width: 760px) { .conv { padding-right: 40px; } .conv-more { opacity: 0.7; background: transparent; box-shadow: none; right: 4px; top: 50%; transform: translateY(-50%); } }
+.conv-menu { position: fixed; z-index: 60; min-width: 250px; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 18%); padding: 6px; display: grid; }
+.conv-menu button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 0; background: none; padding: 9px 12px; border-radius: 6px; cursor: pointer; text-align: left; font-size: 14px; color: var(--text); }
+.conv-menu button:hover:not(:disabled) { background: var(--panel-2); }
+.conv-menu button:disabled { color: var(--muted); cursor: not-allowed; }
+.conv-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 8px; }
+.conv-menu .conv-menu-back { justify-content: flex-start; font-weight: 600; color: var(--muted); }
+.conv-menu-end, .conv-menu-label { display: inline-flex; align-items: center; gap: 8px; }
+.conv-menu-check { color: var(--brand); font-weight: 700; }
+.tag-label { background: var(--panel); border-color: currentColor; font-weight: 600; }
+.tag-staff { border-color: transparent; color: #fff; font-weight: 600; }
+.filter-label { appearance: none; -webkit-appearance: none; padding-right: 8px; font: inherit; font-size: 12px; }
+.assign-pick { display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; }
+label.assign-pick-row { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; font-weight: 400; cursor: pointer; }
+label.assign-pick-row input { width: auto; margin: 0; }
+label.assign-pick-row.on { background: var(--brand-soft); }

@@ -7,6 +7,8 @@ import { GroupPanel } from "./GroupPanel.tsx";
 import { fmtWait } from "../components/AlertBell.tsx";
 import { ToolIcon } from "../components/chatIcons.tsx";
 import { isMobile } from "../mobile.ts";
+import { ConvMenu, isMuted, LabelTag, muteText, staffColor, type ConvMenuState } from "./ConvMenu.tsx";
+import { CONV_LABELS } from "../../../server/src/convLabels.ts";
 import { EmojiPicker, MediaSections, QuickReplyManager, QuickReplyPopup, readForUpload, SearchPanel, useQuickReplies, type QuickReply } from "./ChatTools.tsx";
 
 type Filter = "all" | "unread" | "unreplied" | "mine" | "unassigned";
@@ -43,6 +45,13 @@ export function ChatPage({ user }: { user: User }) {
   const [syncKey, setSyncKey] = useState(0);
   // Hội thoại ghim lên đầu (riêng từng người, như Zalo)
   const [pins, setPins] = useState<Set<number>>(new Set());
+  // Tắt thông báo / ẩn trò chuyện (riêng từng người, như Zalo) và thẻ phân loại đang lọc
+  const [mutes, setMutes] = useState<Map<number, number>>(new Map());
+  const [hidden, setHidden] = useState<Set<number>>(new Set());
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
+  const [labelFilter, setLabelFilter] = useState("");
+  const [menu, setMenu] = useState<ConvMenuState | null>(null);
   const selectedRef = useRef<number | null>(null);
   selectedRef.current = selectedId;
 
@@ -54,10 +63,12 @@ export function ChatPage({ user }: { user: User }) {
       if (filter === "unreplied" && c.lastMessageDir !== "in") return false;
       if (filter === "mine" && !c.assignees.some((a) => a.id === user.id)) return false;
       if (filter === "unassigned" && c.assignees.length > 0) return false;
+      if (labelFilter && c.label !== labelFilter) return false;
       if (search && !`${c.name} ${c.nickname ?? ""}`.toLowerCase().includes(search.toLowerCase())) return false;
+      if (!search && hiddenRef.current.has(c.id)) return false;
       return true;
     },
-    [accountIds, filter, search, user.id],
+    [accountIds, filter, search, labelFilter, user.id],
   );
   const matchesRef = useRef(matches);
   matchesRef.current = matches;
@@ -72,18 +83,27 @@ export function ChatPage({ user }: { user: User }) {
     const p = new URLSearchParams({ filter });
     if (accountIds.length) p.set("accountIds", accountIds.join(","));
     if (search) p.set("q", search);
+    if (labelFilter) p.set("label", labelFilter);
     setLoading(true);
     const t = setTimeout(() => {
       api<Conversation[]>("GET", `/conversations?${p}`)
         .then((list) => {
           setConvs(list);
           setPins(new Set(list.filter((c) => c.pinned).map((c) => c.id)));
+          setMutes(new Map(list.filter((c) => isMuted(c.mutedUntil)).map((c) => [c.id, c.mutedUntil!])));
+          setHidden((h) => {
+            // Danh sách thường không trả trò chuyện đã ẩn: giữ những cái đã biết, cập nhật theo kết quả tìm
+            const n = search ? new Set(h) : new Set<number>();
+            for (const c of list) if (c.hidden) n.add(c.id);
+            else if (search) n.delete(c.id);
+            return n;
+          });
         })
         .catch((e) => toast(errText(e), "err"))
         .finally(() => setLoading(false));
     }, search ? 250 : 0);
     return () => clearTimeout(t);
-  }, [filter, accountIds, search, reloadKey, syncKey, toast]);
+  }, [filter, accountIds, search, labelFilter, reloadKey, syncKey, toast]);
 
   useEffect(() => {
     const q = search.trim();
@@ -129,6 +149,13 @@ export function ChatPage({ user }: { user: User }) {
         connectedOnce = true;
       },
       "message:new": ({ conversation, message }: { conversation: Conversation; message: Message }) => {
+        // Khách nhắn mới vào trò chuyện đã ẩn: máy chủ đã bỏ ẩn, hiện lại trong danh sách
+        if (message.direction === "in" && hiddenRef.current.has(conversation.id)) {
+          const n = new Set(hiddenRef.current);
+          n.delete(conversation.id);
+          hiddenRef.current = n;
+          setHidden(n);
+        }
         upsert(conversation);
         if (selectedRef.current === conversation.id) {
           setMessages((ms) => (ms.some((m) => m.id === message.id) ? ms.map((m) => (m.id === message.id ? message : m)) : [...ms, message]));
@@ -255,6 +282,11 @@ export function ChatPage({ user }: { user: User }) {
     }
   };
   const ordered = [...convs].sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)));
+  const updateConv = (c: Conversation | { id: number; removed: true }) =>
+    "removed" in c
+      ? (setConvs((l) => l.filter((x) => x.id !== c.id)), selectedId === c.id && setSelectedId(null))
+      : setConvs((l) => l.map((x) => (x.id === c.id ? { ...x, ...c } : x)));
+  const openMenu = (c: Conversation, x: number, y: number) => setMenu({ conv: c, x, y });
 
   const toggleAccount = (id: number) => setAccountIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
@@ -280,6 +312,14 @@ export function ChatPage({ user }: { user: User }) {
                 {f.label}
               </button>
             ))}
+            <select className={`filter filter-label ${labelFilter ? "on" : ""}`} value={labelFilter} onChange={(e) => setLabelFilter(e.target.value)} aria-label="Lọc theo phân loại">
+              <option value="">Phân loại</option>
+              {CONV_LABELS.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
         <div className="conv-list">
@@ -298,12 +338,28 @@ export function ChatPage({ user }: { user: User }) {
             </div>
           )}
           {ordered.map((c) => (
-            <button key={c.id} className={`conv ${c.id === selectedId ? "sel" : ""}`} onClick={() => openConv(c.id)}>
+            <div
+              key={c.id}
+              role="button"
+              tabIndex={0}
+              className={`conv ${c.id === selectedId ? "sel" : ""} ${menu?.conv.id === c.id ? "menu-open" : ""}`}
+              onClick={() => openConv(c.id)}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && (e.preventDefault(), openConv(c.id))}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                openMenu(c, e.clientX, e.clientY);
+              }}
+            >
               <Avatar name={c.name} src={c.avatar} size={42} />
               <div className="conv-main">
                 <div className="conv-top">
                   <b className={c.unreadCount ? "bold" : ""}>{c.nickname || c.name}</b>
                   <span className="muted small conv-time">
+                    {mutes.has(c.id) && (
+                      <span className="conv-pin" title={muteText(mutes.get(c.id)!)}>
+                        <BellOff />
+                      </span>
+                    )}
                     {fmtTime(c.lastMessageAt)}
                     {pins.has(c.id) && (
                       <span className="conv-pin" title="Đã ghim">
@@ -320,20 +376,40 @@ export function ChatPage({ user }: { user: User }) {
                   {c.unreadCount > 0 && <span className="badge">{c.unreadCount}</span>}
                 </div>
                 <div className="conv-tags">
+                  {hidden.has(c.id) && <span className="tag tag-none">Đã ẩn</span>}
+                  <LabelTag code={c.label} />
                   {c.waitingSince && <WaitTag since={c.waitingSince} />}
                   {accounts.length > 1 && <span className="tag tag-acc">{c.accountName}</span>}
                   {c.assignees.length === 0 ? (
                     <span className="tag tag-none">Chưa phân công</span>
                   ) : (
                     c.assignees.map((a) => (
-                      <span key={a.id} className={`tag ${a.id === user.id ? "tag-me" : ""}`}>
-                        {a.name}
+                      <span key={a.id} className="tag tag-staff" style={{ background: staffColor(a.id) }} title={a.id === user.id ? "Bạn đang phụ trách" : "Người phụ trách"}>
+                        {a.id === user.id ? `${a.name} (tôi)` : a.name}
                       </span>
                     ))
                   )}
                 </div>
               </div>
-            </button>
+              <button
+                className="conv-more"
+                title="Thêm"
+                aria-label={`Thao tác với ${c.nickname || c.name}`}
+                aria-haspopup="menu"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  if (menu?.conv.id === c.id) setMenu(null);
+                  else openMenu(c, r.right - 4, r.bottom + 4);
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="5" cy="12" r="1.8" />
+                  <circle cx="12" cy="12" r="1.8" />
+                  <circle cx="19" cy="12" r="1.8" />
+                </svg>
+              </button>
+            </div>
           ))}
           {contactHits.length > 0 && (
             <>
@@ -363,6 +439,45 @@ export function ChatPage({ user }: { user: User }) {
           )}
         </div>
       </aside>
+
+      {menu && (
+        <ConvMenu
+          key={menu.conv.id}
+          state={{ ...menu, conv: convs.find((x) => x.id === menu.conv.id) ?? menu.conv }}
+          user={user}
+          pinned={pins.has(menu.conv.id)}
+          mutedUntil={mutes.get(menu.conv.id) ?? null}
+          hidden={hidden.has(menu.conv.id)}
+          onClose={() => setMenu(null)}
+          onTogglePin={() => togglePin(menu.conv.id)}
+          onConvChange={updateConv}
+          onMuted={(until) =>
+            setMutes((m) => {
+              const n = new Map(m);
+              if (until) n.set(menu.conv.id, until);
+              else n.delete(menu.conv.id);
+              return n;
+            })
+          }
+          onHidden={(on) => {
+            const id = menu.conv.id;
+            const n = new Set(hiddenRef.current);
+            if (on) n.add(id);
+            else n.delete(id);
+            hiddenRef.current = n;
+            setHidden(n);
+            if (on) {
+              setPins((s) => {
+                const p = new Set(s);
+                p.delete(id);
+                return p;
+              });
+              if (!search) setConvs((l) => l.filter((x) => x.id !== id));
+              if (selectedId === id) closeConv();
+            }
+          }}
+        />
+      )}
 
       {selected ? (
         <ConversationPane
@@ -982,5 +1097,14 @@ function WaitTag({ since, long }: { since: number; long?: boolean }) {
       ⏰ {long ? "Khách chờ " : "chờ "}
       {text}
     </span>
+  );
+}
+
+function BellOff() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8.7 3.9A6 6 0 0 1 18 9c0 3.5.8 5.6 1.6 6.9M17 17H4.5S6 15.5 6 9.5" />
+      <path d="M10.3 20a2 2 0 0 0 3.4 0M3 3l18 18" />
+    </svg>
   );
 }
