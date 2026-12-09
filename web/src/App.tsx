@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { useMobile } from "./mobile.ts";
 import { NavIcon, type NavIconName } from "./components/icons.tsx";
-import { api, setToken, setUnauthorizedHandler, getToken, type User } from "./api.ts";
+import { api, setToken, setUnauthorizedHandler, getToken, unreadStore, type User } from "./api.ts";
 import { Avatar } from "./components/ui.tsx";
 import { LoginPage } from "./pages/Login.tsx";
 import { ChatPage } from "./pages/Chat.tsx";
@@ -17,7 +18,7 @@ import { UnitsPage } from "./pages/admin/Units.tsx";
 import { AlertBell } from "./components/AlertBell.tsx";
 import { Notifier, stopPushForLogout } from "./components/Notifier.tsx";
 
-type Page = "account" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units";
+type Page = "account" | "more" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units";
 
 /** Menu của người dùng thuộc một đơn vị. Quản trị hệ thống chỉ có trang Đơn vị (SYSTEM_NAV). */
 /** hidden: mở được qua đường dẫn nhưng không hiện ở menu (VD Nhóm Zalo mở từ Danh bạ). */
@@ -39,7 +40,13 @@ const THEME_KEY = "zps.theme";
 
 function pageFromHash(): Page {
   const h = location.hash.replace("#/", "").split("?")[0] as Page;
-  return h === "account" || [...NAV, ...SYSTEM_NAV].some((n) => n.id === h) ? h : "chat";
+  return h === "account" || h === "more" || [...NAV, ...SYSTEM_NAV].some((n) => n.id === h) ? h : "chat";
+}
+
+function useUnread(): number {
+  const [n, setN] = useState(0);
+  useEffect(() => unreadStore.subscribe(setN), []);
+  return n;
 }
 
 /** "Spa Hoa Mai" → "SH" (huy hiệu đơn vị khi menu thu gọn). */
@@ -53,6 +60,8 @@ function unitInitials(name: string): string {
 
 export function App() {
 
+  const mobile = useMobile();
+  const unread = useUnread();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [page, setPage] = useState<Page>(pageFromHash);
@@ -98,7 +107,7 @@ export function App() {
       return !o;
     });
   };
-  const current: Page = page === "account" || nav.some((n) => n.id === page) ? page : nav[0]!.id;
+  const current: Page = page === "account" || (page === "more" && mobile && isAdmin) || nav.some((n) => n.id === page) ? page : nav[0]!.id;
   const logout = async () => {
     await stopPushForLogout();
     setToken(null);
@@ -106,6 +115,76 @@ export function App() {
     location.hash = "";
   };
   const unitLabel = isSystem ? "Quản trị hệ thống" : (user.unit?.name ?? "");
+
+  const content = (
+    <main className="content">
+      {current === "account" && <AccountPage user={user} onUserChange={setUser} onLogout={logout} />}
+      {current === "chat" && <ChatPage user={user} />}
+      {current === "accounts" && <ZaloAccountsPage />}
+      {current === "staff" && <StaffPage me={user} />}
+      {current === "keywords" && <KeywordsPage />}
+      {current === "care" && <CarePage />}
+      {current === "groups" && <GroupsPage />}
+      {current === "contacts" && <ContactsPage isAdmin={isAdmin} />}
+      {current === "vouchers" && <VouchersPage user={user} />}
+      {current === "sla" && <SlaPage />}
+      {current === "units" && <UnitsPage />}
+      {current === "more" && <MorePage items={nav.filter((n) => !n.hidden && !MOBILE_TABS.includes(n.id))} />}
+    </main>
+  );
+
+  if (mobile) {
+    const tabs: { id: Page; icon: NavIconName; label: string }[] = isSystem
+      ? [
+          { id: "units", icon: "units", label: "Đơn vị" },
+          { id: "account", icon: "user", label: "Cá nhân" },
+        ]
+      : [
+          { id: "chat", icon: "chat", label: "Tin nhắn" },
+          { id: "contacts", icon: "contacts", label: "Danh bạ" },
+          { id: "vouchers", icon: "vouchers", label: "Ưu đãi" },
+          ...(isAdmin ? [{ id: "more" as Page, icon: "more" as NavIconName, label: "Quản lý" }] : []),
+          { id: "account", icon: "user", label: "Cá nhân" },
+        ];
+    // Trang quản lý mở từ tab "Quản lý" (Số Zalo, Nhân viên...): tab "Quản lý" sáng, đầu trang có nút quay lại.
+    const activeTab = tabs.some((t) => t.id === current) ? current : current === "groups" ? "contacts" : "more";
+    const fromMore = !tabs.some((t) => t.id === current) && current !== "groups";
+    const title =
+      current === "account" ? "Cá nhân" : current === "more" ? "Quản lý" : ([...NAV, ...SYSTEM_NAV].find((n) => n.id === current)?.label ?? "");
+    return (
+      <div className={`shell mobile page-${current}`}>
+        <header className="m-top">
+          {fromMore || current === "groups" ? (
+            <a className="m-top-btn" href={current === "groups" ? "#/contacts" : "#/more"} aria-label="Quay lại">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 5.5 8.5 12l6.5 6.5" />
+              </svg>
+            </a>
+          ) : (
+            <img className="m-top-logo" src="/brand/zps-icon-white.png" alt="" />
+          )}
+          <h1 className="m-top-title">{title}</h1>
+          {!isSystem && <AlertBell />}
+          <button className="m-top-btn" aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={() => setDark((d) => !d)}>
+            <NavIcon name={dark ? "sun" : "moon"} />
+          </button>
+        </header>
+        {content}
+        <nav className="m-tabs" aria-label="Menu chính">
+          {tabs.map((t) => (
+            <a key={t.id} href={`#/${t.id}`} className={`m-tab ${activeTab === t.id ? "active" : ""}`} aria-current={activeTab === t.id ? "page" : undefined}>
+              <span className="m-tab-icon">
+                <NavIcon name={t.icon} />
+                {t.id === "chat" && unread > 0 && <span className="badge m-tab-badge">{unread > 99 ? "99+" : unread}</span>}
+              </span>
+              <span>{t.label}</span>
+            </a>
+          ))}
+        </nav>
+        {!isSystem && <Notifier />}
+      </div>
+    );
+  }
 
   return (
     <div className={`shell ${navOpen ? "nav-open" : ""}`}>
@@ -157,7 +236,6 @@ export function App() {
         ))}
         <div className="rail-spacer" />
         {!isSystem && <AlertBell />}
-        {!isSystem && <Notifier />}
         <button className="rail-btn" data-tip={dark ? "Giao diện sáng" : "Giao diện tối"} aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={() => setDark((d) => !d)}>
           <NavIcon name={dark ? "sun" : "moon"} />
           <span className="rail-label">{dark ? "Giao diện sáng" : "Giao diện tối"}</span>
@@ -177,19 +255,32 @@ export function App() {
           </span>
         </a>
       </nav>
-      <main className="content">
-        {current === "account" && <AccountPage user={user} onUserChange={setUser} onLogout={logout} />}
-        {current === "chat" && <ChatPage user={user} />}
-        {current === "accounts" && <ZaloAccountsPage />}
-        {current === "staff" && <StaffPage me={user} />}
-        {current === "keywords" && <KeywordsPage />}
-        {current === "care" && <CarePage />}
-        {current === "groups" && <GroupsPage />}
-        {current === "contacts" && <ContactsPage isAdmin={isAdmin} />}
-        {current === "vouchers" && <VouchersPage user={user} />}
-        {current === "sla" && <SlaPage />}
-        {current === "units" && <UnitsPage />}
-      </main>
+      {content}
+      {!isSystem && <Notifier />}
+    </div>
+  );
+}
+
+/** Các tab dưới cùng của bản điện thoại; trang còn lại nằm trong tab "Quản lý". */
+const MOBILE_TABS: Page[] = ["chat", "contacts", "vouchers", "account", "units"];
+
+/** Tab "Quản lý" (bản điện thoại): danh sách chức năng quản trị như mục "Thêm" của Zalo. */
+function MorePage({ items }: { items: typeof NAV }) {
+  return (
+    <div className="page m-more">
+      <ul className="m-list">
+        {items.map((n) => (
+          <li key={n.id}>
+            <a href={`#/${n.id}`} className="m-row">
+              <NavIcon name={n.icon} />
+              <span>{n.label}</span>
+              <svg className="m-row-chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9.5 5.5 16 12l-6.5 6.5" />
+              </svg>
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { api, subscribeRealtime, activeChat, fmtDateTime, fmtTime, type Assignee, type ContactHit, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
+import { api, subscribeRealtime, activeChat, unreadStore, fmtDateTime, fmtTime, type Assignee, type ContactHit, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
 import { Avatar, errText, StatusDot, useToast } from "../components/ui.tsx";
 import { CarePanel } from "./CarePanel.tsx";
 import { GroupPanel } from "./GroupPanel.tsx";
 import { fmtWait } from "../components/AlertBell.tsx";
 import { ToolIcon } from "../components/chatIcons.tsx";
+import { isMobile } from "../mobile.ts";
 import { EmojiPicker, MediaSections, QuickReplyManager, QuickReplyPopup, readForUpload, SearchPanel, useQuickReplies, type QuickReply } from "./ChatTools.tsx";
 
 type Filter = "all" | "unread" | "unreplied" | "mine" | "unassigned";
@@ -29,6 +30,10 @@ export function ChatPage({ user }: { user: User }) {
   const [contactHits, setContactHits] = useState<ContactHit[]>([]);
   const [openingContact, setOpeningContact] = useState<string | null>(null);
   const [convs, setConvs] = useState<Conversation[]>([]);
+  // Số tin chưa đọc cho tab "Tin nhắn" (bản điện thoại)
+  useEffect(() => {
+    for (const c of convs) unreadStore.set(c.id, c.unreadCount);
+  }, [convs]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -157,7 +162,11 @@ export function ChatPage({ user }: { user: User }) {
   useEffect(() => {
     const open = () => {
       const id = Number(new URLSearchParams(location.hash.split("?")[1] ?? "").get("c"));
-      if (!id) return;
+      // Điện thoại: nút quay lại của máy (về #/chat) thì đóng hội thoại, trở lại danh sách như Zalo
+      if (!id) {
+        if (isMobile()) setSelectedId(null);
+        return;
+      }
       setSelectedId(id);
       api<Conversation>("GET", `/conversations/${id}`)
         .then((c) => setConvs((list) => (list.some((x) => x.id === c.id) ? list : sortConvs([c, ...list]))))
@@ -169,6 +178,19 @@ export function ChatPage({ user }: { user: User }) {
   }, [toast]);
 
   const selected = convs.find((c) => c.id === selectedId) ?? null;
+
+  // Điện thoại: mở hội thoại toàn màn hình và thêm một bước vào lịch sử, để nút quay lại của máy đưa về danh sách.
+  const openConv = (id: number) => {
+    if (isMobile() && id !== selectedId) history.pushState({ zpsChat: id }, "", `#/chat?c=${id}`);
+    setSelectedId(id);
+  };
+  const closeConv = () => {
+    if ((history.state as { zpsChat?: number } | null)?.zpsChat) history.back();
+    else {
+      history.replaceState(null, "", "#/chat");
+      setSelectedId(null);
+    }
+  };
 
   useEffect(() => {
     if (!selectedId) return;
@@ -236,7 +258,7 @@ export function ChatPage({ user }: { user: User }) {
   const toggleAccount = (id: number) => setAccountIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   return (
-    <div className="chat">
+    <div className={`chat ${selected ? "has-sel" : ""}`}>
       <aside className="conv-col">
         <div className="conv-head">
           <div className="acc-chips">
@@ -275,7 +297,7 @@ export function ChatPage({ user }: { user: User }) {
             </div>
           )}
           {ordered.map((c) => (
-            <button key={c.id} className={`conv ${c.id === selectedId ? "sel" : ""}`} onClick={() => setSelectedId(c.id)}>
+            <button key={c.id} className={`conv ${c.id === selectedId ? "sel" : ""}`} onClick={() => openConv(c.id)}>
               <Avatar name={c.name} src={c.avatar} size={42} />
               <div className="conv-main">
                 <div className="conv-top">
@@ -350,6 +372,7 @@ export function ChatPage({ user }: { user: User }) {
           account={accounts.find((a) => a.id === selected.zaloAccountId)}
           pinned={pins.has(selected.id)}
           onTogglePin={() => togglePin(selected.id)}
+          onBack={closeConv}
           onSent={(m) => setMessages((ms) => (ms.some((x) => x.id === m.id) ? ms : [...ms, m]))}
           onConvChange={(c) =>
             "removed" in c ? (setConvs((l) => l.filter((x) => x.id !== selected.id)), setSelectedId(null)) : setConvs((l) => l.map((x) => (x.id === c.id ? c : x)))
@@ -377,7 +400,9 @@ function ConversationPane({
   onConvChange,
   pinned,
   onTogglePin,
+  onBack,
 }: {
+  onBack: () => void;
   conv: Conversation;
   messages: Message[];
   user: User;
@@ -391,7 +416,8 @@ function ConversationPane({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   // Cột bên phải như Zalo: thông tin hội thoại hoặc tìm tin nhắn (nhớ lựa chọn theo trình duyệt)
-  const [side, setSideState] = useState<"info" | "search" | null>(() => (localStorage.getItem(SIDE_KEY) === "info" ? "info" : null));
+  // Điện thoại: không tự mở (khung thông tin phủ cả màn hình)
+  const [side, setSideState] = useState<"info" | "search" | null>(() => (!isMobile() && localStorage.getItem(SIDE_KEY) === "info" ? "info" : null));
   const setSide = (s: "info" | "search" | null) => {
     setSideState(s);
     if (s !== "search") localStorage.setItem(SIDE_KEY, s ?? "");
@@ -556,6 +582,11 @@ function ConversationPane({
     <>
       <section className="pane">
         <header className="pane-head">
+          <button className="icon-btn m-only pane-back" onClick={onBack} aria-label="Quay lại danh sách">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 5.5 8.5 12l6.5 6.5" />
+            </svg>
+          </button>
           <Avatar name={conv.name} src={conv.avatar} size={40} />
           <div className="pane-title">
             <b>{conv.nickname || conv.name}</b>
@@ -756,7 +787,7 @@ function ConversationPane({
           <div className="composer readonly muted">🔒 Bạn chỉ có quyền xem hội thoại trên số Zalo này.</div>
         )}
       </section>
-      {side === "info" && <InfoPanel conv={conv} onChange={onConvChange} pinned={pinned} onTogglePin={onTogglePin} onSearch={() => setSide("search")} mediaKey={messages.length} />}
+      {side === "info" && <InfoPanel conv={conv} onChange={onConvChange} pinned={pinned} onTogglePin={onTogglePin} onSearch={() => setSide("search")} onClose={() => setSide(null)} mediaKey={messages.length} />}
       {side === "search" && <SearchPanel convId={conv.id} onJump={jumpTo} onClose={() => setSide(null)} />}
       {qrManage && <QuickReplyManager isAdmin={isAdmin} onClose={() => setQrManage(false)} onChanged={quick.reload} />}
     </>
@@ -833,6 +864,7 @@ function InfoPanel({
   pinned,
   onTogglePin,
   onSearch,
+  onClose,
   mediaKey,
 }: {
   conv: Conversation;
@@ -840,6 +872,7 @@ function InfoPanel({
   pinned: boolean;
   onTogglePin: () => void;
   onSearch: () => void;
+  onClose: () => void;
   mediaKey: number;
 }) {
   const toast = useToast();
@@ -868,6 +901,11 @@ function InfoPanel({
   return (
     <aside className="info-col">
       <div className="side-head center">
+        <button className="icon-btn m-only side-close" onClick={onClose} aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M15 5.5 8.5 12l6.5 6.5" />
+          </svg>
+        </button>
         <b>Thông tin hội thoại</b>
       </div>
       <div className="info-card">

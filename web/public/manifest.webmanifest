@@ -1,0 +1,16 @@
+{
+  "name": "ZPS SaleKit",
+  "short_name": "SaleKit",
+  "description": "Chăm sóc khách hàng qua Zalo cho cả đội",
+  "lang": "vi",
+  "start_url": "/#/chat",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d1b3d",
+  "theme_color": "#0d1b3d",
+  "icons": [
+    { "src": "/brand/zps-icon-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}

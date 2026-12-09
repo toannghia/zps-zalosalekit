@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { activeChat, api, getToken, pageActive, subscribeRealtime, type Conversation, type Message } from "../api.ts";
+import { activeChat, api, getToken, pageActive, subscribeRealtime, unreadStore, type Conversation, type Message } from "../api.ts";
 import { useToast } from "./ui.tsx";
 
 /** Cài đặt thông báo tin nhắn mới (lưu trên từng trình duyệt). */
@@ -173,7 +173,11 @@ export function Notifier() {
 
   useEffect(() => {
     const recent = new Set<number>();
-    const { off } = subscribeRealtime({ "message:new": ({ conversation, message }: { conversation: Conversation; message: Message }) => {
+    const { off } = subscribeRealtime({
+      "conversation:updated": (c: Conversation) => unreadStore.set(c.id, c.unreadCount),
+      "conversation:removed": ({ id }: { id: number }) => unreadStore.set(id, null),
+      "message:new": ({ conversation, message }: { conversation: Conversation; message: Message }) => {
+      unreadStore.set(conversation.id, conversation.unreadCount);
       if (message.direction !== "in" || recent.has(message.id)) return;
       recent.add(message.id);
       if (recent.size > 500) recent.clear();

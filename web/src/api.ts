@@ -274,6 +274,35 @@ export function subscribeRealtime(handlers: Record<string, Handler>): { socket: 
   };
 }
 
+/**
+ * Số hội thoại còn tin chưa đọc (số đỏ trên tab "Tin nhắn" của bản điện thoại).
+ * Trang Tin nhắn nạp cả danh sách; sự kiện realtime cập nhật từng hội thoại.
+ */
+const unreadByConv = new Map<number, number>();
+const unreadListeners = new Set<(n: number) => void>();
+const unreadTotal = () => [...unreadByConv.values()].filter((n) => n > 0).length;
+const emitUnread = () => {
+  const n = unreadTotal();
+  for (const fn of unreadListeners) fn(n);
+};
+export const unreadStore = {
+  setAll(list: { id: number; unreadCount: number }[]) {
+    unreadByConv.clear();
+    for (const c of list) unreadByConv.set(c.id, c.unreadCount);
+    emitUnread();
+  },
+  set(id: number, unreadCount: number | null) {
+    if (unreadCount === null) unreadByConv.delete(id);
+    else unreadByConv.set(id, unreadCount);
+    emitUnread();
+  },
+  subscribe(fn: (n: number) => void) {
+    unreadListeners.add(fn);
+    fn(unreadTotal());
+    return () => void unreadListeners.delete(fn);
+  },
+};
+
 /** Hội thoại đang mở trên màn hình Tin nhắn (để không báo tin mới của chính hội thoại đang xem). */
 export const activeChat: { id: number | null } = { id: null };
 

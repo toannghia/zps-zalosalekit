@@ -125,6 +125,14 @@ Thanh bên trái gồm:
 - **Ảnh đại diện** ở góc dưới: bấm vào để mở **Tài khoản của tôi** (xem thông tin, đổi mật khẩu, **Đăng xuất** ở cuối trang).
 - Bấm **logo ZPS** ở đầu menu để **mở rộng menu** (hiện tên từng mục) hoặc thu gọn lại; khi đang mở rộng cũng có nút **thu gọn** ở góc phải, cạnh chữ *ZPS SaleKit*. Khi thu gọn, rê chuột vào biểu tượng sẽ hiện tên chức năng. Lựa chọn được nhớ cho lần sau.
 
+**Trên điện thoại** SaleKit tự chuyển sang bố cục giống Zalo:
+
+- **Thanh tab dưới cùng**: **Tin nhắn** (số đỏ = số hội thoại có tin chưa đọc), **Danh bạ**, **Ưu đãi**, **Quản lý** (chỉ quản trị viên: Số Zalo, Nhân viên, Từ khoá cấm, Chăm sóc tự động, Phản hồi khách) và **Cá nhân** (tài khoản của tôi, đăng xuất).
+- **Thanh trên cùng**: tên trang, chuông **Nhắc nhở** và nút đổi giao diện sáng/tối.
+- **Tin nhắn**: danh sách hội thoại chiếm cả màn hình; chạm vào khách để mở hội thoại toàn màn hình. Quay lại danh sách bằng mũi tên **‹** góc trái hoặc nút *quay lại* của điện thoại. Biểu tượng khung bên phải mở **Thông tin hội thoại** (ghi chú, biệt danh, chăm sóc, mã ưu đãi).
+- Các bảng (nhân viên, mã ưu đãi…) hiện thành từng thẻ xếp dọc, dễ đọc trên màn hình nhỏ.
+- **Thêm vào màn hình chính** (Safari: nút *Chia sẻ → Thêm vào MH chính*; Chrome: *⋮ → Thêm vào màn hình chính*) để mở SaleKit như một ứng dụng, toàn màn hình. Trên iPhone, phải thêm vào màn hình chính thì mới nhận được **thông báo tin nhắn mới** khi không mở SaleKit.
+
 ### 3.2 Quản trị hệ thống: quản lý đơn vị
 
 Tài khoản Quản trị hệ thống chỉ có một trang: **🏢 Đơn vị**. Danh sách cho biết mã đăng nhập, số quản trị viên, số người dùng, số Zalo đang kết nối và trạng thái của từng đơn vị.
