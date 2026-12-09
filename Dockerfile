@@ -14,8 +14,9 @@ COPY server/package.json server/
 COPY web/package.json web/
 RUN pnpm install --frozen-lockfile
 COPY web web
-# web dùng chung bảng biểu tượng Zalo của server
+# web dùng chung bảng biểu tượng Zalo và thẻ phân loại hội thoại của server
 COPY server/src/zalo/emoticons.ts server/src/zalo/emoticons.ts
+COPY server/src/convLabels.ts server/src/convLabels.ts
 RUN pnpm --filter web build
 
 # ---- Ảnh chạy: chỉ thư viện production của server + web/dist
