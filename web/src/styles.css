@@ -155,6 +155,7 @@ a { color: var(--brand); }
   width: 30px; height: 30px; flex: none; display: grid; place-items: center; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: #fff;
   background: rgb(22 177 181 / 22%); clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
 }
+.rail-unit-logo { width: 30px; height: 30px; flex: none; border-radius: 7px; object-fit: contain; background: #fff; }
 .rail-unit.is-system .rail-unit-badge { background: rgb(93 187 70 / 28%); }
 .rail-unit-name { display: grid; line-height: 1.25; }
 .rail-unit-name small { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--zps-teal); }
@@ -739,6 +740,12 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 /* ---------- Thông tin đơn vị ---------- */
 .unit-page { max-width: 880px; }
 .unit-hero { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: flex-start; margin-bottom: 16px; }
+.unit-logo-box { flex: none; display: grid; justify-items: center; gap: 8px; width: 112px; }
+.unit-logo { width: 96px; height: 96px; border-radius: 18px; border: 1px solid var(--line); background: var(--bg); display: grid; place-items: center; overflow: hidden; }
+.unit-logo img { width: 100%; height: 100%; object-fit: contain; }
+.unit-logo span { font-size: 30px; font-weight: 700; color: var(--brand); }
+.unit-logo-box .btn { width: 100%; }
+.unit-logo-del { color: var(--danger); }
 .unit-hero-main { flex: 1 1 320px; min-width: 0; display: grid; gap: 6px; }
 .unit-hero-main p { margin: 0; }
 .unit-code { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--brand); }
@@ -757,6 +764,8 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 @media (max-width: 760px) {
   .unit-form { grid-template-columns: 1fr; }
   .unit-stats { width: 100%; }
+  .unit-logo-box { width: 100%; grid-template-columns: 96px minmax(0, 180px); justify-items: stretch; align-items: center; column-gap: 14px; }
+  .unit-logo-box .unit-logo { grid-row: span 2; }
   .unit-stats { gap: 8px; }
   .unit-stats > div { flex: 1; min-width: 0; padding: 8px 10px; }
   .unit-stats dt, .unit-stats dd.small { font-size: 11px; line-height: 1.35; }

@@ -217,9 +217,13 @@ export function App() {
         </div>
         {unitLabel && (
           <div className={`rail-unit ${isSystem ? "is-system" : ""}`} data-tip={unitLabel} title={unitLabel}>
-            <span className="rail-unit-badge" aria-hidden="true">
-              {unitInitials(unitLabel)}
-            </span>
+            {user.unit?.logo ? (
+              <img className="rail-unit-logo" src={user.unit.logo} alt="" />
+            ) : (
+              <span className="rail-unit-badge" aria-hidden="true">
+                {unitInitials(unitLabel)}
+              </span>
+            )}
             <span className="rail-label rail-unit-name">
               <small>{isSystem ? "Vai trò" : "Đơn vị"}</small>
               <b>{unitLabel}</b>

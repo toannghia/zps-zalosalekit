@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { api, fmtDate, type UnitRef } from "../../api.ts";
 import { NavIcon } from "../../components/icons.tsx";
 import { errText, useToast } from "../../components/ui.tsx";
@@ -9,6 +9,7 @@ type UnitInfo = UnitRef & {
   address: string | null;
   website: string | null;
   description: string | null;
+  logo: string | null;
   createdAt: number;
   updatedAt: number | null;
   stats: { users: number; admins: number; departments: number; zaloAccounts: number; connected: number };
@@ -25,6 +26,40 @@ const toForm = (u: UnitInfo): Form => ({
   description: u.description ?? "",
 });
 
+const LOGO_SIZE = 256;
+const LOGO_MAX = 300_000;
+
+/** Thu ảnh về khung vuông 256px (giữ tỉ lệ, nền trong suốt), trả data URL PNG; ảnh quá nặng thì dùng WebP. */
+async function shrinkLogo(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const w = img.naturalWidth || LOGO_SIZE;
+    const h = img.naturalHeight || LOGO_SIZE;
+    const k = Math.min(1, LOGO_SIZE / Math.max(w, h));
+    const cw = Math.max(1, Math.round(w * k));
+    const ch = Math.max(1, Math.round(h * k));
+    const side = Math.max(cw, ch);
+    const c = document.createElement("canvas");
+    c.width = side;
+    c.height = side;
+    const ctx = c.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, (side - cw) / 2, (side - ch) / 2, cw, ch);
+    let out = c.toDataURL("image/png");
+    if (out.length > LOGO_MAX) out = c.toDataURL("image/webp", 0.85);
+    if (!out.startsWith("data:image/webp") && out.length > LOGO_MAX) out = c.toDataURL("image/jpeg", 0.85);
+    if (out.length > LOGO_MAX) throw new Error("Ảnh quá phức tạp, hãy chọn logo khác");
+    return out;
+  } catch (e) {
+    throw e instanceof Error && e.message.startsWith("Ảnh") ? e : new Error("Không đọc được ảnh này – hãy chọn file PNG, JPG, WebP hoặc SVG");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** Thông tin đơn vị (chỉ quản trị viên đơn vị): tên hiển thị, liên hệ, mô tả; xem mã đơn vị và link đăng nhập. */
 export function UnitSettingsPage({ onUnitChange }: { onUnitChange: (u: UnitRef) => void }) {
   const toast = useToast();
@@ -32,6 +67,8 @@ export function UnitSettingsPage({ onUnitChange }: { onUnitChange: (u: UnitRef) 
   const [f, setF] = useState<Form | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     api<UnitInfo>("GET", "/unit")
@@ -57,7 +94,7 @@ export function UnitSettingsPage({ onUnitChange }: { onUnitChange: (u: UnitRef) 
       const u = await api<UnitInfo>("PATCH", "/unit", Object.fromEntries(changed.map((k) => [k, f[k].trim()])));
       setUnit(u);
       setF(toForm(u));
-      onUnitChange({ id: u.id, name: u.name, code: u.code });
+      onUnitChange({ id: u.id, name: u.name, code: u.code, logo: u.logo });
       toast("Đã lưu thông tin đơn vị");
     } catch (err) {
       toast(errText(err), "err");
@@ -65,6 +102,36 @@ export function UnitSettingsPage({ onUnitChange }: { onUnitChange: (u: UnitRef) 
       setSaving(false);
     }
   };
+  const saveLogo = async (logo: string | null) => {
+    setLogoBusy(true);
+    try {
+      const u = await api<UnitInfo>("PATCH", "/unit", { logo });
+      setUnit(u);
+      onUnitChange({ id: u.id, name: u.name, code: u.code, logo: u.logo });
+      toast(logo ? "Đã cập nhật logo" : "Đã xoá logo");
+    } catch (err) {
+      toast(errText(err), "err");
+    } finally {
+      setLogoBusy(false);
+    }
+  };
+  const pickLogo = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 10_000_000) return toast("Ảnh quá lớn (tối đa 10 MB)", "err");
+    try {
+      await saveLogo(await shrinkLogo(file));
+    } catch (err) {
+      toast(errText(err), "err");
+    }
+  };
+  const initials = unit.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
   const copyLink = () =>
     void navigator.clipboard.writeText(loginLink).then(
       () => toast("Đã chép link đăng nhập"),
@@ -80,11 +147,23 @@ export function UnitSettingsPage({ onUnitChange }: { onUnitChange: (u: UnitRef) 
             <NavIcon name="units" />
             Thông tin đơn vị
           </h2>
-          <p className="muted">Tên và thông tin liên hệ của đơn vị. Tên đơn vị hiện trên menu và trang tài khoản của mọi người trong đơn vị.</p>
+          <p className="muted">Logo, tên và thông tin liên hệ của đơn vị. Logo và tên đơn vị hiện trên menu của mọi người trong đơn vị.</p>
         </div>
       </header>
 
       <div className="card unit-hero">
+        <div className="unit-logo-box">
+          <div className="unit-logo">{unit.logo ? <img src={unit.logo} alt={`Logo ${unit.name}`} /> : <span aria-hidden="true">{initials || "?"}</span>}</div>
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => void pickLogo(e)} />
+          <button type="button" className="btn btn-sm" disabled={logoBusy} onClick={() => fileRef.current?.click()}>
+            {logoBusy ? "Đang lưu…" : unit.logo ? "Đổi logo" : "Tải logo lên"}
+          </button>
+          {unit.logo && (
+            <button type="button" className="btn btn-sm btn-ghost unit-logo-del" disabled={logoBusy} onClick={() => void saveLogo(null)}>
+              Xoá logo
+            </button>
+          )}
+        </div>
         <div className="unit-hero-main">
           <div className="muted small">Mã đơn vị</div>
           <div className="unit-code">{unit.code}</div>

@@ -46,7 +46,7 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps) {
 
     const candidates = await runAsSystem(async () => {
       const cols = `u.id, u.unit_id, u.username, u.display_name, u.role, u.active, u.password_hash, u.token_version,
-                    n.active AS unit_active, n.name AS unit_name, n.code AS unit_code`;
+                    n.active AS unit_active, n.name AS unit_name, n.code AS unit_code, n.logo AS unit_logo`;
       const from = "FROM users u LEFT JOIN units n ON n.id = u.unit_id";
       if (unitCode) {
         return (await db.prepare(`SELECT ${cols} ${from} WHERE lower(n.code) = ? AND lower(u.username) = lower(?)`).all(unitCode, username)) as LoginRow[];
@@ -71,12 +71,14 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps) {
 
   app.get("/me", async (req) => {
     const u = session(req);
+    const logo =
+      u.unitId === null ? null : (((await deps.db.prepare("SELECT logo FROM units WHERE id = ?").get(u.unitId)) as { logo: string | null } | undefined)?.logo ?? null);
     return {
       id: u.id,
       username: u.username,
       displayName: u.displayName,
       role: u.role,
-      unit: u.unitId === null ? null : { id: u.unitId, name: u.unitName, code: u.unitCode },
+      unit: u.unitId === null ? null : { id: u.unitId, name: u.unitName, code: u.unitCode, logo },
     };
   });
 
@@ -164,6 +166,7 @@ type LoginRow = {
   unit_active: number | null;
   unit_name: string | null;
   unit_code: string | null;
+  unit_logo: string | null;
 };
 
 const userView = (u: LoginRow) => ({
@@ -171,5 +174,5 @@ const userView = (u: LoginRow) => ({
   username: u.username,
   displayName: u.display_name,
   role: u.role,
-  unit: u.unit_id === null ? null : { id: u.unit_id, name: u.unit_name, code: u.unit_code },
+  unit: u.unit_id === null ? null : { id: u.unit_id, name: u.unit_name, code: u.unit_code, logo: u.unit_logo },
 });

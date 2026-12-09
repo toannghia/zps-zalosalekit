@@ -441,7 +441,7 @@ Vào **📇 Danh bạ**, bấm **Quản lý nhóm & gửi hàng loạt** (góc t
 
 ### 4.12 Thông tin đơn vị
 
-Vào **Quản lý → Thông tin đơn vị** để cập nhật **tên đơn vị**, số điện thoại, email, địa chỉ, website/fanpage và giới thiệu ngắn, rồi bấm **Lưu thông tin**. Tên mới hiện ngay trên menu của mọi người trong đơn vị.
+Vào **Quản lý → Thông tin đơn vị**. Bấm **Tải logo lên** để chọn logo của đơn vị (PNG, JPG, WebP hoặc SVG; hệ thống tự thu nhỏ). Logo hiện trên menu của mọi người trong đơn vị, bấm **Đổi logo** / **Xoá logo** khi cần. Cũng tại đây, cập nhật **tên đơn vị**, số điện thoại, email, địa chỉ, website/fanpage và giới thiệu ngắn, rồi bấm **Lưu thông tin**. Tên mới hiện ngay trên menu của mọi người trong đơn vị.
 
 Trang này cũng có **mã đơn vị** và nút **Chép link đăng nhập**: gửi link cho nhân viên, trang đăng nhập điền sẵn mã đơn vị. Mã đơn vị chỉ ZPS đổi được (liên hệ ZPS). Chỉ quản trị viên xem và sửa được trang này.
 

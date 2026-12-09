@@ -72,6 +72,22 @@ describe("Thông tin đơn vị: quản trị viên đơn vị tự cập nhật
     assert.equal(r2.json.phone, "0906 111 222");
   });
 
+  it("logo: tải lên ảnh nhỏ, hiện ở /me của mọi người, xoá được; từ chối dữ liệu không phải ảnh", async () => {
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const r = await call("boss", "PATCH", "/api/unit", { logo: png });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.logo, png);
+    assert.equal((await call("lan", "GET", "/api/me")).json.unit.logo, png);
+    const login = await call(null, "POST", "/api/auth/login", { username: "lan", password: "password123" });
+    assert.equal(login.json.user.unit.logo, png);
+    assert.equal((await call("boss", "PATCH", "/api/unit", { logo: "data:image/svg+xml;base64,PHN2Zz4=" })).status, 400);
+    assert.equal((await call("boss", "PATCH", "/api/unit", { logo: "https://example.com/logo.png" })).status, 400);
+    assert.equal((await call("boss", "PATCH", "/api/unit", { logo: `data:image/png;base64,${"A".repeat(300_001)}` })).status, 400);
+    assert.equal((await call("lan", "PATCH", "/api/unit", { logo: png })).status, 403);
+    assert.equal((await call("boss", "PATCH", "/api/unit", { logo: null })).json.logo, null);
+    assert.equal((await call("boss", "GET", "/api/me")).json.unit.logo, null);
+  });
+
   it("kiểm tra dữ liệu; nhân viên không sửa được; mã đơn vị không đổi qua đây", async () => {
     assert.equal((await call("boss", "PATCH", "/api/unit", { name: "   " })).status, 400);
     assert.equal((await call("boss", "PATCH", "/api/unit", { email: "khong-phai-email" })).status, 400);

@@ -17,11 +17,15 @@ type UnitInfoRow = {
   address: string | null;
   website: string | null;
   description: string | null;
+  logo: string | null;
   created_at: number;
   updated_at: number | null;
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Logo: ảnh PNG/JPEG/WebP dạng data URL, tối đa ~300 KB (trình duyệt đã thu nhỏ trước khi gửi). */
+const LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+const LOGO_MAX = 300_000;
 const PHONE_RE = /^[0-9+().\s-]{6,20}$/;
 
 export async function unitSettingsRoutes(app: FastifyInstance, deps: AppDeps) {
@@ -29,7 +33,7 @@ export async function unitSettingsRoutes(app: FastifyInstance, deps: AppDeps) {
 
   const load = async (unitId: number) => {
     const u = (await db
-      .prepare("SELECT id, code, name, phone, email, address, website, description, created_at, updated_at FROM units WHERE id = ?")
+      .prepare("SELECT id, code, name, phone, email, address, website, description, logo, created_at, updated_at FROM units WHERE id = ?")
       .get(unitId)) as UnitInfoRow;
     const c = (await db
       .prepare(
@@ -49,6 +53,7 @@ export async function unitSettingsRoutes(app: FastifyInstance, deps: AppDeps) {
       address: u.address,
       website: u.website,
       description: u.description,
+      logo: u.logo,
       createdAt: u.created_at,
       updatedAt: u.updated_at,
       stats: {
@@ -98,6 +103,12 @@ export async function unitSettingsRoutes(app: FastifyInstance, deps: AppDeps) {
       }
     });
     opt("description", 1000);
+    if (b.logo !== undefined) {
+      const v = b.logo === null || b.logo === "" ? null : typeof b.logo === "string" ? b.logo : "";
+      if (v !== null && (v.length > LOGO_MAX || !LOGO_RE.test(v))) throw bad("Logo phải là ảnh PNG, JPG hoặc WebP, dung lượng nhỏ (tối đa ~300 KB)");
+      sets.push("logo = :logo");
+      vals.logo = v;
+    }
     if (!sets.length) throw bad("Không có thông tin nào để cập nhật");
     // Bảng units chỉ phạm vi hệ thống được ghi (RLS): ghi đúng một dòng của đơn vị người đang đăng nhập.
     await runAsSystem(() => db.prepare(`UPDATE units SET ${sets.join(", ")}, updated_at = :t WHERE id = :id`).run(vals));

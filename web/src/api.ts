@@ -1,7 +1,7 @@
 import { io, type Socket } from "socket.io-client";
 
 export type Role = "superadmin" | "admin" | "staff";
-export type UnitRef = { id: number; name: string; code: string };
+export type UnitRef = { id: number; name: string; code: string; /** Logo đơn vị (data URL ảnh nhỏ) */ logo?: string | null };
 export type User = { id: number; username: string; displayName: string; role: Role; /** null = Quản trị hệ thống */ unit: UnitRef | null };
 
 export type MyProfile = {

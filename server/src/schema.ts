@@ -643,4 +643,8 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE units ADD COLUMN description TEXT;
   ALTER TABLE units ADD COLUMN updated_at BIGINT;
   `,
+  // 6: logo đơn vị (ảnh nhỏ dạng data URL, trình duyệt đã thu về 256px trước khi gửi).
+  `
+  ALTER TABLE units ADD COLUMN logo TEXT;
+  `,
 ];

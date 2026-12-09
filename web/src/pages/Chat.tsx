@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { api, subscribeRealtime, activeChat, unreadStore, fmtDateTime, fmtTime, type Assignee, type ContactHit, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
-import { Avatar, errText, StatusDot, useToast } from "../components/ui.tsx";
+import { Avatar, errText, STATUS_LABEL, StatusDot, useToast } from "../components/ui.tsx";
 import { CarePanel } from "./CarePanel.tsx";
 import { GroupPanel } from "./GroupPanel.tsx";
 import { fmtWait } from "../components/AlertBell.tsx";
@@ -266,7 +266,7 @@ export function ChatPage({ user }: { user: User }) {
               Tất cả số
             </button>
             {accounts.map((a) => (
-              <button key={a.id} className={`chip ${accountIds.includes(a.id) ? "on" : ""}`} onClick={() => toggleAccount(a.id)} title={a.status}>
+              <button key={a.id} className={`chip ${accountIds.includes(a.id) ? "on" : ""}`} onClick={() => toggleAccount(a.id)} title={STATUS_LABEL[a.status] ?? a.status}>
                 <i className={`dot dot-${a.status}`} />
                 {a.displayName}
               </button>
@@ -617,7 +617,7 @@ function ConversationPane({
 
         {offline && (
           <div className="banner banner-warn">
-            Số Zalo “{account.displayName}” đang <StatusDot status={account.status} />. Chưa gửi được tin cho tới khi kết nối lại.
+            Số Zalo “{account.displayName}” đang <StatusDot status={account.status} withLabel />. Chưa gửi được tin cho tới khi kết nối lại.
           </div>
         )}
 

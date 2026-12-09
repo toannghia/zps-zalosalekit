@@ -22,17 +22,20 @@ export function Avatar({ name, src, size = 36 }: { name: string; src?: string | 
   );
 }
 
-export function StatusDot({ status }: { status: string }) {
-  const label: Record<string, string> = {
-    connected: "Đang kết nối",
-    connecting: "Đang kết nối lại…",
-    disconnected: "Đã ngắt",
-    expired: "Hết phiên – cần liên kết lại",
-  };
+/** Trạng thái số Zalo: chỉ hiện chấm màu (xanh = đang kết nối), rê chuột để xem chữ. withLabel: kèm chữ (dùng trong câu). */
+export const STATUS_LABEL: Record<string, string> = {
+  connected: "Đang kết nối",
+  connecting: "Đang kết nối lại…",
+  disconnected: "Đã ngắt",
+  expired: "Hết phiên – cần liên kết lại",
+};
+
+export function StatusDot({ status, withLabel = false }: { status: string; withLabel?: boolean }) {
+  const label = STATUS_LABEL;
   return (
-    <span className={`status status-${status}`} title={label[status] ?? status}>
+    <span className={`status status-${status} ${withLabel ? "" : "status-only"}`} title={label[status] ?? status} role="img" aria-label={label[status] ?? status}>
       <i />
-      {label[status] ?? status}
+      {withLabel && (label[status] ?? status)}
     </span>
   );
 }
