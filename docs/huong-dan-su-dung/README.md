@@ -566,13 +566,15 @@ Mở **Thông tin hội thoại** rồi kéo xuống phần **🤖 Chăm sóc kh
 ### 5.6 Xác nhận mã ưu đãi tại quầy
 
 1. Vào **🎟 Mã ưu đãi**, tab **✅ Xác nhận mã**.
-2. Nhập mã khách đưa (VD `ZPS-7KQ2MD`), bấm **Kiểm tra**. Màn hình hiện tên khách, ưu đãi, hạn dùng, trạng thái.
+2. Nhập mã khách đưa (VD `ZPS-7KQ2MD`), bấm **Kiểm tra**. Hoặc bấm **Quét QR** rồi đưa mã QR của khách (trên điện thoại khách, phiếu in, poster khuyến mãi) vào khung camera: hệ thống tự đọc và kiểm tra luôn. Không bật được camera thì bấm **Chọn ảnh có mã QR** để chọn ảnh chụp mã. Màn hình hiện tên khách, ưu đãi, hạn dùng, trạng thái.
 3. Nhập **tổng hoá đơn** (trước giảm) và ghi chú (số hoá đơn, dịch vụ). Hệ thống tính ngay **số tiền giảm** và **số khách phải trả**.
 4. Bấm **Xác nhận dùng mã**.
 
 ![Xác nhận mã ưu đãi tại quầy](images/23-xac-nhan-ma.png)
 
 Hệ thống tự từ chối mã **không đúng khách, đã dùng, hết hạn, đã huỷ**, hoặc hoá đơn **chưa đủ mức tối thiểu**. Tab **🧾 Đã xác nhận** liệt kê các mã bạn đã xác nhận trong ngày, kèm tổng tiền, để **đối soát cuối ca**.
+
+> Quét QR cần mở SaleKit bằng địa chỉ **https://** và cho phép trang dùng **camera** (lần đầu trình duyệt hỏi). Trên điện thoại, camera sau được bật sẵn.
 
 > Báo "Không tìm thấy mã" dù khách đưa đúng mã? Bạn chưa có quyền với khách đó. Nhờ quản trị viên bật quyền **Xác nhận mã ưu đãi** trên số Zalo của khách.
 

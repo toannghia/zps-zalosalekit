@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/montserrat": "5.3.1",
+    "jsqr": "1.4.0",
     "react": "19.1.10",
     "react-dom": "19.1.10",
     "socket.io-client": "4.8.4"

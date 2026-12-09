@@ -165,7 +165,7 @@ export function App() {
           )}
           <h1 className="m-top-title">{title}</h1>
           {!isSystem && <AlertBell />}
-          <button className="m-top-btn" aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={() => setDark((d) => !d)}>
+          <button className={`m-top-btn ${dark ? "on" : ""}`} aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={() => setDark((d) => !d)}>
             <NavIcon name={dark ? "sun" : "moon"} />
           </button>
         </header>
@@ -236,7 +236,7 @@ export function App() {
         ))}
         <div className="rail-spacer" />
         {!isSystem && <AlertBell />}
-        <button className="rail-btn" data-tip={dark ? "Giao diện sáng" : "Giao diện tối"} aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={() => setDark((d) => !d)}>
+        <button className={`rail-btn ${dark ? "on" : ""}`} data-tip={dark ? "Giao diện sáng" : "Giao diện tối"} aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={() => setDark((d) => !d)}>
           <NavIcon name={dark ? "sun" : "moon"} />
           <span className="rail-label">{dark ? "Giao diện sáng" : "Giao diện tối"}</span>
         </button>

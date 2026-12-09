@@ -3,6 +3,7 @@ import { NavIcon } from "../components/icons.tsx";
 import { api, ApiError, fmtDate, fmtDateTime, fmtVnd, getToken, type User } from "../api.ts";
 import { PromoRedeem, PromotionsTab, type Promotion, type PromoUse } from "./Promotions.tsx";
 import { errText, Modal, useToast } from "../components/ui.tsx";
+import { codeFromQr, QrScanner } from "../components/QrScanner.tsx";
 import { RedeemModal, VOUCHER_STATUS, VoucherStatus, type Voucher, type VoucherDetail, type VoucherEvent } from "./admin/CareVouchers.tsx";
 
 type Tab = "confirm" | "today" | "list" | "promos" | "report";
@@ -133,6 +134,7 @@ function ConfirmTab({ isAdmin }: { isAdmin: boolean }) {
   const [code, setCode] = useState(() => new URLSearchParams(location.hash.split("?")[1] ?? "").get("code") ?? "");
   const [v, setV] = useState<VoucherDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
   const [bill, setBill] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -196,7 +198,7 @@ function ConfirmTab({ isAdmin }: { isAdmin: boolean }) {
   };
 
   return (
-    <div className="two-col">
+    <div className="voucher-redeem">
       <div className="card">
         <form
           className="form"
@@ -205,16 +207,38 @@ function ConfirmTab({ isAdmin }: { isAdmin: boolean }) {
             void lookup(code);
           }}
         >
-          <label>
-            Mã ưu đãi khách đưa
-            <div className="row gap">
-              <input ref={input} className="voucher-input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ZPS-XXXXXX / TET2027" autoComplete="off" />
-              <button className="btn btn-primary" disabled={!code.trim()}>
-                Kiểm tra
-              </button>
-            </div>
-          </label>
+          <label htmlFor="voucher-code-input">Mã ưu đãi khách đưa</label>
+          <div className="voucher-entry">
+            <input
+              id="voucher-code-input"
+              ref={input}
+              className="voucher-input"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="ZPS-XXXXXX / TET2027"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+            />
+            <button type="button" className="btn voucher-scan" onClick={() => setScanning(true)} title="Quét mã QR bằng camera">
+              <QrIcon /> <span>Quét QR</span>
+            </button>
+            <button className="btn btn-primary" disabled={!code.trim()}>
+              Kiểm tra
+            </button>
+          </div>
         </form>
+        {scanning && (
+          <QrScanner
+            onClose={() => setScanning(false)}
+            onResult={(text) => {
+              setScanning(false);
+              const c = codeFromQr(text);
+              setCode(c);
+              void lookup(c);
+            }}
+          />
+        )}
         {err && <div className="banner banner-warn small">{err}</div>}
         {done && (
           <div className="banner banner-info">
@@ -230,7 +254,7 @@ function ConfirmTab({ isAdmin }: { isAdmin: boolean }) {
         )}
         {!isAdmin && <div className="muted small">Không tìm thấy mã của khách không thuộc số Zalo bạn được cấp. Nhờ quản lý bật quyền “Xác nhận mã ưu đãi” nếu bạn làm thu ngân.</div>}
       </div>
-      <div className="card">
+      <div className="card voucher-result">
         {promo && (
           <PromoRedeem
             key={promo.id}
@@ -243,7 +267,12 @@ function ConfirmTab({ isAdmin }: { isAdmin: boolean }) {
             }}
           />
         )}
-        {!v && !done && !promo && <div className="empty"><div className="empty-icon">🎟</div><div className="muted">Nhập mã để kiểm tra.</div></div>}
+        {!v && !done && !promo && (
+          <div className="empty">
+            <div className="empty-icon">🎟</div>
+            <div className="muted">Nhập mã hoặc bấm “Quét QR” để kiểm tra.</div>
+          </div>
+        )}
         {done && !v && <VoucherInfo v={done} />}
         {v && (
           <>
@@ -724,5 +753,14 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub?: string
       <b>{value}</b>
       {sub && <span className="muted small">{sub}</span>}
     </div>
+  );
+}
+
+function QrIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" />
+      <path d="M8.5 8.5h2.5v2.5H8.5zM13 8.5h2.5v2.5H13zM8.5 13h2.5v2.5H8.5zM13.5 13.5h2v2h-2z" />
+    </svg>
   );
 }
