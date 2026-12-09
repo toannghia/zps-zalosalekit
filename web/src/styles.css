@@ -773,3 +773,6 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
   .unit-form .form-actions { flex-wrap: wrap; }
   .unit-form .form-actions > .muted { width: 100%; }
 }
+
+/* Tin chỉ có biểu tượng cảm xúc: chữ to như Zalo */
+.msg-text.msg-emoji { font-size: 34px; line-height: 1.15; letter-spacing: 2px; }

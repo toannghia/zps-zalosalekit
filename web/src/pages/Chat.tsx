@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { api, subscribeRealtime, activeChat, unreadStore, fmtDateTime, fmtTime, type Assignee, type ContactHit, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
+import { zaloEmoji } from "../../../server/src/zalo/emoticons.ts";
 import { Avatar, errText, STATUS_LABEL, StatusDot, useToast } from "../components/ui.tsx";
 import { CarePanel } from "./CarePanel.tsx";
 import { GroupPanel } from "./GroupPanel.tsx";
@@ -805,6 +806,8 @@ function dayLabel(ts: number) {
   return new Date(ts).toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
+const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D|\s)+$/u;
+
 function MessageBody({ m }: { m: Message }) {
   const a = m.attachment;
   if (m.msgType === "chat.photo" && a?.href) {
@@ -842,7 +845,10 @@ function MessageBody({ m }: { m: Message }) {
       </div>
     );
   }
-  return <span className="msg-text">{m.text ?? labelFor(m.msgType)}</span>;
+  const text = zaloEmoji(m.text);
+  // Tin chỉ có 1–3 biểu tượng: hiện to như Zalo
+  const onlyEmoji = !!text && text.length <= 24 && ONLY_EMOJI.test(text) && [...text.matchAll(/\p{Extended_Pictographic}/gu)].length <= 3;
+  return <span className={`msg-text ${onlyEmoji ? "msg-emoji" : ""}`}>{text ?? labelFor(m.msgType)}</span>;
 }
 
 function labelFor(t: string) {

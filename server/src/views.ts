@@ -1,3 +1,4 @@
+import { zaloEmoji } from "./zalo/emoticons.ts";
 import type { DB } from "./db.ts";
 import { conversationPerms, maskPhone, maskPhones, type ConversationPerms, type Viewer } from "./permissions.ts";
 
@@ -64,7 +65,7 @@ export async function conversationView(db: DB, row: ConversationRow, perms: Conv
     phone: seePhone ? row.phone : maskPhone(row.phone),
     note: row.note && (seePhone ? row.note : maskPhones(row.note)),
     lastMessageAt: row.last_message_at,
-    lastMessagePreview: row.last_message_preview && (seePhone ? row.last_message_preview : maskPhones(row.last_message_preview)),
+    lastMessagePreview: row.last_message_preview && zaloEmoji(seePhone ? row.last_message_preview : maskPhones(row.last_message_preview)),
     lastMessageDir: row.last_message_dir,
     unreadCount: row.unread_count,
     birthDate: row.birth_date ?? null,

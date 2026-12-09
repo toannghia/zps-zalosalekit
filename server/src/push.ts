@@ -1,3 +1,4 @@
+import { zaloEmoji } from "./zalo/emoticons.ts";
 import webpush from "web-push";
 import type { createSecretBox } from "./crypto.ts";
 import { now, runAsSystem, type DB } from "./db.ts";
@@ -144,7 +145,7 @@ export function incomingPushNotifier(push: PushService, isViewing: (userId: numb
     const isGroup = conversation.threadType === "group";
     const who = conversation.nickname || conversation.name;
     const sender = isGroup && message.senderName ? `${message.senderName}: ` : "";
-    const text = conversation.lastMessagePreview || message.text || "Tin nhắn mới";
+    const text = conversation.lastMessagePreview || zaloEmoji(message.text) || "Tin nhắn mới";
     await push.send(
       userId,
       {
