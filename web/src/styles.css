@@ -106,8 +106,14 @@ a { color: var(--brand); }
 .shell { --rail-w: 64px; }
 .shell.nav-open { --rail-w: 248px; }
 .rail { width: var(--rail-w); flex: none; background: var(--rail); display: flex; flex-direction: column; align-items: stretch; padding: 12px 10px; gap: 4px; transition: width .18s ease; z-index: 30; }
-.brand { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 4px; margin-bottom: 10px; color: #fff; white-space: nowrap; overflow: hidden; }
-.brand img { width: 36px; height: 36px; display: block; flex: none; }
+.brand { position: relative; height: 44px; display: flex; align-items: center; gap: 6px; margin-bottom: 10px; color: #fff; white-space: nowrap; }
+.brand-toggle { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 4px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; overflow: hidden; }
+.brand-toggle:hover img { transform: scale(1.06); }
+.brand-toggle:focus-visible, .rail-collapse:focus-visible { outline: 2px solid var(--zps-teal); outline-offset: 1px; }
+.brand img { width: 36px; height: 36px; display: block; flex: none; transition: transform .15s; }
+.rail-collapse { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #94a3b8; cursor: pointer; transition: color .15s, background .15s; }
+.rail-collapse:hover { color: #fff; background: rgb(255 255 255 / 8%); }
+.rail:not(.expanded) .rail-collapse { display: none; }
 .brand-name { font-size: 15px; font-weight: 600; letter-spacing: .01em; }
 .brand-name b { font-weight: 700; color: var(--zps-teal); }
 .rail-btn { position: relative; height: 44px; width: 100%; border-radius: 8px; display: flex; align-items: center; gap: 12px; padding: 0 7px; text-decoration: none; border: 0; background: transparent; cursor: pointer; color: #94a3b8; font: inherit; text-align: left; transition: color .15s, background .15s; }
@@ -126,7 +132,6 @@ a { color: var(--brand); }
 .rail-user { display: grid; line-height: 1.25; }
 .rail-user b { font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; }
 .rail-user small { font-size: 11px; color: #94a3b8; }
-.rail-toggle { margin-top: 4px; border-top: 1px solid rgb(255 255 255 / 8%); border-radius: 0 0 8px 8px; }
 .rail-spacer { flex: 1; }
 /* Đơn vị đang dùng (hoặc vai trò Quản trị hệ thống), ngay dưới logo */
 .rail-unit { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px 7px; margin: -4px 0 8px; border-radius: 8px; background: rgb(255 255 255 / 4%); border: 1px solid rgb(22 177 181 / 22%); }

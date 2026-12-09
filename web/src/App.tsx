@@ -110,11 +110,26 @@ export function App() {
   return (
     <div className={`shell ${navOpen ? "nav-open" : ""}`}>
       <nav className={`rail ${navOpen ? "expanded" : ""}`} aria-label="Menu chính">
-        <div className="brand">
-          <img src="/brand/zps-icon-white.png" alt="ZPS" />
-          <span className="rail-label brand-name">
-            ZPS <b>SaleKit</b>
-          </span>
+        <div className="brand" data-tip={navOpen ? undefined : "Mở rộng menu"}>
+          {/* Bấm logo để mở rộng / thu gọn menu */}
+          <button
+            type="button"
+            className="brand-toggle"
+            aria-label={navOpen ? "Thu gọn menu" : "Mở rộng menu"}
+            aria-expanded={navOpen}
+            onClick={toggleNav}
+          >
+            <img src="/brand/zps-icon-white.png" alt="" />
+            <span className="rail-label brand-name">
+              ZPS <b>SaleKit</b>
+            </span>
+          </button>
+          <button type="button" className="rail-collapse" title="Thu gọn menu" aria-label="Thu gọn menu" onClick={toggleNav}>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+              <path d="M9 4.5v15M15.5 9.5 13 12l2.5 2.5" />
+            </svg>
+          </button>
         </div>
         {unitLabel && (
           <div className={`rail-unit ${isSystem ? "is-system" : ""}`} data-tip={unitLabel} title={unitLabel}>
@@ -161,18 +176,6 @@ export function App() {
             <small>Tài khoản của tôi</small>
           </span>
         </a>
-        <button
-          className="rail-btn rail-toggle"
-          data-tip="Mở rộng menu"
-          aria-label={navOpen ? "Thu gọn menu" : "Mở rộng menu"}
-          aria-expanded={navOpen}
-          onClick={toggleNav}
-        >
-          <svg className="nav-icon" viewBox="0 0 28 28" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <path d={navOpen ? "M16.5 9 11.5 14l5 5" : "M11.5 9l5 5-5 5"} />
-          </svg>
-          <span className="rail-label">Thu gọn menu</span>
-        </button>
       </nav>
       <main className="content">
         {current === "account" && <AccountPage user={user} onUserChange={setUser} onLogout={logout} />}

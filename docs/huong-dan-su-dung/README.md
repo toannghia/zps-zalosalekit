@@ -123,7 +123,7 @@ Thanh bên trái gồm:
 - **Số Zalo**, **Nhân viên & phân quyền**, **Từ khoá cấm**, **Chăm sóc tự động**: chỉ quản trị viên thấy. Phần quản lý nhóm Zalo mở từ **Danh bạ → Quản lý nhóm & gửi hàng loạt**.
 - **Phản hồi khách** và chuông **Nhắc nhở** nhắc khách chờ trả lời: xem [phan-hoi-khach.md](../phan-hoi-khach.md).
 - **Ảnh đại diện** ở góc dưới: bấm vào để mở **Tài khoản của tôi** (xem thông tin, đổi mật khẩu, **Đăng xuất** ở cuối trang).
-- Nút **›** ở dưới cùng **mở rộng menu** để hiện tên từng mục; bấm **‹ Thu gọn menu** để chỉ còn biểu tượng. Khi thu gọn, rê chuột vào biểu tượng sẽ hiện tên chức năng. Lựa chọn được nhớ cho lần sau.
+- Bấm **logo ZPS** ở đầu menu để **mở rộng menu** (hiện tên từng mục) hoặc thu gọn lại; khi đang mở rộng cũng có nút **thu gọn** ở góc phải, cạnh chữ *ZPS SaleKit*. Khi thu gọn, rê chuột vào biểu tượng sẽ hiện tên chức năng. Lựa chọn được nhớ cho lần sau.
 
 ### 3.2 Quản trị hệ thống: quản lý đơn vị
 
