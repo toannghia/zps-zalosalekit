@@ -191,6 +191,13 @@ Các chức năng quản trị nằm trong nhóm **⚙ Quản lý** trên menu (
 
 - **Tạm ngắt**: ngừng nhận và gửi tin qua số này, vẫn giữ phiên đăng nhập. Bấm **Kết nối lại** để dùng tiếp.
 - **Gỡ liên kết**: xoá phiên đăng nhập Zalo khỏi hệ thống. **Lịch sử hội thoại vẫn được giữ.** Muốn dùng lại phải quét QR.
+- **Đồng bộ tin bị lỡ**: xin Zalo gửi lại các tin tới trong lúc SaleKit không nghe được, rồi thêm vào đúng hội thoại (tin đã có thì bỏ qua). Dùng khi nghi có tin bị sót.
+
+**Tin tới trong lúc ngắt kết nối**
+
+Mỗi khi số Zalo nối lại (mạng chập chờn, máy chủ khởi động lại, bấm **Kết nối lại**, hoặc **quét QR liên kết lại** sau khi bị đá ra), hệ thống tự xin Zalo gửi lại tin bị lỡ của cả chat riêng và nhóm, kể cả tin nhân viên trả lời từ điện thoại trong lúc đó. Chỉ lấy được tin trong **48 giờ** gần nhất.
+
+> **Không mở Zalo Web hoặc Zalo PC cho số đã liên kết.** Zalo chỉ cho mỗi số một phiên web, nên SaleKit sẽ bị đá ra và số chuyển sang *Cần liên kết lại*. Khi đó quét QR liên kết lại, tin trong lúc bị đá ra sẽ tự về. Dùng Zalo trên điện thoại song song thì không sao.
 
 ### 4.2 Thêm nhân viên
 

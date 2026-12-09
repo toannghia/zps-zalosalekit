@@ -112,6 +112,17 @@ export async function zaloAccountRoutes(app: FastifyInstance, deps: AppDeps) {
     return adminView(await getAccount(u.unitId, id));
   });
 
+  /** Đồng bộ tin bị lỡ: xin Zalo gửi lại tin tới trong lúc SaleKit không nghe được (tối đa 48 giờ). */
+  app.post("/zalo-accounts/:id/sync-missed", async (req) => {
+    const u = requirePerm(req, "ZALO_ACCOUNT_MANAGE");
+    const id = intParam((req.params as { id: string }).id);
+    const acc = await getAccount(u.unitId, id);
+    if (acc.status !== "connected" || !manager.syncMissed(id)) {
+      throw new HttpError(409, "Số Zalo chưa kết nối. Hãy kết nối lại (hoặc liên kết lại bằng QR) trước: khi nối xong hệ thống tự lấy lại tin bị lỡ.");
+    }
+    return { ok: true };
+  });
+
   app.post("/zalo-accounts/:id/disconnect", async (req) => {
     const u = requirePerm(req, "ZALO_ACCOUNT_MANAGE");
     const id = intParam((req.params as { id: string }).id);

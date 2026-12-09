@@ -297,6 +297,14 @@ export class ZaloManager {
     });
   }
 
+  /** Xin Zalo gửi lại tin bị lỡ của số này. false nếu số chưa kết nối hoặc driver không hỗ trợ. */
+  syncMissed(accountId: number): boolean {
+    const s = this.sessions.get(accountId);
+    if (!s?.requestMissed) return false;
+    s.requestMissed();
+    return true;
+  }
+
   /** Tạm ngắt: giữ phiên và dữ liệu, không tự kết nối lại khi khởi động. */
   async disconnect(accountId: number) {
     await this.learnUnit(accountId);

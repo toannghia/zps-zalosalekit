@@ -222,6 +222,10 @@ class ZcaGroups implements ZaloGroups {
 
 /** Chỉ lấy lại tin bị lỡ trong khoảng này (tránh nhập lại lịch sử quá cũ). */
 const CATCH_UP_WINDOW_MS = 48 * 3600_000;
+/** Xin lại tin bị lỡ tối đa bấy nhiêu đợt cho mỗi loại (chat riêng / nhóm). */
+const CATCH_UP_MAX_ROUNDS = 6;
+/** Một đợt trả về ít hơn số này thì coi như đã hết tin cũ. */
+const CATCH_UP_FULL_PAGE = 10;
 /** Chờ trước khi tự kết nối lại lần 1, 2, 3...: tăng dần, tối đa 2 phút. */
 const RESTART_DELAYS_MS = [3_000, 10_000, 30_000, 60_000, 120_000];
 const WATCHDOG_INTERVAL_MS = 60_000;
@@ -239,6 +243,8 @@ export class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSessi
   /** Lần kết nối đầu tiên có lấy lại tin cũ không (phiên khôi phục sau khi máy chủ khởi động lại: có). */
   private catchUpOnFirstConnect: boolean;
   private connectedOnce = false;
+  /** Số đợt đã xin và mã tin cũ nhất đã xin theo, cho từng loại hội thoại. */
+  private catchUpRound: Record<number, { rounds: number; lastId: string | null }> = {};
   private restartTimer: NodeJS.Timeout | null = null;
   private restartAttempt = 0;
   private watchdog: NodeJS.Timeout | null = null;
@@ -264,13 +270,15 @@ export class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSessi
       }
     });
     // Tin nhắn bị lỡ trong lúc mất kết nối: Zalo trả về khi xin lại (requestOldMessages).
-    l.on("old_messages", (msgs) => {
+    l.on("old_messages", (msgs, type) => {
       this.lastFrameAt = Date.now();
       const since = Date.now() - CATCH_UP_WINDOW_MS;
       const parsed: IncomingMessage[] = [];
+      let oldest: IncomingMessage | null = null;
       for (const m of msgs) {
         try {
           const x = parseMessage(m);
+          if (!oldest || x.ts < oldest.ts) oldest = x;
           if (x.ts >= since) parsed.push(x);
         } catch (e) {
           console.error("[zca] không đọc được tin nhắn cũ", e);
@@ -279,6 +287,14 @@ export class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSessi
       parsed.sort((a, b) => a.ts - b.ts);
       if (parsed.length) console.log(`[zca] ${this.profile.uid}: lấy lại ${parsed.length} tin trong lúc mất kết nối`);
       for (const x of parsed) this.emit("message", x);
+      // Đợt đầy và tin cũ nhất vẫn trong 48 giờ → có thể còn tin lỡ cũ hơn: xin tiếp từ tin cũ nhất.
+      // (Tin trùng bị bỏ qua khi lưu nên xin chồng lên nhau không sao.)
+      const st = this.catchUpRound[type];
+      if (st && oldest && msgs.length >= CATCH_UP_FULL_PAGE && oldest.ts >= since && st.rounds < CATCH_UP_MAX_ROUNDS && oldest.msgId !== st.lastId) {
+        st.rounds++;
+        st.lastId = oldest.msgId;
+        this.askOld(type, oldest.msgId);
+      }
     });
     l.on("disconnected", (code, reason) => this.emit("status", { status: "disconnected", reason: `${code} ${reason}` }));
     l.on("closed", (code, reason) => {
@@ -301,7 +317,6 @@ export class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSessi
     const l = this.api.listener as unknown as {
       retryCount?: Record<string, { count: number }>;
       ws?: { on?: (ev: string, fn: () => void) => void } | null;
-      requestOldMessages: (t: ThreadType, lastId?: string | null) => void;
     };
     // Đặt lại bộ đếm tự kết nối của thư viện sau mỗi lần nối lại thành công.
     for (const r of Object.values(l.retryCount ?? {})) r.count = 0;
@@ -312,16 +327,25 @@ export class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSessi
     l.ws?.on?.("message", alive);
     l.ws?.on?.("ping", alive);
     l.ws?.on?.("pong", alive);
-    if (this.connectedOnce || this.catchUpOnFirstConnect) {
-      try {
-        l.requestOldMessages(ThreadType.User);
-        l.requestOldMessages(ThreadType.Group);
-      } catch (e) {
-        console.warn("[zca] không xin lại được tin cũ", e);
-      }
-    }
+    if (this.connectedOnce || this.catchUpOnFirstConnect) this.requestMissed();
     this.connectedOnce = true;
     this.emit("status", { status: "connected" });
+  }
+
+  /** Xin Zalo gửi lại tin bị lỡ (chat riêng và nhóm), tự xin tiếp nhiều đợt nếu còn. */
+  requestMissed() {
+    for (const t of [ThreadType.User, ThreadType.Group]) {
+      this.catchUpRound[t] = { rounds: 1, lastId: null };
+      this.askOld(t, null);
+    }
+  }
+
+  private askOld(type: ThreadType, lastId: string | null) {
+    try {
+      (this.api.listener as unknown as { requestOldMessages: (t: ThreadType, lastId?: string | null) => void }).requestOldMessages(type, lastId);
+    } catch (e) {
+      console.warn("[zca] không xin lại được tin cũ", e);
+    }
   }
 
   private scheduleRestart(why: string) {
@@ -516,7 +540,9 @@ export const zcaDriver: ZaloDriver = {
         }
       });
       if (!creds) throw new Error("Không nhận được phiên đăng nhập từ Zalo");
-      const session = await buildSession(api, creds, false);
+      // Lấy lại tin bị lỡ ngay cả khi liên kết bằng QR: số bị đá ra (đăng nhập Zalo Web chỗ khác) rồi quét lại
+      // thì tin trong lúc đó vẫn về; số mới liên kết thì có sẵn hội thoại 48 giờ gần nhất.
+      const session = await buildSession(api, creds, true);
       return { session, credentials: session.exportCredentials() };
     } finally {
       signal.removeEventListener("abort", onAbort);

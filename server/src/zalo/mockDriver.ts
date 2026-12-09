@@ -297,6 +297,12 @@ export class MockSession extends EventEmitter<SessionEvents> implements ZaloSess
     this.timer = null;
   }
 
+  /** Số lần được yêu cầu lấy lại tin bị lỡ (để test). */
+  missedRequests = 0;
+  requestMissed() {
+    this.missedRequests++;
+  }
+
   /** Danh bạ giả: khách mẫu + khách do test/demo tạo. Test có thể gán `contacts` để thay. */
   contacts: ZaloContact[] | null = null;
   async listContacts(): Promise<ZaloContact[]> {

@@ -93,6 +93,14 @@ describe("Phân quyền chat Zalo", () => {
     session = manager.getSession(accountId) as MockSession;
   });
 
+  it("đồng bộ tin bị lỡ bằng tay: chỉ quản lý số Zalo, số phải đang kết nối", async () => {
+    const before = session.missedRequests;
+    assert.equal((await call("sale", "POST", `/api/zalo-accounts/${accountId}/sync-missed`)).status, 403);
+    assert.equal((await call("boss", "POST", `/api/zalo-accounts/${accountId}/sync-missed`)).status, 200);
+    assert.equal(session.missedRequests, before + 1);
+    assert.equal((await call("boss", "POST", `/api/zalo-accounts/999999/sync-missed`)).status, 404);
+  });
+
   it("cấp quyền theo số Zalo", async () => {
     const put = (u: string, a: object) => call("boss", "PUT", `/api/staff/${ids[u]}/access`, { accounts: [{ zaloAccountId: accountId, ...a }] });
     assert.equal((await put("sale", { canViewUnassigned: false, canSend: true, canSeePhone: false, canAssign: false })).status, 200);

@@ -16,6 +16,18 @@ export function ZaloAccountsPage() {
     return () => clearInterval(t);
   }, [load]);
 
+  const syncMissed = async (id: number) => {
+    setBusy(id);
+    try {
+      await api("POST", `/zalo-accounts/${id}/sync-missed`);
+      toast("Đã xin Zalo gửi lại tin bị lỡ (48 giờ gần nhất). Tin còn thiếu sẽ hiện trong hội thoại sau vài giây.");
+    } catch (e) {
+      toast(errText(e), "err");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const act = async (id: number, action: "reconnect" | "disconnect" | "unlink", confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
     setBusy(id);
@@ -46,7 +58,8 @@ export function ZaloAccountsPage() {
 
       <div className="banner banner-info">
         ⚠️ Kết nối dùng thư viện không chính thức (giả lập Zalo Web). Zalo có thể hạn chế tài khoản nếu gửi tin hàng loạt hoặc quá nhanh. Nếu chủ tài khoản
-        đăng nhập <b>Zalo Web</b> ở nơi khác, phiên ở đây sẽ bị đá ra và cần liên kết lại.
+        đăng nhập <b>Zalo Web / Zalo PC</b> ở nơi khác, phiên ở đây sẽ bị đá ra và cần liên kết lại. Khi kết nối lại hoặc quét QR liên kết lại, tin tới trong lúc
+        ngắt (48 giờ gần nhất) tự được lấy về.
       </div>
 
       {accounts.length === 0 ? (
@@ -97,6 +110,16 @@ export function ZaloAccountsPage() {
                       Liên kết lại
                     </button>
                   ) : null}
+                  {a.status === "connected" && (
+                    <button
+                      className="btn btn-sm"
+                      disabled={busy === a.id}
+                      title="Lấy về các tin tới trong lúc SaleKit bị ngắt hoặc bị đá ra (tối đa 48 giờ)"
+                      onClick={() => void syncMissed(a.id)}
+                    >
+                      Đồng bộ tin bị lỡ
+                    </button>
+                  )}
                   {a.status === "connected" && (
                     <button className="btn btn-sm" disabled={busy === a.id} onClick={() => act(a.id, "disconnect", `Tạm ngắt kết nối “${a.displayName}”? Nhân viên sẽ không nhận/gửi được tin cho tới khi kết nối lại.`)}>
                       Tạm ngắt

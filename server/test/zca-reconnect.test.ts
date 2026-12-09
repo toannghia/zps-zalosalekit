@@ -26,8 +26,10 @@ class FakeListener extends EventEmitter {
   stop() {
     this.ws = null;
   }
-  requestOldMessages(type: number) {
+  oldLastIds: (string | null)[] = [];
+  requestOldMessages(type: number, lastId: string | null = null) {
     this.oldRequests.push(type);
+    this.oldLastIds.push(lastId);
   }
   /** Zalo đóng kết nối và thư viện đã hết lượt tự nối lại. */
   dropForGood(code = 1006) {
@@ -123,6 +125,35 @@ describe("Zalo thật (zca): tự kết nối lại khi mất kết nối nhận
     s.start();
     l.emit("connected");
     assert.deepEqual(l.oldRequests, [0, 1]);
+  });
+
+  it("tin bị lỡ nhiều: xin tiếp nhiều đợt từ tin cũ nhất, dừng khi hết hoặc quá 48 giờ", () => {
+    make(true);
+    s.start();
+    l.emit("connected");
+    assert.deepEqual(l.oldLastIds, [null, null]);
+    const now = Date.now();
+    const page = (from: number) => Array.from({ length: 10 }, (_, i) => userMsg(`m${from + i}`, now - (from + i) * 60_000, `t${from + i}`));
+    // Đợt đầy, tin cũ nhất (m9) vẫn trong 48 giờ → xin tiếp từ m9
+    l.emit("old_messages", page(0), 0);
+    assert.deepEqual(l.oldLastIds.slice(2), ["m9"]);
+    // Zalo trả lại đúng đợt cũ (không phân trang) → không xin lặp
+    l.emit("old_messages", page(0), 0);
+    assert.equal(l.oldLastIds.length, 3);
+    // Đợt thiếu (ít hơn 10 tin) → hết tin lỡ
+    l.emit("old_messages", page(0).slice(0, 4), 1);
+    assert.equal(l.oldLastIds.length, 3);
+    // Nút "Đồng bộ tin bị lỡ" xin lại từ đầu
+    s.requestMissed();
+    assert.deepEqual(l.oldLastIds.slice(3), [null, null]);
+    // Tối đa 6 đợt mỗi loại
+    for (let i = 1; i <= 10; i++) l.emit("old_messages", page(i * 10), 0);
+    assert.equal(l.oldLastIds.length, 5 + 5);
+    // Tin cũ nhất đã quá 48 giờ → không xin tiếp
+    s.requestMissed();
+    const n = l.oldLastIds.length;
+    l.emit("old_messages", [...page(0).slice(0, 9), userMsg("old", now - 3 * 24 * 3600_000, "cũ")], 0);
+    assert.equal(l.oldLastIds.length, n);
   });
 
   it("kết nối treo (10 phút không nhận gói tin nào) → ngắt và nối lại", () => {

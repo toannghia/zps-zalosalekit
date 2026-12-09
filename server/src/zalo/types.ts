@@ -101,6 +101,8 @@ export interface ZaloSession extends EventEmitter<SessionEvents> {
   listContacts?(): Promise<ZaloContact[]>;
   /** Phiên hiện tại (cookie có thể đã được Zalo làm mới) để lưu lại. */
   exportCredentials(): string;
+  /** Xin Zalo gửi lại tin bị lỡ (tin tới lúc SaleKit không nghe được). Tin trả về qua sự kiện "message". */
+  requestMissed?(): void;
 }
 
 export type LinkEvent =
