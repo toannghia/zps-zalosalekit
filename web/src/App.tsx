@@ -170,7 +170,7 @@ export function App() {
               </svg>
             </a>
           ) : (
-            <img className="m-top-logo" src="/brand/zps-icon-white.png" alt="" />
+            <img className="m-top-logo" src="/brand/salekit-icon-white.png" alt="" />
           )}
           <h1 className="m-top-title">{title}</h1>
           {!isSystem && <AlertBell />}
@@ -207,7 +207,7 @@ export function App() {
             aria-expanded={navOpen}
             onClick={toggleNav}
           >
-            <img src="/brand/zps-icon-white.png" alt="" />
+            <img src="/brand/salekit-icon-white.png" alt="" />
             <span className="rail-label brand-name">
               ZPS <b>SaleKit</b>
             </span>

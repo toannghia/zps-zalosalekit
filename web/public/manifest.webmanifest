@@ -10,7 +10,7 @@
   "background_color": "#0d1b3d",
   "theme_color": "#0d1b3d",
   "icons": [
-    { "src": "/brand/zps-icon-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/salekit-icon-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any" },
     { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
   ]
 }

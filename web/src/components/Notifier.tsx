@@ -209,7 +209,7 @@ export function Notifier() {
         try {
           const n = new Notification(who, {
             body: `${body}\n${conversation.accountName}`,
-            icon: conversation.avatar ?? "/brand/zps-icon-white.png",
+            icon: conversation.avatar ?? "/brand/salekit-icon-white.png",
             tag: `conv-${conversation.id}`,
           });
           n.onclick = () => {

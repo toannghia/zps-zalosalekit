@@ -15,7 +15,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",
-      icon: data.icon || "/brand/zps-icon-white.png",
+      icon: data.icon || "/brand/salekit-icon-white.png",
       badge: "/favicon-64.png",
       tag: data.tag || undefined,
       renotify: !!data.tag,
