@@ -111,7 +111,7 @@ export class CareEngine {
     this.manager = manager;
     this.clock = opts.now ?? Date.now;
     this.random = opts.random ?? Math.random;
-    manager.onInbound = (id, text) => this.onInbound(id, text);
+    manager.onInbound.push((id, text) => this.onInbound(id, text));
   }
 
   start() {

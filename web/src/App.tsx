@@ -17,10 +17,11 @@ import { AccountPage } from "./pages/Account.tsx";
 import { SlaPage } from "./pages/admin/Sla.tsx";
 import { UnitsPage } from "./pages/admin/Units.tsx";
 import { UnitSettingsPage } from "./pages/admin/UnitSettings.tsx";
+import { AiPage } from "./pages/admin/Ai.tsx";
 import { AlertBell } from "./components/AlertBell.tsx";
 import { Notifier, stopPushForLogout } from "./components/Notifier.tsx";
 
-type Page = "account" | "more" | "unit" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units";
+type Page = "account" | "more" | "unit" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units" | "ai";
 
 /** Menu của người dùng thuộc một đơn vị. Quản trị hệ thống chỉ có trang Đơn vị (SYSTEM_NAV). */
 /** hidden: mở được qua đường dẫn nhưng không hiện ở menu (VD Nhóm Zalo mở từ Danh bạ). */
@@ -35,6 +36,7 @@ const NAV: { id: Page; icon: NavIconName; label: string; perm?: AppPermission[];
   { id: "staff", icon: "staff", label: "Nhân viên & phân quyền", perm: ["STAFF_MANAGE"], manage: true },
   { id: "keywords", icon: "keywords", label: "Từ khoá cấm", perm: ["KEYWORD_MANAGE"], manage: true },
   { id: "care", icon: "care", label: "Chăm sóc tự động", perm: ["CARE_MANAGE", "INTEGRATION_MANAGE"], manage: true },
+  { id: "ai", icon: "ai", label: "Trợ lý AI", perm: ["AI_MANAGE"], manage: true },
   { id: "groups", icon: "groups", label: "Nhóm Zalo", perm: ["GROUP_MANAGE"], hidden: true },
   { id: "sla", icon: "sla", label: "Phản hồi khách", perm: ["SLA_MANAGE"], manage: true },
 ];
@@ -136,6 +138,7 @@ export function App() {
       {current === "contacts" && <ContactsPage canManageGroups={can(user, "GROUP_MANAGE")} />}
       {current === "vouchers" && <VouchersPage user={user} />}
       {current === "sla" && <SlaPage />}
+      {current === "ai" && <AiPage />}
       {current === "units" && <UnitsPage />}
       {current === "more" && <MorePage items={manageItems} />}
       {current === "unit" && <UnitSettingsPage onUnitChange={(unit) => setUser((u) => (u ? { ...u, unit } : u))} />}

@@ -11,6 +11,7 @@ export const APP_PERMISSIONS = [
   { code: "VOUCHER_MANAGE", short: "Quản lý mã ưu đãi", group: "Ưu đãi", label: "Quản lý mã ưu đãi: danh sách mã, phát mã, huỷ / gia hạn / hoàn tác, báo cáo" },
   { code: "PROMOTION_MANAGE", short: "Chương trình khuyến mãi", group: "Ưu đãi", label: "Tạo và quản lý chương trình khuyến mãi" },
   { code: "CARE_MANAGE", short: "Chăm sóc tự động", group: "Chăm sóc khách", label: "Chăm sóc tự động: kịch bản, dịch vụ, lịch gửi, giới thiệu bạn bè" },
+  { code: "AI_MANAGE", short: "Trợ lý AI", group: "Chăm sóc khách", label: "Trợ lý AI tự trả lời: bật AI cho đơn vị, khoá API, kiến thức & câu hỏi thường gặp, nhật ký" },
   { code: "INTEGRATION_MANAGE", short: "Kết nối máy bán hàng", group: "Chăm sóc khách", label: "Kết nối máy bán hàng (POS) và nhập lần mua" },
   { code: "ZALO_ACCOUNT_MANAGE", short: "Quản lý số Zalo", group: "Zalo", label: "Liên kết, kết nối lại, ngắt và gỡ số Zalo" },
   { code: "GROUP_MANAGE", short: "Nhóm Zalo & gửi hàng loạt", group: "Zalo", label: "Nhóm Zalo: đồng bộ, tạo nhóm, gửi tin hàng loạt" },

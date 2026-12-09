@@ -19,6 +19,8 @@ export type StoredMessageEvent = {
   via: "app" | "native";
   /** Tin do chăm sóc tự động gửi (không tính là nhân viên đã trả lời). */
   automated: boolean;
+  /** Tin do trợ lý AI trả lời khách (tính là khách đã được trả lời, không có nhân viên). */
+  ai?: boolean;
   isGroup: boolean;
 };
 
@@ -54,8 +56,11 @@ export class ZaloManager {
   private queues = new Map<number, Promise<void>>();
   private links = new Map<string, LinkState>();
   private persistTimer: NodeJS.Timeout | null = null;
-  /** Gọi khi khách (không phải shop) nhắn tới một hội thoại 1-1. Dùng cho chăm sóc tự động. */
-  onInbound: ((conversationId: number, text: string | null) => void | Promise<void>) | null = null;
+  /**
+   * Gọi lần lượt khi khách (không phải shop) nhắn tới một hội thoại 1-1: chăm sóc tự động (huỷ tin chờ, "dừng"),
+   * trợ lý AI (tự trả lời). Chạy trong hàng đợi tin đến của số Zalo nên việc lâu phải tự tách ra chạy nền.
+   */
+  readonly onInbound: ((conversationId: number, text: string | null) => void | Promise<void>)[] = [];
   /** Gọi sau khi lưu mỗi tin mới (cả vào và ra). Dùng để đo thời gian phản hồi khách. */
   readonly messageListeners: ((e: StoredMessageEvent) => void | Promise<void>)[] = [];
 
@@ -475,10 +480,12 @@ export class ZaloManager {
       if (direction === "in") await this.db.prepare("UPDATE conversation_prefs SET hidden_at = NULL WHERE conversation_id = ? AND hidden_at IS NOT NULL").run(conv.id);
       if (direction === "in" && !isGroup) {
         await this.db.prepare("UPDATE conversations SET last_inbound_at = GREATEST(COALESCE(last_inbound_at, 0), ?) WHERE id = ?").run(m.ts, conv.id);
-        try {
-          await this.onInbound?.(conv.id, m.text);
-        } catch (err) {
-          console.error("[care] lỗi xử lý tin khách", err);
+        for (const fn of this.onInbound) {
+          try {
+            await fn(conv.id, m.text);
+          } catch (err) {
+            console.error("[inbound] lỗi xử lý tin khách", err);
+          }
         }
       }
       await this.notifyStored({ conversationId: conv.id, direction, ts: m.ts, userId: null, via: "native", automated: false, isGroup });
@@ -548,9 +555,11 @@ export class ZaloManager {
   }
 
   /**
-   * Gửi tin và lưu lại. `userId` = nhân viên gửi; `careSendId` = tin do chăm sóc tự động gửi (không có nhân viên).
+   * Gửi tin và lưu lại. `userId` = nhân viên gửi; `careSendId` = tin do chăm sóc tự động gửi (không có nhân viên);
+   * `ai` = trợ lý AI trả lời khách (`name`: tên trợ lý hiện trong khung chat; `handoff`: chỉ là lời báo đang chuyển
+   * nhân viên, không tính là khách đã được trả lời).
    */
-  async sendAs(conversationId: number, text: string, by: { userId: number } | { careSendId: number }) {
+  async sendAs(conversationId: number, text: string, by: { userId: number } | { careSendId: number } | { ai: true; name: string; handoff?: boolean }) {
     const conv = (await this.db
       .prepare("SELECT zalo_account_id, thread_id, thread_type FROM conversations WHERE id = ?")
       .get(conversationId)) as { zalo_account_id: number; thread_id: string; thread_type: ThreadKind } | undefined;
@@ -562,29 +571,33 @@ export class ZaloManager {
     const t = now();
     const userId = "userId" in by ? by.userId : null;
     const careSendId = "careSendId" in by ? by.careSendId : null;
+    const ai = "ai" in by;
+    const aiHandoff = "ai" in by && !!by.handoff;
     const senderName = userId
       ? ((await this.db.prepare("SELECT display_name FROM users WHERE id = ?").get(userId)) as { display_name: string }).display_name
-      : "Chăm sóc tự động";
+      : ai
+        ? by.name
+        : "Chăm sóc tự động";
     // Nếu "tiếng vọng" từ Zalo đã tới trước thì cập nhật nó, gắn người/kịch bản đã gửi (audit trail).
     const row = await tx(this.db, async () => {
       const r = (await this.db
         .prepare(
-          `INSERT INTO messages (conversation_id, zalo_msg_id, direction, sender_uid, sender_name, sent_by_user_id, via, msg_type, text, ts, care_send_id)
-           VALUES (?, ?, 'out', ?, ?, ?, 'app', 'webchat', ?, ?, ?)
+          `INSERT INTO messages (conversation_id, zalo_msg_id, direction, sender_uid, sender_name, sent_by_user_id, via, msg_type, text, ts, care_send_id, sent_by_ai)
+           VALUES (?, ?, 'out', ?, ?, ?, 'app', 'webchat', ?, ?, ?, ?)
            ON CONFLICT(conversation_id, zalo_msg_id) DO UPDATE SET sent_by_user_id = excluded.sent_by_user_id, via = 'app',
-             care_send_id = excluded.care_send_id, sender_name = excluded.sender_name
+             care_send_id = excluded.care_send_id, sender_name = excluded.sender_name, sent_by_ai = excluded.sent_by_ai
            RETURNING id`,
         )
-        .get(conversationId, msgId, session.profile.uid, senderName, userId, text, t, careSendId)) as { id: number };
+        .get(conversationId, msgId, session.profile.uid, senderName, userId, text, t, careSendId, ai ? 1 : 0)) as { id: number };
       await this.db
         .prepare(
           `UPDATE conversations SET last_message_at = ?, last_message_preview = ?, last_message_dir = 'out',
-             unread_count = CASE WHEN ?::bigint IS NULL THEN 0 ELSE unread_count END WHERE id = ?`,
+             unread_count = CASE WHEN ?::bigint IS NULL AND NOT ?::boolean THEN 0 ELSE unread_count END WHERE id = ?`,
         )
-        .run(t, text, careSendId, conversationId);
+        .run(t, text, careSendId, ai, conversationId);
       return r;
     });
-    await this.notifyStored({ conversationId, direction: "out", ts: t, userId, via: "app", automated: careSendId !== null, isGroup: conv.thread_type === 1 });
+    await this.notifyStored({ conversationId, direction: "out", ts: t, userId, via: "app", automated: careSendId !== null || aiHandoff, ai: ai && !aiHandoff, isGroup: conv.thread_type === 1 });
     await this.broadcastMessage(conversationId, row.id);
     return row.id;
   }

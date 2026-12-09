@@ -26,6 +26,7 @@ import type {
   PeerInfo,
   SessionEvents,
   ThreadKind,
+  ZaloCatalogProduct,
   ZaloContact,
   ZaloDriver,
   ZaloSession,
@@ -430,6 +431,43 @@ export class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSessi
     const id = res.attachment?.[0]?.msgId ?? res.message?.msgId;
     if (id === undefined || id === null) throw new Error("Zalo không trả về mã tin nhắn");
     return { msgId: String(id) };
+  }
+
+  async listCatalog(): Promise<ZaloCatalogProduct[]> {
+    const catalogs: { id: string; name: string; version: number }[] = [];
+    // Giới hạn an toàn: 10 trang danh mục × 20, mỗi danh mục 20 trang × 100 sản phẩm
+    for (let page = 0; page < 10; page++) {
+      const r = await this.api.getCatalogList({ limit: 20, page });
+      for (const c of r?.items ?? []) catalogs.push({ id: String(c.id), name: c.name ?? "", version: Number(c.version) || 0 });
+      if (!r?.has_more || !(r.items ?? []).length) break;
+    }
+    const out: ZaloCatalogProduct[] = [];
+    for (const c of catalogs) {
+      const seen = new Set<string>();
+      for (let page = 0; page < 20; page++) {
+        const r = await this.api.getProductCatalogList({ catalogId: c.id, limit: 100, page, versionCatalog: c.version });
+        let added = 0;
+        for (const p of r?.items ?? []) {
+          const id = String(p.product_id ?? "");
+          if (!id || seen.has(id)) continue;
+          seen.add(id);
+          added++;
+          out.push({
+            id,
+            catalogId: c.id,
+            catalogName: c.name,
+            name: p.product_name ?? "",
+            price: String(p.price ?? ""),
+            currency: p.currency_unit ?? "",
+            description: p.description ?? "",
+            photos: Array.isArray(p.product_photos) ? p.product_photos.filter((x) => typeof x === "string") : [],
+            path: p.path ?? "",
+          });
+        }
+        if (!r?.has_more || added === 0) break;
+      }
+    }
+    return out;
   }
 
   async listContacts(): Promise<ZaloContact[]> {

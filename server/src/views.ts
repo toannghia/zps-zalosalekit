@@ -20,6 +20,9 @@ export type ConversationRow = {
   care_opt_out_at?: number | null;
   waiting_since?: number | null;
   label?: string | null;
+  ai_mode?: "off" | "on";
+  ai_changed_at?: number | null;
+  ai_handoff_reason?: string | null;
   account_name?: string;
 };
 
@@ -38,6 +41,7 @@ export type MessageRow = {
   attachment_json: string | null;
   ts: number;
   care_send_id?: number | null;
+  sent_by_ai?: number;
 };
 
 export async function assigneesOf(db: DB, conversationId: number) {
@@ -73,6 +77,8 @@ export async function conversationView(db: DB, row: ConversationRow, perms: Conv
     careOptOut: !!row.care_opt_out_at,
     waitingSince: row.waiting_since ?? null,
     label: row.label ?? null,
+    /** Trợ lý AI đang giữ hội thoại (tự trả lời khách) hay nhân viên giữ; lý do AI trả quyền lần gần nhất. */
+    ai: { mode: row.ai_mode ?? "off", changedAt: row.ai_changed_at ?? null, handoffReason: row.ai_handoff_reason ?? null },
     assignees: await assigneesOf(db, row.id),
     perms: { canSend: perms.canSend, canAssign: perms.canAssign, canSeePhone: perms.canSeePhone, canManageGroup: perms.canManageGroup, isAssignee: perms.isAssignee },
   };
@@ -100,6 +106,8 @@ export function messageView(row: MessageRow, canSeePhone: boolean) {
         : null,
     via: row.via,
     auto: !!row.care_send_id,
+    /** Tin do trợ lý AI trả lời khách */
+    ai: !!row.sent_by_ai,
     msgType: row.msg_type,
     text: row.text && (canSeePhone ? row.text : maskPhones(row.text)),
     attachment,

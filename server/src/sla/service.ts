@@ -210,6 +210,11 @@ export class SlaService {
     }
     if (e.automated) return; // tin chăm sóc tự động không phải nhân viên trả lời
     const w = await this.openWait(e.conversationId);
+    // Trợ lý AI đã trả lời: khách không còn chờ, không nhắc nhân viên
+    if (e.ai) {
+      if (w) await this.close(w, "answered", e.ts, null, "ai");
+      return;
+    }
     if (!w) {
       // "Tiếng vọng" của tin gửi qua hệ thống tới trước: đã đóng lượt chờ là "trả lời từ điện thoại", gắn lại người gửi.
       if (e.userId !== null)

@@ -1,8 +1,9 @@
 import { ALL_PERMISSIONS, cleanPermissions } from "./appPermissions.ts";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import Fastify, { type FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
-import { createTokenService } from "./crypto.ts";
+import { createSecretBox, createTokenService } from "./crypto.ts";
 import { isCurrentStore, requestScope, setRequestScope, type DB } from "./db.ts";
 import { bad, body, intParam, loadUser, requireAdmin, sendError, str, usable } from "./http.ts";
 import type { MockSession } from "./zalo/mockDriver.ts";
@@ -30,6 +31,8 @@ import { unitRoutes } from "./routes/units.ts";
 import { pushRoutes } from "./routes/push.ts";
 import { unitSettingsRoutes } from "./routes/unitSettings.ts";
 import { PushService } from "./push.ts";
+import { AiResponder } from "./ai/responder.ts";
+import { aiRoutes } from "./routes/ai.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -53,6 +56,8 @@ export type AppDeps = {
   sla?: SlaService;
   /** Thông báo đẩy tới trình duyệt. Không truyền thì tạo mới với khoá VAPID tạm trong bộ nhớ. */
   push?: PushService;
+  /** Trợ lý AI tự trả lời khách. Không truyền thì tạo mới (khoá API mã hoá bằng khoá tạm, chỉ dùng cho test). */
+  ai?: AiResponder;
   webDist?: string;
   logger?: boolean;
 };
@@ -63,6 +68,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const groups = deps.groups ?? new GroupService(deps.db, deps.manager);
   const sla = deps.sla ?? new SlaService(deps.db, deps.manager);
   const push = deps.push ?? new PushService(deps.db, null);
+  const ai = deps.ai ?? new AiResponder(deps.db, deps.manager, createSecretBox(crypto.randomBytes(32).toString("hex")));
   const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 1_000_000, trustProxy: true });
 
   app.setErrorHandler((err, _req, reply) => sendError(reply, err));
@@ -125,6 +131,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       await unitRoutes(api, deps);
       await unitSettingsRoutes(api, deps);
       await pushRoutes(api, { ...deps, push });
+      await aiRoutes(api, { ...deps, ai });
       api.get("/health", async () => ({ ok: true, driver: deps.manager.driverName }));
 
       // Chỉ với Zalo giả lập (ZALO_DRIVER=mock): cho admin dàn cảnh "khách nhắn tới" khi demo / quay video.
