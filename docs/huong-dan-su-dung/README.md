@@ -510,11 +510,18 @@ Vào **Quản lý → Trợ lý AI**. Trang có 4 tab:
 
 1. **Hãng AI và khoá API**: chọn hãng (mặc định Anthropic Claude; có thêm OpenAI, Gemini, DeepSeek, OpenRouter hoặc máy chủ AI riêng tương thích OpenAI), chọn mô hình, rồi dán **khoá API** của đơn vị. Khoá được mã hoá khi lưu và không hiện lại đầy đủ (chỉ thấy 4 ký tự cuối). Mỗi đơn vị dùng khoá và trả chi phí AI của riêng mình. Mô hình nhỏ (VD Claude Haiku) rẻ và nhanh hơn, mô hình lớn trả lời kỹ hơn.
 2. **Tên trợ lý** (hiện trong khung chat cạnh tin AI gửi) và **giọng điệu**.
-3. **AI được trả lời dựa trên**: thông tin đơn vị (mục 4.12), danh sách dịch vụ (mục 4.7), kho kiến thức (tab Kiến thức), **câu hỏi thường gặp** bạn tự viết, và một số tin gần nhất của cuộc trò chuyện. AI được dặn **không bịa** giá, khuyến mãi, chính sách ngoài những gì được cấp.
+3. **AI được trả lời dựa trên**: thông tin đơn vị (mục 4.12), danh sách dịch vụ (mục 4.7), **sản phẩm Zalo** (tab Sản phẩm Zalo), kho kiến thức (tab Kiến thức), **câu hỏi thường gặp** bạn tự viết, và một số tin gần nhất của cuộc trò chuyện. AI được dặn **không bịa** giá, khuyến mãi, chính sách ngoài những gì được cấp.
 4. **Trả lại cho nhân viên phụ trách khi**: khách mặc cả / xin giảm giá; khách khiếu nại, bực tức; khách xin gặp nhân viên; AI không chắc câu trả lời. Ngoài ra AI **luôn** trả lại khi khách gửi ảnh/tệp, khách nhắn "dừng" (từ khoá dừng nhận tin của Chăm sóc tự động), câu trả lời của AI chứa **từ khoá cấm** (mục 4.4, tin đó không được gửi), lỗi gọi AI, số Zalo bị tạm dừng gửi tự động, hoặc khi nhân viên tự nhắn vào hội thoại.
 5. **Tin báo khách khi chuyển nhân viên**: VD "Dạ em chuyển anh/chị sang nhân viên tư vấn…". Để trống thì không gửi.
 6. **Giới hạn an toàn**: chờ khách nhắn xong mấy giây mới trả lời (gom tin nhắn liên tiếp); mỗi khách tối đa bao nhiêu tin AI/giờ (quá thì trả cho nhân viên, tránh AI nói vòng vo); mỗi số Zalo tối đa bao nhiêu tin AI/24 giờ.
 7. Bật **Cho phép dùng trợ lý AI trong đơn vị** rồi bấm **Lưu**. Tắt ô này thì mọi khách AI đang trả lời được trả ngay về nhân viên.
+
+**🛍 Sản phẩm Zalo**: lấy sản phẩm từ **Danh mục sản phẩm** trên Zalo (tài khoản Zalo Business) để AI tư vấn đúng tên, giá, mô tả và gửi kèm link cho khách xem ảnh. Có hai cách:
+
+- **Từ số Zalo đã kết nối**: chọn số Zalo → **Lấy danh mục**. SaleKit đọc thẳng mọi danh mục sản phẩm của số đó (số phải đang kết nối).
+- **Từ link chia sẻ**: trên Zalo mở danh mục → **Chia sẻ** → **Sao chép link** (dạng `https://catalog.zalo.me/?cid=…`), dán vào ô rồi bấm **Nhập từ link**. Dùng được cả danh mục của số Zalo chưa kết nối vào SaleKit.
+
+Sửa sản phẩm trên Zalo xong thì bấm **Đồng bộ lại** ở nguồn tương ứng (dán lại cùng link cũng là đồng bộ lại): sản phẩm mới được thêm, sản phẩm đã xoá trên Zalo bị bỏ. Bỏ chọn ô **AI dùng** ở sản phẩm hết hàng / ngừng bán để AI không nhắc tới, lựa chọn này giữ nguyên khi đồng bộ lại. Sản phẩm chưa nhập giá hiện **Liên hệ**, AI sẽ mời khách để lại số điện thoại hoặc chờ nhân viên báo giá. Danh mục Zalo không có tồn kho, nên AI không trả lời được còn hàng hay không. Nếu Zalo báo lỗi (số không phải Zalo Business, danh mục bị ẩn…), sản phẩm đã lấy trước đó vẫn được giữ và nguồn hiện dòng lỗi.
 
 **📚 Kiến thức**: thêm tài liệu cho AI (bảng giá, chính sách đổi trả/bảo hành, hướng dẫn đặt lịch…). Mỗi câu hỏi, AI chỉ đọc vài đoạn liên quan nhất (tìm theo từ, có dấu hay không dấu đều được), nên viết rõ ràng, mỗi chủ đề một tài liệu. Bỏ chọn **Cho AI dùng tài liệu này** để tạm ẩn.
 
@@ -781,6 +788,9 @@ SaleKit nhận tin ngay qua kết nối thường trực với Zalo. Nếu kết
 
 **Không thấy công tắc "AI trả lời" trong khung chat?**
 Đơn vị chưa bật Trợ lý AI, hoặc đây là nhóm Zalo (AI chỉ trả lời chat 1-1). Công tắc mờ không gạt được nghĩa là chưa có khoá API, hoặc bạn không có quyền gửi tin cho khách này.
+
+**Lấy danh mục sản phẩm Zalo báo lỗi?**
+Danh mục sản phẩm chỉ có ở tài khoản **Zalo Business**; số Zalo cá nhân thường không có. Lấy từ số Zalo thì số đó phải đang kết nối. Nhập từ link thì kiểm tra link có dạng `https://catalog.zalo.me/?cid=…` và danh mục chưa bị ẩn. Zalo không công bố API cho danh mục, nên khi Zalo thay đổi, chức năng này có thể tạm hỏng; sản phẩm đã lấy trước đó vẫn được giữ.
 
 **AI tự tắt trên một khách?**
 Xem dòng lý do phía trên thanh Phụ trách, hoặc tab **Nhật ký** của trang Trợ lý AI. Hay gặp nhất: khách mặc cả / hỏi điều AI không có thông tin, câu trả lời chứa từ khoá cấm, lỗi khoá API (hết hạn mức hoặc khoá sai), hoặc AI đã trả lời quá số tin/giờ cho phép.

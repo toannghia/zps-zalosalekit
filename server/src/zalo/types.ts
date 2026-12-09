@@ -23,6 +23,21 @@ export type PeerInfo = { name: string; avatar: string | null; phone: string | nu
 /** Một người trong danh bạ (bạn bè Zalo) của số Zalo. */
 export type ZaloContact = { uid: string; name: string; zaloName: string | null; avatar: string | null; phone: string | null; gender: number | null };
 
+/** Một sản phẩm trong "Danh mục sản phẩm" (zBusiness) của số Zalo. */
+export type ZaloCatalogProduct = {
+  id: string;
+  catalogId: string;
+  catalogName: string;
+  name: string;
+  /** Giá như Zalo trả về (chuỗi số, có thể rỗng / "0" = chưa nhập giá) */
+  price: string;
+  currency: string;
+  description: string;
+  photos: string[];
+  /** Đường dẫn tương đối, link đầy đủ: https://catalog.zalo.me/<path> */
+  path: string;
+};
+
 export type AccountProfile = { uid: string; name: string; avatar: string | null; phone: string | null };
 
 export type SessionStatusEvent =
@@ -99,6 +114,8 @@ export interface ZaloSession extends EventEmitter<SessionEvents> {
   getPeerInfo(threadId: string, threadType: ThreadKind): Promise<PeerInfo | null>;
   /** Danh bạ (toàn bộ bạn bè) của số Zalo. Không có nếu driver không hỗ trợ. */
   listContacts?(): Promise<ZaloContact[]>;
+  /** Toàn bộ sản phẩm trong các danh mục sản phẩm (zBusiness) của số Zalo. Không có nếu driver không hỗ trợ. */
+  listCatalog?(): Promise<ZaloCatalogProduct[]>;
   /** Phiên hiện tại (cookie có thể đã được Zalo làm mới) để lưu lại. */
   exportCredentials(): string;
   /** Xin Zalo gửi lại tin bị lỡ (tin tới lúc SaleKit không nghe được). Tin trả về qua sự kiện "message". */

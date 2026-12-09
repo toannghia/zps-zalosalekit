@@ -2,6 +2,7 @@
  * Dựng lời nhắc hệ thống cho AI (theo prompt-builder của ZPS Bot): phần ổn định đặt trước (tốt cho prompt caching),
  * phần thay đổi theo từng câu hỏi (đoạn kiến thức liên quan) đặt cuối.
  */
+import { formatPrice, type ProductRow } from "./catalog.ts";
 import { HANDOFF_MARKER, type HandoffKind, type KnowledgeHit } from "./knowledge.ts";
 
 export type UnitFacts = {
@@ -18,6 +19,8 @@ export type PromptInput = {
   tone: string;
   unit: UnitFacts | null;
   services: string[];
+  /** Sản phẩm từ danh mục Zalo: danh sách ngắn (tên — giá) và chi tiết các sản phẩm liên quan tới câu hỏi */
+  products?: { list: string[]; related: ProductRow[] };
   faq: string;
   knowledge: KnowledgeHit[];
   handoff: Record<HandoffKind, boolean>;
@@ -63,10 +66,25 @@ ${
 
 Dịch vụ / sản phẩm đang có:
 ${p.services.length ? p.services.map((s) => `- ${s}`).join("\n") : "(không cấp)"}
-
+${
+  p.products?.list.length
+    ? `
+Sản phẩm trong danh mục Zalo của cửa hàng (tên — giá; "liên hệ" = chưa niêm yết giá, mời khách để lại SĐT hoặc chờ nhân viên báo giá):
+${p.products.list.map((x) => `- ${x}`).join("\n")}
+`
+    : ""
+}
 Câu hỏi thường gặp (do cửa hàng soạn):
 ${p.faq.trim() || "(chưa có)"}`;
+  const related = p.products?.related ?? [];
   const dynamic = `Kiến thức liên quan tới câu hỏi của khách:
-${p.knowledge.length ? p.knowledge.map((k) => `[${k.title}]\n${k.content}`).join("\n\n") : "(không tìm thấy đoạn nào liên quan)"}`;
+${p.knowledge.length ? p.knowledge.map((k) => `[${k.title}]\n${k.content}`).join("\n\n") : "(không tìm thấy đoạn nào liên quan)"}${
+    related.length
+      ? `
+
+Sản phẩm liên quan tới câu hỏi (có thể gửi kèm link để khách xem ảnh, chi tiết):
+${related.map((r) => `- ${r.name} — ${formatPrice(r.price)}${r.description ? `\n  ${r.description}` : ""}${r.url ? `\n  Link: ${r.url}` : ""}`).join("\n")}`
+      : ""
+  }`;
   return { stable, dynamic };
 }

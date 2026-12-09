@@ -14,6 +14,7 @@ type Settings = {
   faq: string;
   useUnitInfo: boolean;
   useServices: boolean;
+  useProducts: boolean;
   useKnowledge: boolean;
   historyCount: number;
   handoff: Record<HandoffKind, boolean>;
@@ -42,9 +43,24 @@ type AiEvent = {
   at: number;
 };
 
-type Tab = "settings" | "knowledge" | "try" | "log";
+type ProductSource = {
+  id: number;
+  kind: "account" | "link";
+  accountId: number | null;
+  link: string | null;
+  label: string;
+  syncedAt: number | null;
+  syncedBy: string | null;
+  productCount: number;
+  lastError: string | null;
+};
+type Product = { id: number; sourceId: number; catalogName: string | null; name: string; price: number; description: string | null; image: string | null; url: string | null; enabled: boolean };
+type ProductsResp = { sources: ProductSource[]; products: Product[]; accounts: { id: number; name: string; connected: boolean }[] };
+
+type Tab = "settings" | "products" | "knowledge" | "try" | "log";
 const TABS: { id: Tab; label: string }[] = [
   { id: "settings", label: "⚙ Cài đặt" },
+  { id: "products", label: "🛍 Sản phẩm Zalo" },
   { id: "knowledge", label: "📚 Kiến thức" },
   { id: "try", label: "💬 Thử hỏi AI" },
   { id: "log", label: "📋 Nhật ký" },
@@ -70,7 +86,7 @@ export function AiPage() {
             Trợ lý AI
           </h2>
           <p className="muted">
-            Nhân viên bật <b>AI trả lời</b> ở thanh Phụ trách của từng khách. AI trả lời dựa trên thông tin đơn vị, dịch vụ, câu hỏi thường gặp và kho kiến thức dưới đây; gặp khách{" "}
+            Nhân viên bật <b>AI trả lời</b> ở thanh Phụ trách của từng khách. AI trả lời dựa trên thông tin đơn vị, dịch vụ, sản phẩm Zalo, câu hỏi thường gặp và kho kiến thức dưới đây; gặp khách{" "}
             <b>mặc cả, khiếu nại, xin gặp người</b> hoặc câu hỏi AI không chắc thì tự trả lại cho nhân viên phụ trách.
           </p>
         </div>
@@ -83,6 +99,7 @@ export function AiPage() {
         ))}
       </div>
       {tab === "settings" && <SettingsTab />}
+      {tab === "products" && <ProductsTab />}
       {tab === "knowledge" && <KnowledgeTab />}
       {tab === "try" && <TryTab />}
       {tab === "log" && <LogTab />}
@@ -204,6 +221,10 @@ function SettingsTab() {
           Danh sách dịch vụ (trang Chăm sóc tự động → Dịch vụ)
         </label>
         <label className="check">
+          <input type="checkbox" checked={f.useProducts} onChange={(e) => setF({ ...f, useProducts: e.target.checked })} />
+          Sản phẩm lấy từ danh mục sản phẩm Zalo (tab Sản phẩm Zalo: tên, giá, mô tả, link xem sản phẩm)
+        </label>
+        <label className="check">
           <input type="checkbox" checked={f.useKnowledge} onChange={(e) => setF({ ...f, useKnowledge: e.target.checked })} />
           Kho kiến thức (tab Kiến thức: bảng giá, chính sách, hướng dẫn… — AI tự lấy đoạn liên quan tới câu hỏi)
         </label>
@@ -241,6 +262,194 @@ function SettingsTab() {
         </div>
       </div>
     </div>
+  );
+}
+
+const money = (n: number) => (n > 0 ? `${n.toLocaleString("vi-VN")}đ` : "Liên hệ");
+
+function ProductsTab() {
+  const toast = useToast();
+  const [data, setData] = useState<ProductsResp | null>(null);
+  const [accountId, setAccountId] = useState("");
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const load = useCallback(() => {
+    api<ProductsResp>("GET", "/ai/products")
+      .then((d) => {
+        setData(d);
+        setAccountId((cur) => cur || String(d.accounts.find((a) => a.connected)?.id ?? ""));
+      })
+      .catch((e) => toast(errText(e), "err"));
+  }, [toast]);
+  useEffect(load, [load]);
+
+  const run = async (key: string, fn: () => Promise<ProductSource>) => {
+    setBusy(key);
+    try {
+      const src = await fn();
+      toast(`Đã lấy ${src.productCount} sản phẩm từ "${src.label}"`);
+      return true;
+    } catch (e) {
+      toast(errText(e), "err");
+      return false;
+    } finally {
+      setBusy(null);
+      load();
+    }
+  };
+  const fromAccount = () => run("account", () => api("POST", "/ai/products/sources", { kind: "account", accountId: Number(accountId) }));
+  const fromLink = async () => {
+    if (await run("link", () => api("POST", "/ai/products/sources", { kind: "link", url: link }))) setLink("");
+  };
+  const resync = (s: ProductSource) => run(`s${s.id}`, () => api("POST", `/ai/products/sources/${s.id}/sync`));
+  const removeSource = async (s: ProductSource) => {
+    if (!confirm(`Bỏ nguồn "${s.label}" và ${s.productCount} sản phẩm lấy từ nguồn này? Sản phẩm trên Zalo không bị ảnh hưởng.`)) return;
+    try {
+      await api("DELETE", `/ai/products/sources/${s.id}`);
+      load();
+    } catch (e) {
+      toast(errText(e), "err");
+    }
+  };
+  const toggle = async (p: Product) => {
+    try {
+      await api("PUT", `/ai/products/${p.id}`, { enabled: !p.enabled });
+      setData((d) => d && { ...d, products: d.products.map((x) => (x.id === p.id ? { ...x, enabled: !p.enabled } : x)) });
+    } catch (e) {
+      toast(errText(e), "err");
+    }
+  };
+
+  if (!data) return null;
+  const srcName = new Map(data.sources.map((s) => [s.id, s.label]));
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? data.products.filter((p) => `${p.name} ${p.catalogName ?? ""}`.toLowerCase().includes(needle)) : data.products;
+  return (
+    <>
+      <div className="card">
+        <p className="small muted" style={{ marginTop: 0 }}>
+          Lấy sản phẩm từ <b>Danh mục sản phẩm</b> trên Zalo (tài khoản Zalo Business) để AI tư vấn đúng tên, giá, mô tả và gửi kèm link cho khách xem ảnh. Danh mục Zalo không có tồn kho.
+          Sửa sản phẩm trên Zalo rồi bấm <b>Đồng bộ lại</b>.
+        </p>
+        <div className="form">
+          <label>
+            Từ số Zalo đã kết nối
+            <div className="row" style={{ gap: 8 }}>
+              <select value={accountId} onChange={(e) => setAccountId(e.target.value)} style={{ flex: 1 }}>
+                <option value="">— Chọn số Zalo —</option>
+                {data.accounts.map((a) => (
+                  <option key={a.id} value={a.id} disabled={!a.connected}>
+                    {a.name}
+                    {a.connected ? "" : " (chưa kết nối)"}
+                  </option>
+                ))}
+              </select>
+              <button className="btn btn-primary" disabled={!accountId || busy !== null} onClick={() => void fromAccount()}>
+                {busy === "account" ? "Đang lấy…" : "Lấy danh mục"}
+              </button>
+            </div>
+          </label>
+          <label>
+            Hoặc từ link chia sẻ danh mục (mở danh mục trên Zalo → Chia sẻ → Sao chép link)
+            <div className="row" style={{ gap: 8 }}>
+              <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://catalog.zalo.me/?cid=…" style={{ flex: 1 }} />
+              <button className="btn btn-primary" disabled={!link.trim() || busy !== null} onClick={() => void fromLink()}>
+                {busy === "link" ? "Đang nhập…" : "Nhập từ link"}
+              </button>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      {data.sources.length > 0 && (
+        <div className="card">
+          <b className="small">Nguồn sản phẩm</b>
+          <table className="table">
+            <tbody>
+              {data.sources.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    <b>{s.label}</b>
+                    <div className="muted small">{s.kind === "account" ? "Số Zalo đã kết nối" : s.link}</div>
+                    {s.lastError && <div className="small" style={{ color: "var(--danger)" }}>⚠ Lần đồng bộ gần nhất lỗi: {s.lastError}</div>}
+                  </td>
+                  <td className="small">
+                    {s.productCount} sản phẩm
+                    {s.syncedAt && (
+                      <div className="muted">
+                        {fmtDateTime(s.syncedAt)}
+                        {s.syncedBy && ` · ${s.syncedBy}`}
+                      </div>
+                    )}
+                  </td>
+                  <td className="actions">
+                    <button className="btn btn-sm" disabled={busy !== null} onClick={() => void resync(s)}>
+                      {busy === `s${s.id}` ? "Đang đồng bộ…" : "Đồng bộ lại"}
+                    </button>
+                    <button className="btn btn-sm" onClick={() => void removeSource(s)}>
+                      Bỏ nguồn
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="card">
+        <div className="row between" style={{ marginBottom: 10 }}>
+          <span className="small muted">Bỏ chọn sản phẩm AI không được nhắc tới (hết hàng, ngừng bán…). Đồng bộ lại vẫn giữ lựa chọn này.</span>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm sản phẩm…" style={{ maxWidth: 220 }} />
+        </div>
+        {shown.length === 0 ? (
+          <div className="empty">
+            <div className="empty-icon">🛍</div>
+            <div>{data.products.length ? "Không có sản phẩm khớp." : "Chưa có sản phẩm nào."}</div>
+          </div>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th style={{ width: 40 }}>AI dùng</th>
+                <th>Sản phẩm</th>
+                <th>Giá</th>
+                <th>Nguồn</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((p) => (
+                <tr key={p.id} className={p.enabled ? "" : "inactive"}>
+                  <td>
+                    <input type="checkbox" checked={p.enabled} onChange={() => void toggle(p)} aria-label={`AI dùng sản phẩm ${p.name}`} />
+                  </td>
+                  <td>
+                    <div className="row" style={{ gap: 10, alignItems: "flex-start" }}>
+                      {p.image && <img src={p.image} alt="" width={44} height={44} style={{ objectFit: "cover", borderRadius: 6, flex: "none" }} loading="lazy" referrerPolicy="no-referrer" />}
+                      <div>
+                        <b>{p.name}</b>
+                        {p.url && (
+                          <a className="small" href={p.url} target="_blank" rel="noreferrer" style={{ marginLeft: 6 }}>
+                            Xem trên Zalo ↗
+                          </a>
+                        )}
+                        {p.description && <div className="muted small">{p.description.slice(0, 140)}</div>}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="small">{money(p.price)}</td>
+                  <td className="small muted">
+                    {srcName.get(p.sourceId)}
+                    {p.catalogName && p.catalogName !== srcName.get(p.sourceId) && <div>{p.catalogName}</div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -356,7 +565,7 @@ function TryTab() {
   const toast = useToast();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
-  const [r, setR] = useState<{ reply: string; handoff: string | null; sources: string[]; model: string } | null>(null);
+  const [r, setR] = useState<{ reply: string; handoff: string | null; sources: string[]; products: string[]; model: string } | null>(null);
   const ask = async () => {
     if (!q.trim()) return;
     setBusy(true);
@@ -393,6 +602,7 @@ function TryTab() {
             {r.reply && r.handoff && <div className="muted small" style={{ marginTop: 6 }}>Kèm lời nhắn: {r.reply}</div>}
             <div className="muted small" style={{ marginTop: 8 }}>
               {r.sources.length ? `Kiến thức đã dùng: ${r.sources.join(", ")}` : "Không dùng tài liệu kiến thức nào"}
+              {r.products?.length ? ` · Sản phẩm liên quan: ${r.products.join(", ")}` : ""}
               {r.model && ` · ${r.model}`}
             </div>
           </div>

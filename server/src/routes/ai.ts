@@ -3,6 +3,7 @@ import type { AppDeps } from "../app.ts";
 import type { AiResponder, AiSettings } from "../ai/responder.ts";
 import { HANDOFF_LABEL, type HandoffKind } from "../ai/knowledge.ts";
 import { isProvider, PROVIDERS } from "../ai/providers.ts";
+import { CatalogError, fetchCatalogLink, mapAccountProduct, parseCatalogLink, saveSourceProducts, type CatalogProduct } from "../ai/catalog.ts";
 import { now } from "../db.ts";
 import { bad, body, forbidden, HttpError, intParam, me, notFound, requirePerm, str } from "../http.ts";
 import { loadConversationFor } from "../views.ts";
@@ -64,12 +65,13 @@ export async function aiRoutes(app: FastifyInstance, deps: AppDeps & { ai: AiRes
     const b = body(req);
     const cur = await ai.settings();
     const next: AiSettings = { ...cur, handoff: { ...cur.handoff } };
-    const bool = (k: "enabled" | "useUnitInfo" | "useServices" | "useKnowledge") => {
+    const bool = (k: "enabled" | "useUnitInfo" | "useServices" | "useProducts" | "useKnowledge") => {
       if (b[k] !== undefined) next[k] = b[k] === true;
     };
     bool("enabled");
     bool("useUnitInfo");
     bool("useServices");
+    bool("useProducts");
     bool("useKnowledge");
     if (b.provider !== undefined) {
       if (!isProvider(b.provider)) throw bad("Hãng AI không hợp lệ");
@@ -234,5 +236,143 @@ export async function aiRoutes(app: FastifyInstance, deps: AppDeps & { ai: AiRes
     // Bật AI khi khách đang chờ: trả lời luôn tin khách chưa được trả lời
     if (mode === "on") await ai.onInbound(id);
     return (await loadConversationFor(db, u, id))!.view;
+  });
+
+  // ---------------- Sản phẩm từ danh mục Zalo ----------------
+
+  type SourceRow = { id: number; kind: "account" | "link"; zalo_account_id: number | null; link: string | null; label: string; synced_at: number | null; product_count: number; last_error: string | null; synced_by_name: string | null };
+  const sourceView = (r: SourceRow) => ({
+    id: Number(r.id),
+    kind: r.kind,
+    accountId: r.zalo_account_id === null ? null : Number(r.zalo_account_id),
+    link: r.link,
+    label: r.label,
+    syncedAt: r.synced_at === null ? null : Number(r.synced_at),
+    syncedBy: r.synced_by_name,
+    productCount: Number(r.product_count),
+    lastError: r.last_error,
+  });
+  const loadSource = async (id: number) =>
+    (await db
+      .prepare("SELECT s.*, u.display_name AS synced_by_name FROM ai_product_sources s LEFT JOIN users u ON u.id = s.synced_by WHERE s.id = ?")
+      .get(id)) as SourceRow | undefined;
+
+  /** Đọc sản phẩm của một nguồn. Lỗi trả về dạng HttpError để hiện cho admin. */
+  async function readSource(src: { kind: "account"; accountId: number } | { kind: "link"; link: string }): Promise<{ label: string; products: CatalogProduct[] }> {
+    if (src.kind === "link") {
+      try {
+        const r = await fetchCatalogLink(src.link);
+        return { label: r.catalogName || "Danh mục từ link", products: r.products };
+      } catch (e) {
+        if (e instanceof CatalogError) throw new HttpError(e.status, e.message);
+        throw e;
+      }
+    }
+    const acc = (await db.prepare("SELECT id, display_name FROM zalo_accounts WHERE id = ?").get(src.accountId)) as { id: number; display_name: string } | undefined;
+    if (!acc) throw notFound("Không tìm thấy số Zalo");
+    const session = manager.getSession(Number(acc.id));
+    if (!session || !manager.isConnected(Number(acc.id))) throw new HttpError(409, `Số Zalo "${acc.display_name}" chưa kết nối, kết nối lại rồi thử`);
+    if (!session.listCatalog) throw bad("Kết nối Zalo hiện tại không đọc được danh mục sản phẩm");
+    let list;
+    try {
+      list = await session.listCatalog();
+    } catch (e) {
+      throw new HttpError(424, `Zalo không trả danh mục sản phẩm của số "${acc.display_name}" (${e instanceof Error ? e.message : e}). Danh mục sản phẩm chỉ có ở tài khoản Zalo Business.`);
+    }
+    return { label: acc.display_name, products: list.map(mapAccountProduct) };
+  }
+
+  async function syncSource(id: number, userId: number) {
+    const row = (await loadSource(id))!;
+    try {
+      const r = row.kind === "account" ? await readSource({ kind: "account", accountId: Number(row.zalo_account_id) }) : await readSource({ kind: "link", link: row.link! });
+      await saveSourceProducts(db, id, r.products, userId);
+      if (row.kind === "link" && r.label !== row.label) await db.prepare("UPDATE ai_product_sources SET label = ? WHERE id = ?").run(r.label, id);
+    } catch (e) {
+      await db.prepare("UPDATE ai_product_sources SET last_error = ? WHERE id = ?").run(e instanceof Error ? e.message.slice(0, 500) : String(e), id);
+      throw e;
+    }
+    return sourceView((await loadSource(id))!);
+  }
+
+  app.get("/ai/products", async (req) => {
+    requirePerm(req, "AI_MANAGE");
+    const sources = (await db
+      .prepare("SELECT s.*, u.display_name AS synced_by_name FROM ai_product_sources s LEFT JOIN users u ON u.id = s.synced_by ORDER BY s.id")
+      .all()) as SourceRow[];
+    const products = (await db
+      .prepare("SELECT id, source_id, catalog_name, name, price, description, image, url, enabled FROM ai_products ORDER BY source_id, catalog_name NULLS LAST, name LIMIT 2000")
+      .all()) as { id: number; source_id: number; catalog_name: string | null; name: string; price: number; description: string | null; image: string | null; url: string | null; enabled: number }[];
+    const accounts = (await db.prepare("SELECT id, display_name FROM zalo_accounts WHERE enabled = 1 ORDER BY display_name").all()) as { id: number; display_name: string }[];
+    return {
+      sources: sources.map(sourceView),
+      products: products.map((p) => ({
+        id: Number(p.id),
+        sourceId: Number(p.source_id),
+        catalogName: p.catalog_name,
+        name: p.name,
+        price: Number(p.price),
+        description: p.description,
+        image: p.image,
+        url: p.url,
+        enabled: !!p.enabled,
+      })),
+      accounts: accounts.map((a) => ({ id: Number(a.id), name: a.display_name, connected: manager.isConnected(Number(a.id)) })),
+    };
+  });
+
+  /** Thêm nguồn (số Zalo đã kết nối, hoặc link catalog.zalo.me) và lấy sản phẩm ngay. Nguồn đã có thì đồng bộ lại. */
+  app.post("/ai/products/sources", async (req) => {
+    const u = requirePerm(req, "AI_MANAGE");
+    const b = body(req);
+    let existing: { id: number } | undefined;
+    let src: { kind: "account"; accountId: number } | { kind: "link"; link: string };
+    if (b.kind === "account") {
+      const accountId = Number(b.accountId);
+      if (!Number.isInteger(accountId) || accountId <= 0) throw bad("Chọn số Zalo");
+      src = { kind: "account", accountId };
+      existing = (await db.prepare("SELECT id FROM ai_product_sources WHERE kind = 'account' AND zalo_account_id = ?").get(accountId)) as { id: number } | undefined;
+    } else if (b.kind === "link") {
+      let link: string;
+      try {
+        link = parseCatalogLink(b.url).link;
+      } catch (e) {
+        throw bad(e instanceof Error ? e.message : String(e));
+      }
+      src = { kind: "link", link };
+      existing = (await db.prepare("SELECT id FROM ai_product_sources WHERE kind = 'link' AND link = ?").get(link)) as { id: number } | undefined;
+    } else throw bad("Nguồn sản phẩm không hợp lệ");
+    if (existing) return await syncSource(Number(existing.id), u.id);
+    // Nguồn mới: đọc được rồi mới lưu, để link sai không để lại nguồn rỗng
+    const r = await readSource(src);
+    const row = (await db
+      .prepare("INSERT INTO ai_product_sources (kind, zalo_account_id, link, label, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id")
+      .get(src.kind, src.kind === "account" ? src.accountId : null, src.kind === "link" ? src.link : null, r.label, now())) as { id: number };
+    await saveSourceProducts(db, Number(row.id), r.products, u.id);
+    return sourceView((await loadSource(Number(row.id)))!);
+  });
+
+  app.post("/ai/products/sources/:id/sync", async (req) => {
+    const u = requirePerm(req, "AI_MANAGE");
+    const id = intParam((req.params as { id: string }).id);
+    if (!(await loadSource(id))) throw notFound("Không tìm thấy nguồn sản phẩm");
+    return await syncSource(id, u.id);
+  });
+
+  app.delete("/ai/products/sources/:id", async (req) => {
+    requirePerm(req, "AI_MANAGE");
+    const r = await db.prepare("DELETE FROM ai_product_sources WHERE id = ?").run(intParam((req.params as { id: string }).id));
+    if (!r.changes) throw notFound("Không tìm thấy nguồn sản phẩm");
+    return { ok: true };
+  });
+
+  /** Bật / tắt từng sản phẩm (tắt thì AI không nhắc tới). Đồng bộ lại vẫn giữ trạng thái này. */
+  app.put("/ai/products/:id", async (req) => {
+    requirePerm(req, "AI_MANAGE");
+    const b = body(req);
+    if (typeof b.enabled !== "boolean") throw bad("Thiếu trạng thái bật / tắt");
+    const r = await db.prepare("UPDATE ai_products SET enabled = ? WHERE id = ?").run(b.enabled ? 1 : 0, intParam((req.params as { id: string }).id));
+    if (!r.changes) throw notFound("Không tìm thấy sản phẩm");
+    return { ok: true };
   });
 }

@@ -14,6 +14,7 @@ import type {
   PeerInfo,
   SessionEvents,
   ThreadKind,
+  ZaloCatalogProduct,
   ZaloContact,
   ZaloDriver,
   ZaloSession,
@@ -301,6 +302,17 @@ export class MockSession extends EventEmitter<SessionEvents> implements ZaloSess
   missedRequests = 0;
   requestMissed() {
     this.missedRequests++;
+  }
+
+  /** Danh mục sản phẩm giả. Test có thể gán `catalog` để thay; gán `catalogError` để giả lập lỗi Zalo. */
+  catalog: ZaloCatalogProduct[] = [
+    { id: "p1", catalogId: "c1", catalogName: "Dịch vụ spa", name: "Gội đầu dưỡng sinh", price: "150000", currency: "đ", description: "Gội đầu thảo dược 45 phút, kèm massage cổ vai gáy.", photos: [], path: "?pid=p1" },
+    { id: "p2", catalogId: "c1", catalogName: "Dịch vụ spa", name: "Chăm sóc da mặt cơ bản", price: "350000", currency: "đ", description: "Làm sạch sâu, đắp mặt nạ, 60 phút.", photos: [], path: "?pid=p2" },
+  ];
+  catalogError: Error | null = null;
+  async listCatalog(): Promise<ZaloCatalogProduct[]> {
+    if (this.catalogError) throw this.catalogError;
+    return this.catalog;
   }
 
   /** Danh bạ giả: khách mẫu + khách do test/demo tạo. Test có thể gán `contacts` để thay. */

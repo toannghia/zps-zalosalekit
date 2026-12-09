@@ -3,7 +3,9 @@ import crypto from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { buildApp } from "../src/app.ts";
 import { AiResponder } from "../src/ai/responder.ts";
+import http from "node:http";
 import { detectHandoff, parseAiReply, searchKnowledge } from "../src/ai/knowledge.ts";
+import { mapAccountProduct, parseCatalogLink, productContext, toPrice } from "../src/ai/catalog.ts";
 import type { AiClient, CompletionRequest } from "../src/ai/providers.ts";
 import { createSecretBox, createTokenService, hashPassword } from "../src/crypto.ts";
 import { now } from "../src/db.ts";
@@ -46,6 +48,37 @@ describe("Trợ lý AI – hàm thuần", () => {
     const hits = searchKnowledge(docs, "doi tra hang the nao");
     assert.equal(hits[0]?.docId, 1);
     assert.deepEqual(searchKnowledge(docs, "xyz"), []);
+  });
+});
+
+describe("Sản phẩm từ danh mục Zalo – hàm thuần", () => {
+  it("đọc link catalog.zalo.me, từ chối link khác", () => {
+    assert.deepEqual(parseCatalogLink("catalog.zalo.me/?cid=abc_1&x=1"), { cid: "abc_1", pid: null, globalId: null, link: "https://catalog.zalo.me/?cid=abc_1" });
+    assert.equal(parseCatalogLink("https://catalog.zalo.me/?pid=p9&globalId=g1").link, "https://catalog.zalo.me/?pid=p9&globalId=g1");
+    assert.throws(() => parseCatalogLink("https://evil.example/?cid=1"), /catalog\.zalo\.me/);
+    assert.throws(() => parseCatalogLink("https://catalog.zalo.me/?q=1"), /cid/);
+    assert.throws(() => parseCatalogLink(""), /Dán link/);
+  });
+
+  it("giá: lấy số đầu tiên lớn hơn 0 (\"Liên hệ\", 0 = chưa có giá)", () => {
+    assert.equal(toPrice("1.369.000 đ", 5), 1369000);
+    assert.equal(toPrice("Liên hệ", 0, "250000"), 250000);
+    assert.equal(toPrice("", null, 0), 0);
+  });
+
+  it("sản phẩm từ số Zalo: bỏ HTML, chỉ nhận ảnh https, dựng link", () => {
+    const p = mapAccountProduct({ id: "9", catalogId: "c", catalogName: " Spa ", name: "Gội", price: "150000", currency: "đ", description: "<p>Thảo&nbsp;dược</p>", photos: ["http://x/a.jpg"], path: "/?pid=9" });
+    assert.deepEqual(p, { externalId: "9", catalogName: "Spa", name: "Gội", price: 150000, description: "Thảo dược", image: null, url: "https://catalog.zalo.me/?pid=9" });
+  });
+
+  it("chọn sản phẩm liên quan tới câu hỏi của khách", () => {
+    const rows = [
+      { id: 1, name: "Gội đầu dưỡng sinh", price: 150000, description: "Gội thảo dược", url: null, catalog_name: "Spa" },
+      { id: 2, name: "Chăm sóc da mặt", price: 0, description: "Làm sạch sâu", url: "https://catalog.zalo.me/?pid=2", catalog_name: "Spa" },
+    ];
+    const r = productContext(rows, "cham soc da bao nhieu tien");
+    assert.deepEqual(r.related.map((x) => x.id), [2]);
+    assert.equal(r.list[1], "Chăm sóc da mặt — liên hệ");
   });
 });
 
@@ -320,5 +353,106 @@ describe("Trợ lý AI – tự trả lời khách (Zalo giả lập, AI giả)"
     assert.equal(p.reply, "Dạ gội đầu 150.000đ ạ.");
     assert.deepEqual(p.sources, ["Bảng giá gội đầu"]);
     assert.equal((await call("boss", "POST", "/api/ai/preview", { question: "giảm giá cho mình đi" })).json.handoff, "Khách mặc cả, xin giảm giá");
+  });
+
+  it("sản phẩm từ số Zalo đã kết nối: lấy về, AI dùng khi trả lời, tắt từng sản phẩm, đồng bộ lại", async () => {
+    assert.equal((await call("sale", "GET", "/api/ai/products")).status, 403);
+    const src = await call("boss", "POST", "/api/ai/products/sources", { kind: "account", accountId });
+    assert.equal(src.status, 200, JSON.stringify(src.json));
+    assert.equal(src.json.productCount, 2);
+    let list = (await call("boss", "GET", "/api/ai/products")).json;
+    assert.equal(list.products.length, 2);
+    assert.equal(list.accounts[0].connected, true);
+
+    calls.length = 0;
+    replies.push("Dạ chăm sóc da mặt 350.000đ ạ.");
+    const p = (await call("boss", "POST", "/api/ai/preview", { question: "chăm sóc da mặt giá sao?" })).json;
+    assert.deepEqual(p.products, ["Chăm sóc da mặt cơ bản"]);
+    const sys = calls[0]!.system;
+    assert.match(sys.stable, /Gội đầu dưỡng sinh — 150\.000đ/);
+    assert.match(sys.dynamic, /Link: https:\/\/catalog\.zalo\.me\/\?pid=p2/);
+
+    // Tắt một sản phẩm → AI không thấy; đồng bộ lại vẫn giữ tắt; sản phẩm bị xoá khỏi danh mục Zalo thì xoá theo
+    const skin = list.products.find((x: { name: string }) => x.name === "Chăm sóc da mặt cơ bản");
+    assert.equal((await call("boss", "PUT", `/api/ai/products/${skin.id}`, { enabled: false })).status, 200);
+    session.catalog = [
+      { ...session.catalog[1]!, price: "400000" },
+      { id: "p3", catalogId: "c1", catalogName: "Dịch vụ spa", name: "Massage chân", price: "", currency: "đ", description: "", photos: [], path: "?pid=p3" },
+    ];
+    const again = await call("boss", "POST", `/api/ai/products/sources/${src.json.id}/sync`);
+    assert.equal(again.json.productCount, 2);
+    list = (await call("boss", "GET", "/api/ai/products")).json;
+    assert.deepEqual(list.products.map((x: { name: string; enabled: boolean; price: number }) => [x.name, x.enabled, x.price]), [
+      ["Chăm sóc da mặt cơ bản", false, 400000],
+      ["Massage chân", true, 0],
+    ]);
+    calls.length = 0;
+    await call("boss", "POST", "/api/ai/preview", { question: "chăm sóc da mặt giá sao?" });
+    assert.doesNotMatch(calls[0]!.system.stable, /Chăm sóc da/);
+    assert.match(calls[0]!.system.stable, /Massage chân — liên hệ/);
+
+    // Tắt nguồn "sản phẩm" trong cài đặt → không gửi cho AI
+    await call("boss", "PUT", "/api/ai/settings", { useProducts: false });
+    calls.length = 0;
+    await call("boss", "POST", "/api/ai/preview", { question: "massage chân" });
+    assert.doesNotMatch(calls[0]!.system.stable, /Massage/);
+    await call("boss", "PUT", "/api/ai/settings", { useProducts: true });
+
+    // Zalo báo lỗi (số không phải Zalo Business) → báo lỗi dễ hiểu, giữ sản phẩm cũ, ghi lỗi vào nguồn
+    session.catalogError = new Error("permission denied");
+    const err = await call("boss", "POST", `/api/ai/products/sources/${src.json.id}/sync`);
+    assert.equal(err.status, 424);
+    assert.match(err.json.error, /Zalo Business/);
+    list = (await call("boss", "GET", "/api/ai/products")).json;
+    assert.equal(list.products.length, 2);
+    assert.match(list.sources[0].lastError, /permission denied/);
+    session.catalogError = null;
+  });
+
+  it("sản phẩm từ link catalog.zalo.me (như ZPS Bot): nhập, dán lại link = đồng bộ lại, xoá nguồn", async () => {
+    const hits: string[] = [];
+    const srv = http.createServer((req, res) => {
+      const u = new URL(req.url!, "http://x");
+      hits.push(u.pathname);
+      res.setHeader("content-type", "application/json");
+      if (u.pathname === "/v1/catalog") {
+        if (u.searchParams.get("noise") === "missing") return res.end(JSON.stringify({ error_code: -404 }));
+        return res.end(JSON.stringify({ error_code: 0, data: { catalog_name: "Mỹ phẩm", category_product: [{ id: 11, name: "Serum C", strPrice: "Liên hệ", price: 520000, path: "?pid=s11" }, { id: 12, name: "Kem chống nắng", price: 0 }] } }));
+      }
+      if (u.pathname === "/v1/product") {
+        const pid = u.searchParams.get("productId");
+        return res.end(JSON.stringify({ error_code: 0, data: { product_info: { description: `<b>Mô tả ${pid}</b>`, productPhotos: [{ url: "https://img/x.jpg" }] } } }));
+      }
+      res.statusCode = 404;
+      res.end("{}");
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    process.env.ZALO_CATALOG_API = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    process.env.ZALO_CATALOG_DELAY_MS = "0";
+    try {
+      assert.equal((await call("boss", "POST", "/api/ai/products/sources", { kind: "link", url: "https://example.com/?cid=1" })).status, 400);
+      const miss = await call("boss", "POST", "/api/ai/products/sources", { kind: "link", url: "https://catalog.zalo.me/?cid=missing" });
+      assert.equal(miss.status, 404);
+      assert.equal((await call("boss", "GET", "/api/ai/products")).json.sources.length, 1, "link lỗi không để lại nguồn rỗng");
+
+      const src = await call("boss", "POST", "/api/ai/products/sources", { kind: "link", url: "catalog.zalo.me/?cid=shop1" });
+      assert.equal(src.status, 200, JSON.stringify(src.json));
+      assert.deepEqual([src.json.label, src.json.productCount, src.json.link], ["Mỹ phẩm", 2, "https://catalog.zalo.me/?cid=shop1"]);
+      const prods = (await call("boss", "GET", "/api/ai/products")).json.products.filter((p: { sourceId: number }) => p.sourceId === src.json.id);
+      const serum = prods.find((p: { name: string }) => p.name === "Serum C");
+      assert.deepEqual([serum.price, serum.description, serum.image, serum.url], [520000, "Mô tả s11", "https://img/x.jpg", "https://catalog.zalo.me/?pid=s11"]);
+
+      const again = await call("boss", "POST", "/api/ai/products/sources", { kind: "link", url: "https://catalog.zalo.me/?cid=shop1" });
+      assert.equal(again.json.id, src.json.id);
+      assert.equal((await call("boss", "GET", "/api/ai/products")).json.sources.length, 2);
+
+      assert.equal((await call("boss", "DELETE", `/api/ai/products/sources/${src.json.id}`)).status, 200);
+      const left = (await call("boss", "GET", "/api/ai/products")).json;
+      assert.equal(left.sources.length, 1);
+      assert.ok(left.products.every((p: { sourceId: number }) => p.sourceId !== src.json.id));
+    } finally {
+      delete process.env.ZALO_CATALOG_API;
+      srv.close();
+    }
   });
 });

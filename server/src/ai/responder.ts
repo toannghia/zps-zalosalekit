@@ -13,6 +13,7 @@ import { isOptOutMessage } from "../care/render.ts";
 import { findBannedKeyword } from "../routes/keywords.ts";
 import type { StoredMessageEvent, ZaloManager } from "../zalo/manager.ts";
 import { detectHandoff, HANDOFF_LABEL, parseAiReply, searchKnowledge, type HandoffKind, type KnowledgeDoc } from "./knowledge.ts";
+import { productContext, type ProductRow } from "./catalog.ts";
 import { buildSystemPrompt, type UnitFacts } from "./prompt.ts";
 import { PROVIDERS, realAiClient, type AiClient, type ChatTurn, type ProviderId } from "./providers.ts";
 
@@ -33,6 +34,8 @@ export type AiSettings = {
   faq: string;
   useUnitInfo: boolean;
   useServices: boolean;
+  /** Dùng sản phẩm lấy từ danh mục sản phẩm Zalo */
+  useProducts: boolean;
   useKnowledge: boolean;
   /** Số tin gần nhất gửi kèm làm ngữ cảnh (0 = không gửi lịch sử) */
   historyCount: number;
@@ -58,6 +61,7 @@ export const DEFAULT_AI: AiSettings = {
   faq: "",
   useUnitInfo: true,
   useServices: true,
+  useProducts: true,
   useKnowledge: true,
   historyCount: 12,
   handoff: { negotiation: true, complaint: true, unsure: true, human_request: true },
@@ -360,17 +364,7 @@ export class AiResponder {
     while (history.length && history[0]!.role !== "user") history.shift();
     if (!history.length) history.push({ role: "user", content: question });
 
-    const system = buildSystemPrompt({
-      botName: s.botName,
-      tone: s.tone,
-      unit: s.useUnitInfo ? await this.unitFacts() : null,
-      services: s.useServices
-        ? ((await this.db.prepare("SELECT name FROM services WHERE active = 1 ORDER BY name LIMIT 100").all()) as { name: string }[]).map((r) => r.name)
-        : [],
-      faq: s.faq,
-      knowledge: s.useKnowledge ? searchKnowledge(await this.knowledgeDocs(), question) : [],
-      handoff: s.handoff,
-    });
+    const { system } = await this.prompt(s, question);
 
     let out;
     try {
@@ -407,35 +401,53 @@ export class AiResponder {
     return ((await this.db.prepare("SELECT name, phone, email, address, website, description FROM units WHERE id = ?").get(unitId)) as UnitFacts | undefined) ?? null;
   }
 
+  /** Lời nhắc hệ thống từ các nguồn admin cho phép (dùng chung cho trả lời khách và thử hỏi AI). */
+  private async prompt(s: AiSettings, question: string) {
+    const knowledge = s.useKnowledge ? searchKnowledge(await this.knowledgeDocs(), question) : [];
+    const products = s.useProducts
+      ? productContext(
+          (await this.db
+            .prepare("SELECT id, name, price, description, url, catalog_name FROM ai_products WHERE enabled = 1 ORDER BY catalog_name NULLS LAST, name LIMIT 1000")
+            .all()) as ProductRow[],
+          question,
+        )
+      : { list: [], related: [] };
+    const system = buildSystemPrompt({
+      botName: s.botName,
+      tone: s.tone,
+      unit: s.useUnitInfo ? await this.unitFacts() : null,
+      services: s.useServices
+        ? ((await this.db.prepare("SELECT name FROM services WHERE active = 1 ORDER BY name LIMIT 100").all()) as { name: string }[]).map((r) => r.name)
+        : [],
+      products,
+      faq: s.faq,
+      knowledge,
+      handoff: s.handoff,
+    });
+    return { system, knowledge, products: products.related };
+  }
+
   private async knowledgeDocs(): Promise<KnowledgeDoc[]> {
     return (await this.db.prepare("SELECT id, title, content FROM ai_knowledge WHERE enabled = 1 ORDER BY id").all()) as KnowledgeDoc[];
   }
 
   /** Thử hỏi AI trong trang cài đặt (không gửi cho khách). */
-  async preview(question: string): Promise<{ reply: string; handoff: string | null; sources: string[]; model: string }> {
+  async preview(question: string): Promise<{ reply: string; handoff: string | null; sources: string[]; products: string[]; model: string }> {
     const s = await this.settings();
     if (!this.ready(s)) throw new Error(REASON.noKey);
     const pre = detectHandoff(question, s.handoff);
-    if (pre) return { reply: "", handoff: HANDOFF_LABEL[pre], sources: [], model: "" };
-    const knowledge = s.useKnowledge ? searchKnowledge(await this.knowledgeDocs(), question) : [];
+    if (pre) return { reply: "", handoff: HANDOFF_LABEL[pre], sources: [], products: [], model: "" };
+    const { system, knowledge, products } = await this.prompt(s, question);
     const out = await this.client.complete({
       provider: s.provider,
       model: s.model,
       apiKey: this.apiKeyOf(s),
       baseUrl: s.baseUrl,
-      system: buildSystemPrompt({
-        botName: s.botName,
-        tone: s.tone,
-        unit: s.useUnitInfo ? await this.unitFacts() : null,
-        services: s.useServices ? ((await this.db.prepare("SELECT name FROM services WHERE active = 1 ORDER BY name LIMIT 100").all()) as { name: string }[]).map((r) => r.name) : [],
-        faq: s.faq,
-        knowledge,
-        handoff: s.handoff,
-      }),
+      system,
       messages: [{ role: "user", content: question }],
     });
     const p = parseAiReply(out.text);
-    return { reply: p.text, handoff: p.handoff ? HANDOFF_LABEL[p.handoff.kind] : null, sources: [...new Set(knowledge.map((k) => k.title))], model: out.model };
+    return { reply: p.text, handoff: p.handoff ? HANDOFF_LABEL[p.handoff.kind] : null, sources: [...new Set(knowledge.map((k) => k.title))], products: products.map((p) => p.name), model: out.model };
   }
 }
 
