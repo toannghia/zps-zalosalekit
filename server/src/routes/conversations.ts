@@ -319,8 +319,8 @@ export async function conversationRoutes(app: FastifyInstance, deps: AppDeps) {
     return await db
 
       .prepare(
-        `SELECT l.id, l.action, l.reason, l.at, u.display_name AS user_name, a.display_name AS actor_name
-         FROM assignment_log l JOIN users u ON u.id = l.user_id LEFT JOIN users a ON a.id = l.actor_id
+        `SELECT l.id, l.action, l.reason, l.at, COALESCE(u.display_name, 'Người đã chuyển cơ sở') AS user_name, a.display_name AS actor_name
+         FROM assignment_log l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN users a ON a.id = l.actor_id
          WHERE l.conversation_id = ? ORDER BY l.at DESC LIMIT 100`,
       )
       .all(id);

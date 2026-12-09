@@ -3,7 +3,7 @@ import type { AppDeps } from "../app.ts";
 import { hashPassword } from "../crypto.ts";
 import { now, tx } from "../db.ts";
 import { accessValues, accessView, syncAccess, type AccessRowDb } from "../access.ts";
-import { bad, body, bool, forbidden, intParam, notFound, requirePerm, str, type AuthedUser } from "../http.ts";
+import { bad, body, bool, forbidden, hasPerm, intParam, me, notFound, requirePerm, str, type AuthedUser } from "../http.ts";
 import { cleanPermissions } from "../appPermissions.ts";
 import { parseAccessList } from "./departments.ts";
 import { recordLoginEvent } from "../loginEvents.ts";
@@ -20,9 +20,10 @@ type UserRow = {
   note: string | null;
   position_id: number | null;
   last_login_at: number | null;
+  staff_code: string | null;
 };
 
-const USER_COLS = "id, username, display_name, role, active, created_at, phone, email, note, position_id, last_login_at";
+const USER_COLS = "id, username, display_name, role, active, created_at, phone, email, note, position_id, last_login_at, staff_code";
 
 /** Trường thông tin liên hệ (tuỳ chọn): chuỗi rỗng = xoá. */
 export function contactFields(b: Record<string, unknown>) {
@@ -42,6 +43,19 @@ export function contactFields(b: Record<string, unknown>) {
   return out;
 }
 
+/**
+ * Mã nhân viên trong body: chuỗi = đặt, rỗng/null = bỏ mã, không có = giữ nguyên.
+ * Chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới, gạch ngang (tối đa 32 ký tự); lưu nguyên dạng nhập.
+ */
+export function staffCodeInput(b: Record<string, unknown>): string | null | undefined {
+  if (b.staffCode === undefined) return undefined;
+  if (b.staffCode === null) return null;
+  const v = str(b, "staffCode", { max: 32, optional: true });
+  if (!v) return null;
+  if (!/^[a-zA-Z0-9._-]+$/.test(v)) throw bad("Mã nhân viên chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới, gạch ngang");
+  return v;
+}
+
 function checkUsername(username: string) {
   if (!/^[a-zA-Z0-9._-]+$/.test(username)) throw bad("Tên đăng nhập chỉ gồm chữ, số, dấu chấm, gạch dưới, gạch ngang");
 }
@@ -55,6 +69,7 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
   const staffView = async (u: UserRow) => ({
     id: u.id,
     username: u.username,
+    staffCode: u.staff_code,
     displayName: u.display_name,
     role: u.role,
     active: !!u.active,
@@ -113,15 +128,24 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     return pid;
   };
 
+  /** Mã nhân viên không trùng trong đơn vị (không phân biệt hoa thường). */
+  const checkStaffCode = async (unitId: number, code: string | null | undefined, exceptId = 0) => {
+    if (!code) return;
+    if (await db.prepare("SELECT 1 FROM users WHERE unit_id = ? AND lower(staff_code) = lower(?) AND id <> ?").get(unitId, code, exceptId)) {
+      throw bad(`Mã nhân viên “${code}” đã được dùng cho người khác`);
+    }
+  };
+
   /** Danh sách người dùng rút gọn (cho admin chọn người nhận bàn giao). */
   app.get("/users", async (req) => {
     const admin = requirePerm(req, "STAFF_MANAGE");
-    return ((await db.prepare("SELECT id, display_name, role, active FROM users WHERE unit_id = ? ORDER BY display_name").all(admin.unitId)) as {
+    return ((await db.prepare("SELECT id, display_name, role, active, staff_code FROM users WHERE unit_id = ? ORDER BY display_name").all(admin.unitId)) as {
       id: number;
       display_name: string;
       role: string;
       active: number;
-    }[]).map((u) => ({ id: u.id, name: u.display_name, role: u.role, active: !!u.active }));
+      staff_code: string | null;
+    }[]).map((u) => ({ id: u.id, name: u.display_name, role: u.role, active: !!u.active, staffCode: u.staff_code }));
   });
 
   app.get("/staff", async (req) => {
@@ -148,11 +172,13 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     if (exists) throw bad("Tên đăng nhập đã tồn tại");
     const positionId = (await positionInput(admin.unitId, b)) ?? null;
     await guardPosition(admin, positionId);
+    const staffCode = staffCodeInput(b) ?? null;
+    await checkStaffCode(admin.unitId, staffCode);
     const r = (await db
       .prepare(
-        "INSERT INTO users (unit_id, username, display_name, password_hash, role, created_at, phone, email, note, position_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        "INSERT INTO users (unit_id, username, display_name, password_hash, role, created_at, phone, email, note, position_id, staff_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
       )
-      .get(admin.unitId, username, displayName, hashPassword(password), role, now(), info.phone ?? null, info.email ?? null, info.note ?? null, positionId)) as { id: number };
+      .get(admin.unitId, username, displayName, hashPassword(password), role, now(), info.phone ?? null, info.email ?? null, info.note ?? null, positionId, staffCode)) as { id: number };
     return staffView(await getUser(admin.unitId, r.id));
   });
 
@@ -176,6 +202,11 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
         if (exists) throw bad("Tên đăng nhập đã tồn tại");
       }
       await db.prepare("UPDATE users SET username = ? WHERE id = ?").run(username, id);
+    }
+    const staffCode = staffCodeInput(b);
+    if (staffCode !== undefined) {
+      await checkStaffCode(admin.unitId, staffCode, id);
+      await db.prepare("UPDATE users SET staff_code = ? WHERE id = ?").run(staffCode, id);
     }
     for (const [col, v] of Object.entries(contactFields(b))) {
       await db.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`).run(v, id);
@@ -313,6 +344,131 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     };
   });
 
+  /**
+   * Chuyển các hội thoại từ người A sang người B trong một giao dịch: gỡ A, giao B (nếu B chưa phụ trách),
+   * ghi assignment_log (gỡ A + giao B, cùng `reason`), rồi báo realtime cho cả người mất lẫn người được thấy khách.
+   */
+  const moveCustomers = async (convs: { id: number }[], fromId: number, toId: number, actorId: number, reason: string) => {
+    const before = new Map<number, number[]>();
+    for (const c of convs) before.set(c.id, await manager.audience(c.id));
+    const t = now();
+    await tx(db, async () => {
+      const log = db.prepare("INSERT INTO assignment_log (conversation_id, user_id, action, actor_id, reason, at) VALUES (?, ?, ?, ?, ?, ?)");
+      for (const c of convs) {
+        await db.prepare("DELETE FROM conversation_assignees WHERE conversation_id = ? AND user_id = ?").run(c.id, fromId);
+        await db.prepare(
+          "INSERT OR IGNORE INTO conversation_assignees (conversation_id, user_id, assigned_by, assigned_at) VALUES (?, ?, ?, ?)",
+        ).run(c.id, toId, actorId, t);
+        await log.run(c.id, fromId, "unassign", actorId, reason, t);
+        await log.run(c.id, toId, "assign", actorId, reason, t);
+      }
+    });
+    for (const c of convs) await manager.broadcastConversation(c.id, before.get(c.id));
+  };
+
+  /** Tên các số Zalo mà nhân viên `userId` chưa được cấp quyền (rỗng = đủ quyền; quản trị viên luôn đủ). */
+  const missingAccess = async (user: { id: number; role: string }, accountIds: Iterable<number>) => {
+    if (user.role !== "staff") return [];
+    const names: string[] = [];
+    for (const acc of new Set(accountIds)) {
+      if (await db.prepare("SELECT 1 FROM staff_zalo_access WHERE user_id = ? AND zalo_account_id = ?").get(user.id, acc)) continue;
+      names.push(((await db.prepare("SELECT display_name FROM zalo_accounts WHERE id = ?").get(acc)) as { display_name: string }).display_name);
+    }
+    return names;
+  };
+
+  /**
+   * Ai được chuyển khách của nhân viên `from`:
+   *  - quản trị viên / người có quyền Quản lý nhân viên (không đụng tài khoản quản trị viên nếu mình không phải quản trị viên): mọi số Zalo;
+   *  - người khác: chỉ khách thuộc các số Zalo mình được quyền "giao khách" (can_assign), và không chuyển khách của quản trị viên.
+   * Trả về danh sách số Zalo được phép (null = mọi số).
+   */
+  const transferScope = async (actor: AuthedUser, from: { id: number; role: string }): Promise<number[] | null> => {
+    if (hasPerm(actor, "STAFF_MANAGE")) {
+      guardTarget(actor, from);
+      return null;
+    }
+    if (from.role === "admin") throw forbidden("Chỉ quản trị viên mới thao tác được với tài khoản quản trị viên");
+    const rows = (await db.prepare("SELECT zalo_account_id FROM staff_zalo_access WHERE user_id = ? AND can_assign = 1").all(actor.id)) as {
+      zalo_account_id: number;
+    }[];
+    if (!rows.length) throw forbidden("Bạn không có quyền giao/nhận khách");
+    return rows.map((r) => Number(r.zalo_account_id));
+  };
+
+  /** Khách nhân viên đang phụ trách (để chọn chuyển một vài khách). Người không quản lý nhân viên chỉ thấy khách ở số mình được giao khách. */
+  app.get("/staff/:id/customers", async (req) => {
+    const actor = me(req);
+    const fromId = intParam((req.params as { id: string }).id);
+    const from = await getUser(actor.unitId, fromId);
+    const scope = await transferScope(actor, from);
+    const rows = (await db
+      .prepare(
+        `SELECT c.id, c.name, c.nickname, c.avatar, c.thread_type, c.last_message_at, c.zalo_account_id, z.display_name AS account_name, a.assigned_at
+           FROM conversation_assignees a
+           JOIN conversations c ON c.id = a.conversation_id
+           JOIN zalo_accounts z ON z.id = c.zalo_account_id
+          WHERE a.user_id = ? AND c.unit_id = ? ${scope ? "AND c.zalo_account_id = ANY(?::bigint[])" : ""}
+          ORDER BY c.last_message_at DESC NULLS LAST, c.id DESC`,
+      )
+      .all(...(scope ? [fromId, actor.unitId, scope] : [fromId, actor.unitId]))) as {
+      id: number;
+      name: string;
+      nickname: string | null;
+      avatar: string | null;
+      thread_type: number;
+      last_message_at: number | null;
+      zalo_account_id: number;
+      account_name: string;
+      assigned_at: number;
+    }[];
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.nickname || r.name,
+      avatar: r.avatar,
+      isGroup: r.thread_type === 1,
+      lastMessageAt: r.last_message_at,
+      assignedAt: r.assigned_at,
+      zaloAccount: { id: Number(r.zalo_account_id), name: r.account_name },
+    }));
+  });
+
+  /**
+   * Chuyển MỘT HOẶC VÀI khách đang phụ trách từ nhân viên này sang người khác (khác Bàn giao: chọn từng khách).
+   * Người nhận phải có quyền vào số Zalo của từng khách. Nhật ký giao khách ghi lý do 'transfer'.
+   */
+  app.post("/staff/:id/transfer", async (req) => {
+    const actor = me(req);
+    const fromId = intParam((req.params as { id: string }).id);
+    const from = await getUser(actor.unitId, fromId);
+    const scope = await transferScope(actor, from);
+    const b = body(req);
+    const toId = intParam(b.toUserId, "toUserId");
+    if (toId === fromId) throw bad("Người nhận phải khác người đang phụ trách");
+    const to = await getUser(actor.unitId, toId);
+    if (!to.active) throw bad("Người nhận đang bị khoá");
+    if (actor.role !== "admin" && toId === actor.id) throw forbidden("Bạn không thể tự chuyển khách cho chính mình");
+    if (!Array.isArray(b.conversationIds) || !b.conversationIds.length) throw bad("Chọn ít nhất một khách để chuyển");
+    if (b.conversationIds.length > 1000) throw bad("Mỗi lần chuyển tối đa 1000 khách");
+    const ids = [...new Set(b.conversationIds.map((x) => intParam(x, "conversationIds")))];
+
+    const convs = (await db
+      .prepare(
+        `SELECT c.id, c.zalo_account_id FROM conversation_assignees a JOIN conversations c ON c.id = a.conversation_id
+          WHERE a.user_id = ? AND c.unit_id = ? AND c.id = ANY(?::bigint[])`,
+      )
+      .all(fromId, actor.unitId, ids)) as { id: number; zalo_account_id: number }[];
+    if (convs.length !== ids.length) throw bad("Có khách không còn do nhân viên này phụ trách. Tải lại danh sách rồi thử lại.");
+    if (scope && convs.some((c) => !scope.includes(Number(c.zalo_account_id)))) {
+      throw forbidden("Bạn không có quyền giao khách trên số Zalo của một số khách đã chọn");
+    }
+    const missing = await missingAccess(to, convs.map((c) => Number(c.zalo_account_id)));
+    if (missing.length) throw bad(`Người nhận chưa được cấp quyền vào số Zalo: ${missing.join(", ")}`);
+
+    await moveCustomers(convs, fromId, toId, actor.id, "transfer");
+    return { moved: convs.length };
+  });
+
   /** Bàn giao: chuyển mọi khách đang phụ trách của nhân viên này sang người khác. */
   app.post("/staff/:id/handover", async (req) => {
     const admin = requirePerm(req, "STAFF_MANAGE");
@@ -334,44 +490,10 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
       .all(...(accountFilter ? [fromId, accountFilter] : [fromId]))) as { id: number; zalo_account_id: number }[];
 
     // Người nhận (nếu là nhân viên) phải có quyền vào các số Zalo liên quan.
-    if (to.role === "staff") {
-      const missing: number[] = [];
-      for (const acc of new Set(convs.map((c) => c.zalo_account_id))) {
-        if (!(await db.prepare("SELECT 1 FROM staff_zalo_access WHERE user_id = ? AND zalo_account_id = ?").get(toId, acc))) missing.push(acc);
-      }
-      if (missing.length) {
-        const names: string[] = [];
-        for (const acc of missing)
-          names.push(((await db.prepare("SELECT display_name FROM zalo_accounts WHERE id = ?").get(acc)) as { display_name: string }).display_name);
-        throw bad(`Người nhận chưa được cấp quyền vào số Zalo: ${names.join(", ")}`);
-      }
-    }
+    const missing = await missingAccess(to, convs.map((c) => Number(c.zalo_account_id)));
+    if (missing.length) throw bad(`Người nhận chưa được cấp quyền vào số Zalo: ${missing.join(", ")}`);
 
-    const before = new Map<number, number[]>();
-    for (const c of convs) before.set(c.id, await manager.audience(c.id));
-    const t = now();
-    await tx(db, async () => {
-      for (const c of convs) {
-        await db.prepare("DELETE FROM conversation_assignees WHERE conversation_id = ? AND user_id = ?").run(c.id, fromId);
-        await db.prepare(
-          "INSERT OR IGNORE INTO conversation_assignees (conversation_id, user_id, assigned_by, assigned_at) VALUES (?, ?, ?, ?)",
-        ).run(c.id, toId, admin.id, t);
-        await db.prepare("INSERT INTO assignment_log (conversation_id, user_id, action, actor_id, reason, at) VALUES (?, ?, 'unassign', ?, 'handover', ?)").run(
-          c.id,
-          fromId,
-          admin.id,
-          t,
-        );
-        await db.prepare("INSERT INTO assignment_log (conversation_id, user_id, action, actor_id, reason, at) VALUES (?, ?, 'assign', ?, 'handover', ?)").run(
-          c.id,
-          toId,
-          admin.id,
-          t,
-        );
-      }
-    });
-    for (const c of convs) await manager.broadcastConversation(c.id, before.get(c.id));
-
+    await moveCustomers(convs, fromId, toId, admin.id, "handover");
     return { moved: convs.length };
   });
 }

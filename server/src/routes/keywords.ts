@@ -69,8 +69,8 @@ export async function keywordRoutes(app: FastifyInstance, deps: AppDeps) {
     const u = requirePerm(req, "KEYWORD_MANAGE");
     return await db
       .prepare(
-        `SELECT b.id, b.keyword, b.text, b.at, u.display_name AS user_name, c.name AS conversation_name, b.conversation_id AS conversation_id
-         FROM blocked_send_log b JOIN users u ON u.id = b.user_id JOIN conversations c ON c.id = b.conversation_id
+        `SELECT b.id, b.keyword, b.text, b.at, COALESCE(u.display_name, 'Người đã chuyển cơ sở') AS user_name, c.name AS conversation_name, b.conversation_id AS conversation_id
+         FROM blocked_send_log b LEFT JOIN users u ON u.id = b.user_id JOIN conversations c ON c.id = b.conversation_id
          WHERE b.unit_id = ? ORDER BY b.at DESC LIMIT 200`,
       )
       .all(u.unitId);

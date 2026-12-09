@@ -62,6 +62,8 @@ export function StaffPage({ me }: { me: User }) {
   const [editing, setEditing] = useState<Staff | null>(null);
   const [editingInfo, setEditingInfo] = useState<Staff | null>(null);
   const [handover, setHandover] = useState<Staff | null>(null);
+  const [transfer, setTransfer] = useState<Staff | null>(null);
+  const [q, setQ] = useState("");
   const [resetting, setResetting] = useState<Staff | null>(null);
 
   const load = useCallback(async () => {
@@ -87,7 +89,16 @@ export function StaffPage({ me }: { me: User }) {
   }, [load]);
 
   const accName = (id: number) => accounts.find((a) => a.id === id)?.displayName ?? `#${id}`;
+  const term = q.trim().toLowerCase();
   const shown = staff
+    .filter(
+      (s) =>
+        !term ||
+        s.displayName.toLowerCase().includes(term) ||
+        s.username.toLowerCase().includes(term) ||
+        (s.staffCode ?? "").toLowerCase().includes(term) ||
+        (s.phone ?? "").includes(term),
+    )
     .filter((s) =>
       deptFilter === "" ? true : deptFilter === "none" ? s.role !== "admin" && s.departments.length === 0 : s.departments.some((d) => d.id === deptFilter),
     )
@@ -121,6 +132,7 @@ export function StaffPage({ me }: { me: User }) {
     if (a === "edit") return setEditingInfo(s);
     if (a === "access") return setEditing(s);
     if (a === "handover") return setHandover(s);
+    if (a === "transfer") return setTransfer(s);
     if (a === "password") return setResetting(s);
     if (a === "toggle") return void toggleActive(s);
     if (a === "delete") return void remove(s).then(() => setDetailId((d) => (d === s.id ? null : d)));
@@ -169,8 +181,15 @@ export function StaffPage({ me }: { me: User }) {
       {tab === "permissions" && <PermissionsTab catalog={catalog} positions={positions} onManage={() => setTab("positions")} />}
       {tab === "departments" && <DepartmentsTab departments={departments} staff={staff} accounts={accounts} onChanged={load} />}
 
-      {tab === "staff" && (departments.length > 0 || positions.length > 0) && (
+      {tab === "staff" && (
         <div className="dept-filter">
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Tìm theo tên, mã nhân viên, tên đăng nhập, SĐT"
+            aria-label="Tìm nhân viên"
+          />
           {positions.length > 0 && (
             <label className="row gap">
               <span className="muted small">Chức vụ</span>
@@ -229,6 +248,7 @@ export function StaffPage({ me }: { me: User }) {
                     </button>{" "}
                     {s.role === "admin" && <span className="tag tag-admin">Quản trị</span>}
                     <div className="muted small">
+                      {s.staffCode && <><span className="staff-code">{s.staffCode}</span> · </>}
                       {s.username}
                       {s.phone && ` · ${s.phone}`}
                     </div>
@@ -282,6 +302,7 @@ export function StaffPage({ me }: { me: User }) {
       {creating && <StaffFormDialog staff={null} me={me} onClose={() => setCreating(false)} onDone={load} />}
       {editingInfo && <StaffFormDialog staff={editingInfo} me={me} onClose={() => setEditingInfo(null)} onDone={load} />}
       {editing && <AccessDialog staff={editing} accounts={accounts} departments={departments} onClose={() => setEditing(null)} onDone={load} />}
+      {transfer && <TransferCustomersDialog from={transfer} staff={staff} onClose={() => setTransfer(null)} onDone={load} />}
       {handover && <HandoverDialog from={handover} staff={staff} accounts={accounts} onClose={() => setHandover(null)} onDone={load} />}
       {resetting && <ResetPasswordDialog staff={resetting} onClose={() => setResetting(null)} onDone={load} />}
       {detail && <StaffDetail staff={detail} me={me} accounts={accounts} positions={positions} onClose={() => setDetailId(null)} onAction={(a) => act(detail, a)} />}
@@ -328,6 +349,7 @@ function StaffFormDialog({ staff, me, onClose, onDone }: { staff: Staff | null; 
     email: staff?.email ?? "",
     note: staff?.note ?? "",
     positionId: staff?.position?.id ?? null,
+    staffCode: staff?.staffCode ?? "",
   });
   const [positions, setPositions] = useState<Position[]>([]);
   useEffect(() => {
@@ -362,6 +384,11 @@ function StaffFormDialog({ staff, me, onClose, onDone }: { staff: Staff | null; 
         <label>
           Tên hiển thị
           <input value={f.displayName} onChange={(e) => setF({ ...f, displayName: e.target.value })} placeholder="VD: Lan – Sale chi nhánh 1" required autoFocus />
+        </label>
+        <label>
+          Mã nhân viên <span className="muted small">(tuỳ chọn)</span>
+          <input value={f.staffCode} onChange={(e) => setF({ ...f, staffCode: e.target.value })} placeholder="VD: NV001" pattern="[a-zA-Z0-9._\-]{1,32}" maxLength={32} />
+          <span className="muted small">Không trùng trong đơn vị. Dùng để tìm nhanh và giữ nguyên khi chuyển cơ sở.</span>
         </label>
         <label>
           Tên đăng nhập
@@ -814,6 +841,132 @@ function DepartmentMembersDialog({ dept, staff, onClose, onDone }: { dept: Depar
           </button>
           <button className="btn btn-primary" onClick={save} disabled={saving}>
             Lưu
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+type HeldCustomer = {
+  id: number;
+  name: string;
+  avatar: string | null;
+  isGroup: boolean;
+  lastMessageAt: number | null;
+  assignedAt: number;
+  zaloAccount: { id: number; name: string };
+};
+
+/** Chuyển MỘT HOẶC VÀI khách (chọn từng khách) từ nhân viên này sang người khác. */
+function TransferCustomersDialog({ from, staff, onClose, onDone }: { from: Staff; staff: Staff[]; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [items, setItems] = useState<HeldCustomer[] | null>(null);
+  const [ids, setIds] = useState<number[]>([]);
+  const [q, setQ] = useState("");
+  const [toId, setToId] = useState<number>(0);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<HeldCustomer[]>("GET", `/staff/${from.id}/customers`).then(setItems, (e) => setError(errText(e)));
+  }, [from.id]);
+
+  const candidates = staff.filter((s) => s.id !== from.id && s.active);
+  const chosen = (items ?? []).filter((c) => ids.includes(c.id));
+  /** Số Zalo của các khách đã chọn mà người nhận chưa được cấp quyền (quản trị viên luôn đủ quyền). */
+  const missingFor = (s: Staff) => {
+    if (s.role === "admin") return [];
+    const have = new Set(s.access.map((a) => a.zaloAccountId));
+    return [...new Map(chosen.filter((c) => !have.has(c.zaloAccount.id)).map((c) => [c.zaloAccount.id, c.zaloAccount.name])).values()];
+  };
+  const to = candidates.find((s) => s.id === toId);
+  const missing = to ? missingFor(to) : [];
+  const term = q.trim().toLowerCase();
+  const list = (items ?? []).filter((c) => !term || c.name.toLowerCase().includes(term) || c.zaloAccount.name.toLowerCase().includes(term));
+  const allShown = list.length > 0 && list.every((c) => ids.includes(c.id));
+
+  const submit = async () => {
+    setError(null);
+    setSaving(true);
+    try {
+      const r = await api<{ moved: number }>("POST", `/staff/${from.id}/transfer`, { toUserId: toId, conversationIds: ids });
+      toast(`Đã chuyển ${r.moved} khách cho ${to?.displayName ?? "người nhận"}`);
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title={`Chuyển khách của ${from.displayName}`} onClose={onClose} width={560}>
+      <div className="form">
+        <p className="muted">
+          Chọn một hoặc vài khách {from.displayName} đang phụ trách để chuyển sang người khác. Khách không chọn vẫn ở lại. Lịch sử phân công ghi lý do “chuyển khách”.
+        </p>
+        <div className="row gap">
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo tên khách hoặc số Zalo" style={{ flex: 1 }} />
+          <label className="row gap small">
+            <input
+              type="checkbox"
+              checked={allShown}
+              disabled={!list.length}
+              onChange={(e) => setIds((x) => (e.target.checked ? [...new Set([...x, ...list.map((c) => c.id)])] : x.filter((y) => !list.some((c) => c.id === y))))}
+            />
+            Chọn tất cả
+          </label>
+        </div>
+        <div className="member-list">
+          {items === null && !error && <p className="muted small">Đang tải…</p>}
+          {items !== null && list.length === 0 && <p className="muted small">Không có khách phù hợp.</p>}
+          {list.map((c) => (
+            <label key={c.id} className="member-row">
+              <input type="checkbox" checked={ids.includes(c.id)} onChange={(e) => setIds((x) => (e.target.checked ? [...x, c.id] : x.filter((y) => y !== c.id)))} />
+              <Avatar name={c.name} src={c.avatar} size={28} />
+              <span>
+                <b>{c.name}</b>
+                {c.isGroup && <small className="muted"> (nhóm)</small>}
+                <small className="muted">
+                  {" "}
+                  · {c.zaloAccount.name}
+                  {c.lastMessageAt ? ` · nhắn gần nhất ${fmtDateTime(c.lastMessageAt)}` : ""}
+                </small>
+              </span>
+            </label>
+          ))}
+        </div>
+        <label>
+          Chuyển cho
+          <select value={toId} onChange={(e) => setToId(Number(e.target.value))}>
+            <option value={0}>— Chọn người nhận —</option>
+            {candidates.map((s) => {
+              const m = missingFor(s);
+              return (
+                <option key={s.id} value={s.id}>
+                  {s.displayName}
+                  {s.staffCode ? ` (${s.staffCode})` : ""}
+                  {s.role === "admin" ? " · Quản trị" : ""}
+                  {m.length ? " · chưa có quyền số Zalo" : ""}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        {missing.length > 0 && (
+          <div className="form-error">
+            {to?.displayName} chưa được cấp quyền vào số Zalo: {missing.join(", ")}. Cấp quyền (Phân quyền số Zalo hoặc phòng ban) trước khi chuyển.
+          </div>
+        )}
+        {error && <div className="form-error">{error}</div>}
+        <div className="form-actions">
+          <span className="muted small">Đã chọn {ids.length} khách</span>
+          <button className="btn" onClick={onClose}>
+            Huỷ
+          </button>
+          <button className="btn btn-primary" onClick={submit} disabled={saving || !toId || !ids.length || missing.length > 0}>
+            Chuyển {ids.length || ""} khách
           </button>
         </div>
       </div>

@@ -690,4 +690,9 @@ export const MIGRATIONS: string[] = [
   );
   ${tenantDdl([["conversation_prefs", [["conversations", "conversation_id"], ["users", "user_id"]]]], [])}
   `,
+  // 9: mã nhân viên (tuỳ chọn, duy nhất trong đơn vị, không phân biệt hoa thường) để tra cứu / sửa nhanh.
+  `
+  ALTER TABLE users ADD COLUMN staff_code TEXT;
+  CREATE UNIQUE INDEX idx_users_staff_code ON users(unit_id, lower(staff_code)) WHERE staff_code IS NOT NULL;
+  `,
 ];

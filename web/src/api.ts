@@ -129,6 +129,8 @@ export type ZaloAccount = {
 export type Staff = {
   id: number;
   username: string;
+  /** Mã nhân viên (tuỳ chọn, duy nhất trong đơn vị) */
+  staffCode: string | null;
   displayName: string;
   role: Role;
   active: boolean;
