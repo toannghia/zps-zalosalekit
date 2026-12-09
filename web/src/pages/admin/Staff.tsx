@@ -149,19 +149,20 @@ export function StaffPage({ me }: { me: User }) {
         )}
       </header>
 
-      <div className="filters care-tabs">
-        <button className={`chip ${tab === "staff" ? "on" : ""}`} onClick={() => setTab("staff")}>
-          Nhân viên ({staff.length})
-        </button>
-        <button className={`chip ${tab === "departments" ? "on" : ""}`} onClick={() => setTab("departments")}>
-          Phòng ban ({departments.length})
-        </button>
-        <button className={`chip ${tab === "positions" ? "on" : ""}`} onClick={() => setTab("positions")}>
-          Chức vụ ({positions.length})
-        </button>
-        <button className={`chip ${tab === "permissions" ? "on" : ""}`} onClick={() => setTab("permissions")}>
-          Quyền truy cập
-        </button>
+      <div className="page-tabs" role="tablist" aria-label="Quản lý nhân sự">
+        {(
+          [
+            ["staff", "Nhân viên", staff.length],
+            ["departments", "Phòng ban", departments.length],
+            ["positions", "Chức vụ", positions.length],
+            ["permissions", "Quyền truy cập", null],
+          ] as const
+        ).map(([id, label, count]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={`page-tab ${tab === id ? "on" : ""}`} onClick={() => setTab(id)}>
+            {label}
+            {count !== null && <span className="page-tab-count">{count}</span>}
+          </button>
+        ))}
       </div>
 
       {tab === "positions" && <PositionsTab positions={positions} catalog={catalog} staff={staff} me={me} onChanged={load} />}

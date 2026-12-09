@@ -911,3 +911,28 @@ label.choice input, label.perm-item input { width: auto; margin: 3px 0 0; flex: 
 label.perm-item input { margin: 0; }
 .staff-filters { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
 .table td .ok, .table td .warn { white-space: nowrap; }
+
+/* Thông tin đơn vị (bấm logo trên menu) */
+button.rail-unit { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background .15s, border-color .15s; }
+button.rail-unit:hover:not(:disabled) { background: rgb(255 255 255 / 9%); border-color: rgb(22 177 181 / 45%); }
+button.rail-unit:disabled { cursor: default; }
+.unit-info { display: grid; gap: 14px; }
+.unit-info-head { display: flex; align-items: center; gap: 14px; }
+.unit-info-head h3 { margin: 0 0 2px; font-size: 18px; color: var(--heading); }
+.unit-info-logo { width: 64px; height: 64px; flex: none; border-radius: 14px; object-fit: contain; background: #fff; border: 1px solid var(--line); }
+.unit-info-logo.badge { display: grid; place-items: center; background: var(--brand); color: #fff; font-weight: 700; font-size: 22px; border: 0; }
+.unit-info-code { font-family: var(--mono); color: var(--text); }
+.unit-info-desc { margin: 0; white-space: pre-line; }
+.unit-info .unit-stats > div { flex: 1; }
+.unit-info .form-actions { margin-top: 2px; }
+
+/* Thanh tab của trang (gạch chân, như menu tab) */
+.page-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 4px 0 18px; overflow-x: auto; scrollbar-width: none; }
+.page-tabs::-webkit-scrollbar { display: none; }
+.page-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px 12px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.page-tab:hover { color: var(--text); }
+.page-tab.on { color: var(--brand); }
+.page-tab.on::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2.5px; border-radius: 2px 2px 0 0; background: var(--brand); }
+.page-tab-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 12px; font-weight: 600; text-align: center; }
+.page-tab.on .page-tab-count { background: var(--brand-soft); color: var(--brand); }
+@media (max-width: 760px) { .page-tabs { margin-left: -4px; margin-right: -4px; } .page-tab { padding: 10px 10px 12px; } }

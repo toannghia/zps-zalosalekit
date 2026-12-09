@@ -9,6 +9,7 @@ import { ZaloAccountsPage } from "./pages/admin/ZaloAccounts.tsx";
 import { StaffPage } from "./pages/admin/Staff.tsx";
 import { KeywordsPage } from "./pages/admin/Keywords.tsx";
 import { CarePage } from "./pages/admin/Care.tsx";
+import { UnitInfoDialog } from "./components/UnitInfoDialog.tsx";
 import { GroupsPage } from "./pages/admin/Groups.tsx";
 import { VouchersPage } from "./pages/Vouchers.tsx";
 import { ContactsPage } from "./pages/Contacts.tsx";
@@ -72,6 +73,7 @@ export function App() {
   const [navOpen, setNavOpen] = useState(() => localStorage.getItem(NAV_KEY) === "1");
   // Mặc định giao diện sáng; tối chỉ khi người dùng chọn
   const [dark, setDark] = useState(() => localStorage.getItem(THEME_KEY) === "dark");
+  const [unitInfo, setUnitInfo] = useState(false);
   useEffect(() => {
     if (dark) document.documentElement.dataset.theme = "dark";
     else delete document.documentElement.dataset.theme;
@@ -123,7 +125,8 @@ export function App() {
 
   const content = (
     <main className="content">
-      {current === "account" && <AccountPage user={user} onUserChange={setUser} onLogout={logout} />}
+      {unitInfo && <UnitInfoDialog canEdit={can(user, "UNIT_MANAGE")} onClose={() => setUnitInfo(false)} />}
+      {current === "account" && <AccountPage user={user} onUserChange={setUser} onLogout={logout} onShowUnit={() => setUnitInfo(true)} />}
       {current === "chat" && <ChatPage user={user} />}
       {current === "accounts" && <ZaloAccountsPage />}
       {current === "staff" && <StaffPage me={user} />}
@@ -217,7 +220,14 @@ export function App() {
           </button>
         </div>
         {unitLabel && (
-          <div className={`rail-unit ${isSystem ? "is-system" : ""}`} data-tip={unitLabel} title={unitLabel}>
+          <button
+            type="button"
+            className={`rail-unit ${isSystem ? "is-system" : ""}`}
+            data-tip={unitLabel}
+            title={isSystem ? unitLabel : `${unitLabel} – xem thông tin đơn vị`}
+            disabled={isSystem}
+            onClick={() => setUnitInfo(true)}
+          >
             {user.unit?.logo ? (
               <img className="rail-unit-logo" src={user.unit.logo} alt="" />
             ) : (
@@ -229,7 +239,7 @@ export function App() {
               <small>{isSystem ? "Vai trò" : "Đơn vị"}</small>
               <b>{unitLabel}</b>
             </span>
-          </div>
+          </button>
         )}
         {nav.filter((n) => !n.hidden && !n.manage).map((n) => (
           <RailLink key={n.id} n={n} active={current === n.id || (n.id === "contacts" && current === "groups")} />

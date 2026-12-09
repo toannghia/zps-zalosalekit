@@ -7,7 +7,17 @@ import { desktopSupported, getNotifyPrefs, playDing, pushEnabled, pushSupported,
 const ROLE_LABEL: Record<User["role"], string> = { superadmin: "Quản trị hệ thống", admin: "Quản trị viên", staff: "Nhân viên" };
 
 /** Tài khoản của tôi: thông tin, sửa hồ sơ, đổi mật khẩu; nút Đăng xuất ở cuối trang. */
-export function AccountPage({ user, onUserChange, onLogout }: { user: User; onUserChange: (u: User) => void; onLogout: () => void }) {
+export function AccountPage({
+  user,
+  onUserChange,
+  onLogout,
+  onShowUnit,
+}: {
+  user: User;
+  onUserChange: (u: User) => void;
+  onLogout: () => void;
+  onShowUnit?: () => void;
+}) {
   const toast = useToast();
   const [p, setP] = useState<MyProfile | null>(null);
   const [f, setF] = useState({ displayName: "", phone: "", email: "" });
@@ -109,7 +119,11 @@ export function AccountPage({ user, onUserChange, onLogout }: { user: User; onUs
           </div>
           {user.unit && (
             <div className="small">
-              Đơn vị: <b>{user.unit.name}</b> <span className="muted">(mã {user.unit.code})</span>
+              Đơn vị:{" "}
+              <button type="button" className="link-btn" onClick={onShowUnit} title="Xem thông tin đơn vị">
+                <b>{user.unit.name}</b>
+              </button>{" "}
+              <span className="muted">(mã {user.unit.code})</span>
             </div>
           )}
           {p && <div className="muted small">Tạo ngày {fmtDate(p.createdAt)}</div>}
