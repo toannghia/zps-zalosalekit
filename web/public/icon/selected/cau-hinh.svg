@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Cấu hình">
+  <defs>
+    <linearGradient id="face" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#1D5B73"/>
+      <stop offset="1" stop-color="#112943"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#64F0E5"/>
+      <stop offset="1" stop-color="#2D8F9F"/>
+    </linearGradient>
+  </defs>
+  <path d="M29.6 3.8Q32 2.45 34.4 3.8L55.5 15.9Q58 17.3 58 20.2v23.6q0 2.9-2.5 4.3L34.4 60.2q-2.4 1.35-4.8 0L8.5 48.1Q6 46.7 6 43.8V20.2q0-2.9 2.5-4.3Z" fill="url(#face)" stroke="url(#rim)" stroke-width="2"/>
+  <path d="M10.5 20.5 32 8l21.5 12.5" fill="none" stroke="#A4FCF0" stroke-width=".9" stroke-linecap="round" opacity=".24"/>
+  <g>
+<polygon points="28.55,20.72 29.44,19.97 29.61,16.89 34.39,16.89 34.56,19.97 35.45,20.72 37.54,21.58 38.70,21.68 40.99,19.62 44.38,23.01 42.32,25.30 42.42,26.46 43.28,28.55 44.03,29.44 47.11,29.61 47.11,34.39 44.03,34.56 43.28,35.45 42.42,37.54 42.32,38.70 44.38,40.99 40.99,44.38 38.70,42.32 37.54,42.42 35.45,43.28 34.56,44.03 34.39,47.11 29.61,47.11 29.44,44.03 28.55,43.28 26.46,42.42 25.30,42.32 23.01,44.38 19.62,40.99 21.68,38.70 21.58,37.54 20.72,35.45 19.97,34.56 16.89,34.39 16.89,29.61 19.97,29.44 20.72,28.55 21.58,26.46 21.68,25.30 19.62,23.01 23.01,19.62 25.30,21.68 26.46,21.58" fill="#F1FCFF" stroke="#F1FCFF" stroke-width="1.15" stroke-linejoin="round"/>
+<circle cx="32" cy="32" r="6.5" fill="#15364F"/>
+<circle cx="32" cy="32" r="5.8" fill="none" stroke="#68E8DA" stroke-width="1.35"/>
+
+  </g>
+</svg>

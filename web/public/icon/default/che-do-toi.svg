@@ -1,19 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Chế độ sáng">
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Chế độ tối">
   <defs>
     <linearGradient id="face" x2="0" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#1D5B73"/>
-      <stop offset="1" stop-color="#112943"/>
+      <stop stop-color="#2D466B"/>
+      <stop offset="1" stop-color="#17243F"/>
     </linearGradient>
     <linearGradient id="rim" x2="0" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#64F0E5"/>
-      <stop offset="1" stop-color="#2D8F9F"/>
+      <stop stop-color="#6888AC"/>
+      <stop offset="1" stop-color="#3C5179"/>
     </linearGradient>
   </defs>
   <path d="M29.6 3.8Q32 2.45 34.4 3.8L55.5 15.9Q58 17.3 58 20.2v23.6q0 2.9-2.5 4.3L34.4 60.2q-2.4 1.35-4.8 0L8.5 48.1Q6 46.7 6 43.8V20.2q0-2.9 2.5-4.3Z" fill="url(#face)" stroke="url(#rim)" stroke-width="2"/>
-  <path d="M10.5 20.5 32 8l21.5 12.5" fill="none" stroke="#A4FCF0" stroke-width=".9" stroke-linecap="round" opacity=".24"/>
+  <path d="M10.5 20.5 32 8l21.5 12.5" fill="none" stroke="#B1C8EB" stroke-width=".9" stroke-linecap="round" opacity=".24"/>
   <g>
-<circle cx="32" cy="32" r="7.1" fill="#F1FCFF"/>
-<path fill="none" stroke="#F1FCFF" stroke-width="2.65" stroke-linecap="round" d="M32 17.7v4.1m0 20.4v4.1M17.7 32h4.1m20.4 0h4.1"/>
-<path fill="none" stroke="#68E8DA" stroke-width="2.65" stroke-linecap="round" d="m21.9 21.9 2.9 2.9m14.4 14.4 2.9 2.9m-20.2 0 2.9-2.9m14.4-14.4 2.9-2.9"/>
+<path fill="#E2EEFF" d="M31.4 18a14.2 14.2 0 1 0 14.4 19.6.85.85 0 0 0-1.23-1.03 10.2 10.2 0 0 1-13.4-15.1c.48-.63.98-1.1 1.53-1.55A1.1 1.1 0 0 0 31.4 18Z"/>
+<path fill="#92B8E6" d="M42 18.7c.57 3.15 1.18 3.76 4.35 4.35-3.17.6-3.78 1.2-4.35 4.36-.6-3.16-1.2-3.76-4.37-4.36 3.17-.59 3.77-1.2 4.37-4.35Z"/>
   </g>
 </svg>

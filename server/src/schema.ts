@@ -634,4 +634,13 @@ export const MIGRATIONS: string[] = [
 
   ${tenantDdl(PUSH_CHILDREN, [])}
   `,
+  // 5: thông tin liên hệ của đơn vị (quản trị viên đơn vị tự cập nhật).
+  `
+  ALTER TABLE units ADD COLUMN phone TEXT;
+  ALTER TABLE units ADD COLUMN email TEXT;
+  ALTER TABLE units ADD COLUMN address TEXT;
+  ALTER TABLE units ADD COLUMN website TEXT;
+  ALTER TABLE units ADD COLUMN description TEXT;
+  ALTER TABLE units ADD COLUMN updated_at BIGINT;
+  `,
 ];

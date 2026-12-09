@@ -28,6 +28,7 @@
    - 4.9 [Giới thiệu bạn bè và kết nối máy bán hàng (POS)](#49-giới-thiệu-bạn-bè-và-kết-nối-máy-bán-hàng-pos)
    - 4.10 [Quản lý mã ưu đãi](#410-quản-lý-mã-ưu-đãi)
    - 4.11 [Quản lý nhóm Zalo](#411-quản-lý-nhóm-zalo)
+   - 4.12 [Thông tin đơn vị](#412-thông-tin-đơn-vị)
 5. [Dành cho nhân viên](#5-dành-cho-nhân-viên)
    - 5.1 [Màn hình tin nhắn](#51-màn-hình-tin-nhắn)
    - 5.2 [Trả lời khách](#52-trả-lời-khách)
@@ -162,6 +163,8 @@ Bấm **ảnh đại diện** ở góc dưới thanh bên trái. Trang **Tài kh
 - Nút **Đăng xuất** ở cuối trang.
 
 ## 4. Dành cho quản trị viên
+
+Các chức năng quản trị nằm trong nhóm **⚙ Quản lý** trên menu (bấm để xổ ra / thu lại; khi menu thu gọn, bấm biểu tượng để hiện danh sách). Trên điện thoại là tab **Quản lý** ở thanh dưới.
 
 ### 4.1 Liên kết số Zalo
 
@@ -435,6 +438,12 @@ Vào **📇 Danh bạ**, bấm **Quản lý nhóm & gửi hàng loạt** (góc t
 > Phần lớn thao tác quản lý (thêm/xoá người, duyệt, cài đặt) cần số Zalo của shop là **trưởng hoặc phó nhóm**.
 
 ---
+
+### 4.12 Thông tin đơn vị
+
+Vào **Quản lý → Thông tin đơn vị** để cập nhật **tên đơn vị**, số điện thoại, email, địa chỉ, website/fanpage và giới thiệu ngắn, rồi bấm **Lưu thông tin**. Tên mới hiện ngay trên menu của mọi người trong đơn vị.
+
+Trang này cũng có **mã đơn vị** và nút **Chép link đăng nhập**: gửi link cho nhân viên, trang đăng nhập điền sẵn mã đơn vị. Mã đơn vị chỉ ZPS đổi được (liên hệ ZPS). Chỉ quản trị viên xem và sửa được trang này.
 
 ## 5. Dành cho nhân viên
 

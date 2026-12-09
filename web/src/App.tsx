@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMobile } from "./mobile.ts";
 import { NavIcon, type NavIconName } from "./components/icons.tsx";
 import { api, setToken, setUnauthorizedHandler, getToken, unreadStore, type User } from "./api.ts";
@@ -15,23 +15,26 @@ import { ContactsPage } from "./pages/Contacts.tsx";
 import { AccountPage } from "./pages/Account.tsx";
 import { SlaPage } from "./pages/admin/Sla.tsx";
 import { UnitsPage } from "./pages/admin/Units.tsx";
+import { UnitSettingsPage } from "./pages/admin/UnitSettings.tsx";
 import { AlertBell } from "./components/AlertBell.tsx";
 import { Notifier, stopPushForLogout } from "./components/Notifier.tsx";
 
-type Page = "account" | "more" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units";
+type Page = "account" | "more" | "unit" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units";
 
 /** Menu của người dùng thuộc một đơn vị. Quản trị hệ thống chỉ có trang Đơn vị (SYSTEM_NAV). */
 /** hidden: mở được qua đường dẫn nhưng không hiện ở menu (VD Nhóm Zalo mở từ Danh bạ). */
-const NAV: { id: Page; icon: NavIconName; label: string; admin?: boolean; hidden?: boolean }[] = [
+/** manage: nằm trong nhóm "Quản lý" (menu web) / tab "Quản lý" (điện thoại). */
+const NAV: { id: Page; icon: NavIconName; label: string; admin?: boolean; hidden?: boolean; manage?: boolean }[] = [
   { id: "chat", icon: "chat", label: "Tin nhắn" },
   { id: "contacts", icon: "contacts", label: "Danh bạ" },
   { id: "vouchers", icon: "vouchers", label: "Mã ưu đãi" },
-  { id: "accounts", icon: "accounts", label: "Số Zalo", admin: true },
-  { id: "staff", icon: "staff", label: "Nhân viên & phân quyền", admin: true },
-  { id: "keywords", icon: "keywords", label: "Từ khoá cấm", admin: true },
-  { id: "care", icon: "care", label: "Chăm sóc tự động", admin: true },
+  { id: "unit", icon: "units", label: "Thông tin đơn vị", admin: true, manage: true },
+  { id: "accounts", icon: "accounts", label: "Số Zalo", admin: true, manage: true },
+  { id: "staff", icon: "staff", label: "Nhân viên & phân quyền", admin: true, manage: true },
+  { id: "keywords", icon: "keywords", label: "Từ khoá cấm", admin: true, manage: true },
+  { id: "care", icon: "care", label: "Chăm sóc tự động", admin: true, manage: true },
   { id: "groups", icon: "groups", label: "Nhóm Zalo", admin: true, hidden: true },
-  { id: "sla", icon: "sla", label: "Phản hồi khách", admin: true },
+  { id: "sla", icon: "sla", label: "Phản hồi khách", admin: true, manage: true },
 ];
 const SYSTEM_NAV: typeof NAV = [{ id: "units", icon: "units", label: "Đơn vị" }];
 
@@ -115,6 +118,7 @@ export function App() {
     location.hash = "";
   };
   const unitLabel = isSystem ? "Quản trị hệ thống" : (user.unit?.name ?? "");
+  const manageItems = nav.filter((n) => n.manage && !n.hidden);
 
   const content = (
     <main className="content">
@@ -129,7 +133,8 @@ export function App() {
       {current === "vouchers" && <VouchersPage user={user} />}
       {current === "sla" && <SlaPage />}
       {current === "units" && <UnitsPage />}
-      {current === "more" && <MorePage items={nav.filter((n) => !n.hidden && !MOBILE_TABS.includes(n.id))} />}
+      {current === "more" && <MorePage items={manageItems} />}
+      {current === "unit" && <UnitSettingsPage onUnitChange={(unit) => setUser((u) => (u ? { ...u, unit } : u))} />}
     </main>
   );
 
@@ -143,7 +148,7 @@ export function App() {
           { id: "chat", icon: "chat", label: "Tin nhắn" },
           { id: "contacts", icon: "contacts", label: "Danh bạ" },
           { id: "vouchers", icon: "vouchers", label: "Ưu đãi" },
-          ...(isAdmin ? [{ id: "more" as Page, icon: "more" as NavIconName, label: "Quản lý" }] : []),
+          ...(isAdmin ? [{ id: "more" as Page, icon: "settings" as NavIconName, label: "Quản lý" }] : []),
           { id: "account", icon: "user", label: "Cá nhân" },
         ];
     // Trang quản lý mở từ tab "Quản lý" (Số Zalo, Nhân viên...): tab "Quản lý" sáng, đầu trang có nút quay lại.
@@ -221,19 +226,10 @@ export function App() {
             </span>
           </div>
         )}
-        {nav.filter((n) => !n.hidden).map((n) => (
-          <a
-            key={n.id}
-            href={`#/${n.id}`}
-            className={`rail-btn ${current === n.id || (n.id === "contacts" && current === "groups") ? "active" : ""}`}
-            data-tip={n.label}
-            aria-label={n.label}
-            aria-current={current === n.id ? "page" : undefined}
-          >
-            <NavIcon name={n.icon} />
-            <span className="rail-label">{n.label}</span>
-          </a>
+        {nav.filter((n) => !n.hidden && !n.manage).map((n) => (
+          <RailLink key={n.id} n={n} active={current === n.id || (n.id === "contacts" && current === "groups")} />
         ))}
+        {manageItems.length > 0 && <ManageGroup items={manageItems} current={current} expanded={navOpen} />}
         <div className="rail-spacer" />
         {!isSystem && <AlertBell />}
         <button className={`rail-btn ${dark ? "on" : ""}`} data-tip={dark ? "Giao diện sáng" : "Giao diện tối"} aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={() => setDark((d) => !d)}>
@@ -261,9 +257,6 @@ export function App() {
   );
 }
 
-/** Các tab dưới cùng của bản điện thoại; trang còn lại nằm trong tab "Quản lý". */
-const MOBILE_TABS: Page[] = ["chat", "contacts", "vouchers", "account", "units"];
-
 /** Tab "Quản lý" (bản điện thoại): danh sách chức năng quản trị như mục "Thêm" của Zalo. */
 function MorePage({ items }: { items: typeof NAV }) {
   return (
@@ -281,6 +274,86 @@ function MorePage({ items }: { items: typeof NAV }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+type NavItem = (typeof NAV)[number];
+
+function RailLink({ n, active }: { n: NavItem; active: boolean }) {
+  return (
+    <a href={`#/${n.id}`} className={`rail-btn ${active ? "active" : ""}`} data-tip={n.label} aria-label={n.label} aria-current={active ? "page" : undefined}>
+      <NavIcon name={n.icon} />
+      <span className="rail-label">{n.label}</span>
+    </a>
+  );
+}
+
+const MANAGE_KEY = "zps.nav-manage";
+
+/**
+ * Nhóm "Quản lý" trên menu web (giống tab "Quản lý" của bản điện thoại).
+ * Menu mở rộng: bấm để xổ / thu danh sách con (nhớ lựa chọn). Menu thu gọn: bấm để hiện bảng chọn nổi bên cạnh.
+ */
+function ManageGroup({ items, current, expanded }: { items: NavItem[]; current: Page; expanded: boolean }) {
+  const inGroup = items.some((n) => n.id === current);
+  const [open, setOpen] = useState(() => localStorage.getItem(MANAGE_KEY) !== "0");
+  const [fly, setFly] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!fly) return;
+    const close = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setFly(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setFly(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [fly]);
+  useEffect(() => setFly(false), [current, expanded]);
+  const showList = expanded && (open || inGroup);
+  return (
+    <div className={`rail-group ${showList ? "open" : ""}`} ref={box}>
+      <button
+        type="button"
+        className={`rail-btn rail-group-head ${inGroup && !showList ? "active" : ""} ${fly ? "on" : ""}`}
+        data-tip={expanded || fly ? undefined : "Quản lý"}
+        aria-expanded={expanded ? showList : fly}
+        aria-label="Quản lý"
+        onClick={() => {
+          if (!expanded) return setFly((f) => !f);
+          const next = !showList;
+          setOpen(next);
+          localStorage.setItem(MANAGE_KEY, next ? "1" : "0");
+        }}
+      >
+        <NavIcon name="settings" />
+        <span className="rail-label">Quản lý</span>
+        <svg className="rail-label rail-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {showList && (
+        <div className="rail-group-items">
+          {items.map((n) => (
+            <RailLink key={n.id} n={n} active={current === n.id} />
+          ))}
+        </div>
+      )}
+      {!expanded && fly && (
+        <div className="rail-flyout" role="menu" aria-label="Quản lý">
+          <div className="rail-flyout-title">Quản lý</div>
+          {items.map((n) => (
+            <a key={n.id} role="menuitem" href={`#/${n.id}`} className={`rail-flyout-item ${current === n.id ? "active" : ""}`}>
+              <NavIcon name={n.icon} />
+              <span>{n.label}</span>
+            </a>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -18,7 +18,8 @@ const NAV_IMAGES: Partial<Record<NavIconName, string>> = {
   sla: "phan-hoi-khach",
   bell: "thong-bao",
   moon: "che-do-toi",
-  sun: "che-do-toi",
+  sun: "che-do-sang",
+  settings: "cau-hinh",
 };
 
 export function NavIcon({ name }: { name: NavIconName }) {

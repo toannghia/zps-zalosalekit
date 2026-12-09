@@ -26,6 +26,7 @@ import { SlaService } from "./sla/service.ts";
 import { slaRoutes } from "./routes/sla.ts";
 import { unitRoutes } from "./routes/units.ts";
 import { pushRoutes } from "./routes/push.ts";
+import { unitSettingsRoutes } from "./routes/unitSettings.ts";
 import { PushService } from "./push.ts";
 
 declare module "fastify" {
@@ -118,6 +119,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       await groupRoutes(api, { ...deps, groups });
       await slaRoutes(api, { ...deps, sla });
       await unitRoutes(api, deps);
+      await unitSettingsRoutes(api, deps);
       await pushRoutes(api, { ...deps, push });
       api.get("/health", async () => ({ ok: true, driver: deps.manager.driverName }));
 
