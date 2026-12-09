@@ -18,6 +18,7 @@ export type AppPermission =
   | "VOUCHER_MANAGE"
   | "PROMOTION_MANAGE"
   | "CARE_MANAGE"
+  | "AI_MANAGE"
   | "INTEGRATION_MANAGE"
   | "ZALO_ACCOUNT_MANAGE"
   | "GROUP_MANAGE"
@@ -80,6 +81,8 @@ export type Conversation = {
   /** Khách đang chờ trả lời từ lúc này (NULL = không chờ). */
   waitingSince: number | null;
   assignees: Assignee[];
+  /** Ai đang giữ hội thoại: trợ lý AI (mode "on") hay nhân viên; lý do AI trả quyền lần gần nhất. */
+  ai: { mode: "off" | "on"; changedAt: number | null; handoffReason: string | null };
   perms: { canSend: boolean; canAssign: boolean; canSeePhone: boolean; canManageGroup: boolean; isAssignee: boolean };
   /** Thẻ phân loại (mã trong server/src/convLabels.ts), dùng chung cả đội. */
   label: string | null;
@@ -100,11 +103,16 @@ export type Message = {
   via: "app" | "native";
   /** Tin do chăm sóc tự động gửi */
   auto: boolean;
+  /** Tin do trợ lý AI trả lời khách */
+  ai?: boolean;
   msgType: string;
   text: string | null;
   attachment: { title?: string; description?: string; href?: string; thumb?: string } | null;
   ts: number;
 };
+
+/** Trạng thái trợ lý AI của đơn vị (hiện nút "AI trả lời" trong khung chat khi đã bật). */
+export type AiStatus = { enabled: boolean; ready: boolean; botName: string };
 
 export type AccountAccess = { canViewUnassigned: boolean; canSend: boolean; canSeePhone: boolean; canAssign: boolean; canManageGroups: boolean; canRedeemVouchers: boolean };
 

@@ -26,6 +26,7 @@ Sửa `.env`:
 | `PG_PORT` | Cổng PostgreSQL mở trên `127.0.0.1` của VPS, mặc định `54320`. App không dùng cổng này (nối qua mạng nội bộ Docker). Nếu `docker compose up` báo `port is already allocated` thì đổi sang cổng trống khác |
 | `ZALO_DRIVER` | `zca` (Zalo thật) |
 | `DOMAIN` | Tên miền đã trỏ về VPS (chỉ cần khi dùng Caddy) |
+| `AI_ALLOW_PRIVATE_URL` | Để `0`. Đặt `1` nếu muốn đơn vị dùng máy chủ AI riêng ở mạng nội bộ (VD Ollama cùng máy). Khoá API của hãng AI do từng đơn vị nhập trong trang **Trợ lý AI**, không đặt trong `.env` |
 
 `HOST`, `PORT` và `DATABASE_URL` của container app được `docker-compose.yml` đặt sẵn (nối tới container `postgres`), không cần sửa. Biến `DATABASE_URL` trong `.env` chỉ dùng khi chạy lệnh ngoài Docker (VD `pnpm start` trên máy).
 

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { api, subscribeRealtime, activeChat, unreadStore, fmtDateTime, fmtTime, type Assignee, type ContactHit, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
+import { api, subscribeRealtime, activeChat, unreadStore, fmtDateTime, fmtTime, type AiStatus, type Assignee, type ContactHit, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
 import { zaloEmoji } from "../../../server/src/zalo/emoticons.ts";
 import { Avatar, errText, STATUS_LABEL, StatusDot, useToast } from "../components/ui.tsx";
 import { CarePanel } from "./CarePanel.tsx";
@@ -52,6 +52,12 @@ export function ChatPage({ user }: { user: User }) {
   hiddenRef.current = hidden;
   const [labelFilter, setLabelFilter] = useState("");
   const [menu, setMenu] = useState<ConvMenuState | null>(null);
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
+  useEffect(() => {
+    api<AiStatus>("GET", "/ai/status")
+      .then(setAiStatus)
+      .catch(() => setAiStatus(null));
+  }, [reloadKey]);
   const selectedRef = useRef<number | null>(null);
   selectedRef.current = selectedId;
 
@@ -163,6 +169,8 @@ export function ChatPage({ user }: { user: User }) {
         }
       },
       "conversation:updated": upsert,
+      // Trợ lý AI tự trả quyền (khách mặc cả, khiếu nại, xin gặp người, AI không chắc…)
+      "ai:handoff": ({ reason }: { conversationId: number; reason: string | null }) => toast(`🤖 AI đã chuyển một khách cho nhân viên${reason ? `: ${reason}` : ""}`),
       "conversation:removed": ({ id }: { id: number }) => {
         setConvs((list) => list.filter((x) => x.id !== id));
         if (selectedRef.current === id) {
@@ -488,6 +496,7 @@ export function ChatPage({ user }: { user: User }) {
           account={accounts.find((a) => a.id === selected.zaloAccountId)}
           pinned={pins.has(selected.id)}
           onTogglePin={() => togglePin(selected.id)}
+          aiStatus={aiStatus}
           onBack={closeConv}
           onSent={(m) => setMessages((ms) => (ms.some((x) => x.id === m.id) ? ms : [...ms, m]))}
           onConvChange={(c) =>
@@ -516,9 +525,11 @@ function ConversationPane({
   onConvChange,
   pinned,
   onTogglePin,
+  aiStatus,
   onBack,
 }: {
   onBack: () => void;
+  aiStatus: AiStatus | null;
   conv: Conversation;
   messages: Message[];
   user: User;
@@ -684,6 +695,21 @@ function ConversationPane({
     }
   };
 
+  const [aiBusy, setAiBusy] = useState(false);
+  const setAiMode = async (mode: "on" | "off") => {
+    setAiBusy(true);
+    try {
+      onConvChange(await api<Conversation>("PUT", `/conversations/${conv.id}/ai`, { mode }));
+      toast(mode === "on" ? `Đã giao cho ${aiStatus?.botName || "trợ lý AI"} trả lời khách` : "Đã lấy lại quyền trả lời từ AI");
+    } catch (e) {
+      toast(errText(e), "err");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+  const aiHolds = conv.ai.mode === "on";
+  const showAi = conv.threadType === "user" && (aiHolds || !!aiStatus?.enabled);
+
   const setAssignee = async (userId: number, on: boolean) => {
     try {
       const r = await api<Conversation | { id: number; removed: true }>(on ? "PUT" : "DELETE", `/conversations/${conv.id}/assignees/${userId}`);
@@ -777,7 +803,8 @@ function ConversationPane({
                       {last && (
                         <div className="bubble-time">
                           {m.direction === "out" && m.auto && <span>🤖 Tự động</span>}
-                          {m.direction === "out" && !m.auto && m.sentBy?.name && <span>{m.sentBy.name}</span>}
+                          {m.direction === "out" && m.ai && <span className="ai-badge">✨ AI · {m.sentBy?.name ?? "Trợ lý"}</span>}
+                          {m.direction === "out" && !m.auto && !m.ai && m.sentBy?.name && <span>{m.sentBy.name}</span>}
                           <span>{new Date(m.ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>
                         </div>
                       )}
@@ -794,7 +821,32 @@ function ConversationPane({
           })}
         </div>
 
+        {showAi && !aiHolds && conv.ai.handoffReason && (
+          <div className="ai-handoff-note small">
+            🤖 AI đã chuyển khách cho nhân viên: <b>{conv.ai.handoffReason}</b>
+            {conv.ai.changedAt && <span className="muted"> · {fmtDateTime(conv.ai.changedAt)}</span>}
+          </div>
+        )}
         <div className="assign-bar">
+          {showAi && (
+            <div className={`ai-holder ${aiHolds ? "on" : ""}`} title={aiHolds ? "Trợ lý AI đang tự trả lời khách này" : "Nhân viên phụ trách đang trả lời khách này"}>
+              <span className="ai-holder-label">{aiHolds ? `🤖 ${aiStatus?.botName || "AI"} đang trả lời` : "👤 Nhân viên đang giữ"}</span>
+              {conv.perms.canSend && (
+                <label className="switch" title={aiHolds ? "Tắt: nhân viên phụ trách lấy lại quyền trả lời" : "Bật: giao cho trợ lý AI tự trả lời"}>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="AI trả lời"
+                    checked={aiHolds}
+                    disabled={aiBusy || (!aiHolds && !aiStatus?.ready)}
+                    onChange={(e) => void setAiMode(e.target.checked ? "on" : "off")}
+                  />
+                  <span className="switch-track" />
+                  <span className="small">AI trả lời</span>
+                </label>
+              )}
+            </div>
+          )}
           <span className="muted small">Phụ trách:</span>
           {conv.assignees.length === 0 && <span className="tag tag-none">Chưa có ai</span>}
           {conv.assignees.map((a) => (
@@ -911,9 +963,9 @@ function ConversationPane({
 }
 
 /** Người gửi của một tin (để gom cụm): khách, nhân viên, kịch bản tự động hoặc app Zalo trên điện thoại. */
-const authorKey = (m: Message) => (m.direction === "in" ? `in:${m.senderName ?? ""}` : m.auto ? "auto" : m.sentBy ? `u${m.sentBy.id || m.sentBy.name}` : "native");
+const authorKey = (m: Message) => (m.direction === "in" ? `in:${m.senderName ?? ""}` : m.auto ? "auto" : m.ai ? "ai" : m.sentBy ? `u${m.sentBy.id || m.sentBy.name}` : "native");
 const sameBlock = (a: Message, b: Message) => a.direction === b.direction && authorKey(a) === authorKey(b) && b.ts - a.ts < 5 * 60_000;
-const senderLabel = (m: Message) => (m.auto ? "Tự động" : m.sentBy ? `Nhân viên ${m.sentBy.name ?? ""}` : "Gửi từ app Zalo trên điện thoại");
+const senderLabel = (m: Message) => (m.auto ? "Tự động" : m.ai ? `Trợ lý AI ${m.sentBy?.name ?? ""}` : m.sentBy ? `Nhân viên ${m.sentBy.name ?? ""}` : "Gửi từ app Zalo trên điện thoại");
 function dayLabel(ts: number) {
   const d = new Date(ts).toDateString();
   if (d === new Date().toDateString()) return "Hôm nay";

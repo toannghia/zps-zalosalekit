@@ -11,6 +11,7 @@ import { GroupService } from "./groups/service.ts";
 import { SlaService } from "./sla/service.ts";
 import { createMockDriver } from "./zalo/mockDriver.ts";
 import { incomingPushNotifier, PushService } from "./push.ts";
+import { AiResponder } from "./ai/responder.ts";
 import type { ZaloDriver } from "./zalo/types.ts";
 
 const db = await openDb(config.databaseUrl);
@@ -35,6 +36,7 @@ const referral = new ReferralService(db, care);
 const groups = new GroupService(db, manager);
 const sla = new SlaService(db, manager);
 const push = new PushService(db, box);
+const ai = new AiResponder(db, manager, box);
 
 manager.setIncomingNotifier(
   incomingPushNotifier(push, async (userId) => ((await io?.in(room(userId)).fetchSockets()) ?? []).some((s) => s.data.active === true)),
@@ -48,6 +50,7 @@ const app = await buildApp({
   groups,
   sla,
   push,
+  ai,
   tokens,
   tokenTtlHours: config.tokenTtlHours,
   revokeRealtime: (userId) => io?.in(room(userId)).disconnectSockets(true),
@@ -96,6 +99,7 @@ const shutdown = async () => {
   care.stop();
   groups.stop();
   sla.stop();
+  ai.stop();
   await manager.shutdown();
   await app.close();
   await db.close();
