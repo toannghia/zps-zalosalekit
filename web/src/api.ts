@@ -2,7 +2,33 @@ import { io, type Socket } from "socket.io-client";
 
 export type Role = "superadmin" | "admin" | "staff";
 export type UnitRef = { id: number; name: string; code: string; /** Logo đơn vị (data URL ảnh nhỏ) */ logo?: string | null };
-export type User = { id: number; username: string; displayName: string; role: Role; /** null = Quản trị hệ thống */ unit: UnitRef | null };
+export type User = {
+  id: number;
+  username: string;
+  displayName: string;
+  role: Role;
+  /** null = Quản trị hệ thống */
+  unit: UnitRef | null;
+  /** Quyền chức năng theo chức vụ (quản trị viên: tất cả) */
+  permissions?: string[];
+};
+
+/** Mã quyền chức năng (khớp server/src/appPermissions.ts). */
+export type AppPermission =
+  | "VOUCHER_MANAGE"
+  | "PROMOTION_MANAGE"
+  | "CARE_MANAGE"
+  | "INTEGRATION_MANAGE"
+  | "ZALO_ACCOUNT_MANAGE"
+  | "GROUP_MANAGE"
+  | "KEYWORD_MANAGE"
+  | "SLA_MANAGE"
+  | "STAFF_MANAGE"
+  | "UNIT_MANAGE";
+
+/** Người dùng có quyền chức năng này không (quản trị viên luôn có). */
+export const can = (u: Pick<User, "role" | "permissions"> | null | undefined, code: AppPermission) =>
+  !!u && (u.role === "admin" || !!u.permissions?.includes(code));
 
 export type MyProfile = {
   username: string;
@@ -110,6 +136,9 @@ export type Staff = {
   directAccess: (AccountAccess & { zaloAccountId: number })[];
   departments: { id: number; name: string }[];
   assignedCount: number;
+  /** Chức vụ (nhãn quản lý nhân sự, không cấp quyền) */
+  position: { id: number; name: string } | null;
+  lastLoginAt: number | null;
 };
 
 export type ContactAccount = {

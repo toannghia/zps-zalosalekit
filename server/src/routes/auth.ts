@@ -1,7 +1,9 @@
+import { ALL_PERMISSIONS, cleanPermissions } from "../appPermissions.ts";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app.ts";
 import { hashPassword, verifyPassword } from "../crypto.ts";
-import { runAsSystem } from "../db.ts";
+import { now, runAsSystem } from "../db.ts";
+import { recordLoginEvent } from "../loginEvents.ts";
 import { HttpError, body, session, str } from "../http.ts";
 import { contactFields } from "./staff.ts";
 import type { Role } from "../permissions.ts";
@@ -46,8 +48,8 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps) {
 
     const candidates = await runAsSystem(async () => {
       const cols = `u.id, u.unit_id, u.username, u.display_name, u.role, u.active, u.password_hash, u.token_version,
-                    n.active AS unit_active, n.name AS unit_name, n.code AS unit_code, n.logo AS unit_logo`;
-      const from = "FROM users u LEFT JOIN units n ON n.id = u.unit_id";
+                    n.active AS unit_active, n.name AS unit_name, n.code AS unit_code, n.logo AS unit_logo, p.permissions AS position_perms`;
+      const from = "FROM users u LEFT JOIN units n ON n.id = u.unit_id LEFT JOIN positions p ON p.id = u.position_id";
       if (unitCode) {
         return (await db.prepare(`SELECT ${cols} ${from} WHERE lower(n.code) = ? AND lower(u.username) = lower(?)`).all(unitCode, username)) as LoginRow[];
       }
@@ -59,12 +61,20 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps) {
     }
     const u = matches[0];
     if (!u) {
+      // Ghi "đăng nhập sai" vào lịch sử của tài khoản trùng tên (chỉ tài khoản thuộc đơn vị).
+      for (const c of candidates.slice(0, 3)) if (c.unit_id !== null) await runAsSystem(() => recordLoginEvent(db, c.id, "login_failed", { req }));
       recordFail(key);
       throw new HttpError(401, unitCode ? "Sai mã đơn vị, tên đăng nhập hoặc mật khẩu" : "Sai tên đăng nhập hoặc mật khẩu");
     }
     if (!u.active) throw new HttpError(403, "Tài khoản đã bị khoá");
     if (u.unit_id !== null && u.unit_active !== 1) throw new HttpError(403, "Đơn vị của bạn đang bị khoá, liên hệ quản trị hệ thống");
     fails.delete(key);
+    if (u.unit_id !== null) {
+      await runAsSystem(async () => {
+        await db.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").run(now(), u.id);
+        await recordLoginEvent(db, u.id, "login", { req });
+      });
+    }
     const token = tokens.issue({ uid: u.id, ver: u.token_version, exp: Date.now() + deps.tokenTtlHours * 3600_000 });
     return { token, user: userView(u) };
   });
@@ -79,6 +89,8 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps) {
       displayName: u.displayName,
       role: u.role,
       unit: u.unitId === null ? null : { id: u.unitId, name: u.unitName, code: u.unitCode, logo },
+      /** Quyền chức năng (theo chức vụ; quản trị viên: tất cả) */
+      permissions: u.role === "superadmin" ? [] : u.perms,
     };
   });
 
@@ -92,6 +104,7 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps) {
     const r = (await db
       .prepare("UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ? RETURNING token_version")
       .get(hashPassword(next), u.id)) as { token_version: number };
+    if (u.unitId !== null) await recordLoginEvent(db, u.id, "password_changed", { req, actorId: u.id });
     // Các phiên khác bị đăng xuất; phiên đang dùng nhận token mới để không phải đăng nhập lại.
     deps.revokeRealtime(u.id);
     return { ok: true, token: tokens.issue({ uid: u.id, ver: r.token_version, exp: Date.now() + deps.tokenTtlHours * 3600_000 }) };
@@ -167,6 +180,7 @@ type LoginRow = {
   unit_name: string | null;
   unit_code: string | null;
   unit_logo: string | null;
+  position_perms: string[] | null;
 };
 
 const userView = (u: LoginRow) => ({
@@ -175,4 +189,5 @@ const userView = (u: LoginRow) => ({
   displayName: u.display_name,
   role: u.role,
   unit: u.unit_id === null ? null : { id: u.unit_id, name: u.unit_name, code: u.unit_code, logo: u.unit_logo },
+  permissions: u.role === "admin" ? ALL_PERMISSIONS : u.role === "superadmin" ? [] : cleanPermissions(u.position_perms),
 });

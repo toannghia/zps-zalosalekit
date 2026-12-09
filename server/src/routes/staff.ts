@@ -3,8 +3,10 @@ import type { AppDeps } from "../app.ts";
 import { hashPassword } from "../crypto.ts";
 import { now, tx } from "../db.ts";
 import { accessValues, accessView, syncAccess, type AccessRowDb } from "../access.ts";
-import { bad, body, bool, intParam, notFound, requireAdmin, str } from "../http.ts";
+import { bad, body, bool, forbidden, intParam, notFound, requirePerm, str, type AuthedUser } from "../http.ts";
+import { cleanPermissions } from "../appPermissions.ts";
 import { parseAccessList } from "./departments.ts";
+import { recordLoginEvent } from "../loginEvents.ts";
 
 type UserRow = {
   id: number;
@@ -16,7 +18,11 @@ type UserRow = {
   phone: string | null;
   email: string | null;
   note: string | null;
+  position_id: number | null;
+  last_login_at: number | null;
 };
+
+const USER_COLS = "id, username, display_name, role, active, created_at, phone, email, note, position_id, last_login_at";
 
 /** Trường thông tin liên hệ (tuỳ chọn): chuỗi rỗng = xoá. */
 export function contactFields(b: Record<string, unknown>) {
@@ -56,6 +62,10 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     phone: u.phone,
     email: u.email,
     note: u.note,
+    position: u.position_id
+      ? (((await db.prepare("SELECT id, name FROM positions WHERE id = ?").get(u.position_id)) as { id: number; name: string } | undefined) ?? null)
+      : null,
+    lastLoginAt: u.last_login_at,
     /** Quyền có hiệu lực (riêng + phòng ban). */
     access: await listAccess("staff_zalo_access", u.id),
     /** Quyền cấp riêng cho người này. */
@@ -70,16 +80,42 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
 
   // Mọi truy vấn lọc theo đơn vị của admin đang thao tác (ngoài RLS).
   const getUser = async (unitId: number, id: number) => {
-    const u = (await db.prepare("SELECT id, username, display_name, role, active, created_at, phone, email, note FROM users WHERE id = ? AND unit_id = ?").get(id, unitId)) as
+    const u = (await db.prepare(`SELECT ${USER_COLS} FROM users WHERE id = ? AND unit_id = ?`).get(id, unitId)) as
       | UserRow
       | undefined;
     if (!u) throw notFound("Không tìm thấy nhân viên");
     return u;
   };
 
+  /**
+   * Chốt chặn cho người quản lý nhân viên KHÔNG phải quản trị viên (có quyền STAFF_MANAGE qua chức vụ):
+   * không thao tác lên tài khoản quản trị viên, không tự đổi chức vụ / phòng ban / quyền của chính mình,
+   * chỉ gán được chức vụ có quyền nằm trong quyền mình đang có. Quản trị viên không bị giới hạn.
+   */
+  const guardTarget = (actor: AuthedUser, target: { id: number; role: string }, opts: { notSelf?: boolean } = {}) => {
+    if (actor.role === "admin") return;
+    if (target.role === "admin") throw forbidden("Chỉ quản trị viên mới thao tác được với tài khoản quản trị viên");
+    if (opts.notSelf && target.id === actor.id) throw forbidden("Bạn không thể tự thay đổi quyền, chức vụ hoặc phòng ban của chính mình");
+  };
+  const guardPosition = async (actor: AuthedUser, positionId: number | null | undefined) => {
+    if (actor.role === "admin" || !positionId) return;
+    const row = (await db.prepare("SELECT permissions FROM positions WHERE id = ?").get(positionId)) as { permissions: string[] } | undefined;
+    const extra = cleanPermissions(row?.permissions).filter((p) => !actor.perms.includes(p));
+    if (extra.length) throw forbidden("Chức vụ này có quyền mà bạn không có, chỉ quản trị viên mới gán được");
+  };
+
+  /** positionId trong body: số = gán, null/"" = bỏ chức vụ, không có = giữ nguyên. */
+  const positionInput = async (unitId: number, b: Record<string, unknown>): Promise<number | null | undefined> => {
+    if (b.positionId === undefined) return undefined;
+    if (b.positionId === null || b.positionId === "") return null;
+    const pid = intParam(b.positionId, "positionId");
+    if (!(await db.prepare("SELECT 1 FROM positions WHERE id = ? AND unit_id = ?").get(pid, unitId))) throw bad("Không có chức vụ này");
+    return pid;
+  };
+
   /** Danh sách người dùng rút gọn (cho admin chọn người nhận bàn giao). */
   app.get("/users", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     return ((await db.prepare("SELECT id, display_name, role, active FROM users WHERE unit_id = ? ORDER BY display_name").all(admin.unitId)) as {
       id: number;
       display_name: string;
@@ -89,15 +125,15 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
   });
 
   app.get("/staff", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const rows = (await db
-      .prepare("SELECT id, username, display_name, role, active, created_at, phone, email, note FROM users WHERE unit_id = ? ORDER BY role, display_name")
+      .prepare(`SELECT ${USER_COLS} FROM users WHERE unit_id = ? ORDER BY role, display_name`)
       .all(admin.unitId)) as Parameters<typeof staffView>[0][];
     return Promise.all(rows.map(staffView));
   });
 
   app.post("/staff", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const b = body(req);
     const username = str(b, "username", { min: 3, max: 64 });
     checkUsername(username);
@@ -106,21 +142,28 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     const password = str(b, "password", { min: 8, max: 200 });
     const role = (str(b, "role", { optional: true }) || "staff") as "admin" | "staff";
     if (role !== "admin" && role !== "staff") throw bad("Vai trò không hợp lệ");
+    if (role === "admin" && admin.role !== "admin") throw forbidden("Chỉ quản trị viên mới tạo được tài khoản quản trị viên");
     // Tên đăng nhập duy nhất trong đơn vị (không phân biệt hoa thường)
     const exists = await db.prepare("SELECT 1 FROM users WHERE unit_id = ? AND lower(username) = lower(?)").get(admin.unitId, username);
     if (exists) throw bad("Tên đăng nhập đã tồn tại");
+    const positionId = (await positionInput(admin.unitId, b)) ?? null;
+    await guardPosition(admin, positionId);
     const r = (await db
-      .prepare("INSERT INTO users (unit_id, username, display_name, password_hash, role, created_at, phone, email, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
-      .get(admin.unitId, username, displayName, hashPassword(password), role, now(), info.phone ?? null, info.email ?? null, info.note ?? null)) as { id: number };
+      .prepare(
+        "INSERT INTO users (unit_id, username, display_name, password_hash, role, created_at, phone, email, note, position_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+      )
+      .get(admin.unitId, username, displayName, hashPassword(password), role, now(), info.phone ?? null, info.email ?? null, info.note ?? null, positionId)) as { id: number };
     return staffView(await getUser(admin.unitId, r.id));
   });
 
   app.patch("/staff/:id", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const id = intParam((req.params as { id: string }).id);
     const u = await getUser(admin.unitId, id);
     const b = body(req);
     let revoke = false;
+    guardTarget(admin, u);
+    if (b.role !== undefined && admin.role !== "admin" && b.role !== u.role) throw forbidden("Chỉ quản trị viên mới đổi được loại tài khoản");
 
     if (b.displayName !== undefined) {
       await db.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(str(b, "displayName", { min: 1, max: 100 }), id);
@@ -137,10 +180,19 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     for (const [col, v] of Object.entries(contactFields(b))) {
       await db.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`).run(v, id);
     }
+    const positionId = await positionInput(admin.unitId, b);
+    if (positionId !== undefined && positionId !== u.position_id) {
+      guardTarget(admin, u, { notSelf: true });
+      await guardPosition(admin, positionId);
+      await guardPosition(admin, u.position_id);
+      revoke = true;
+    }
+    if (positionId !== undefined) await db.prepare("UPDATE users SET position_id = ? WHERE id = ?").run(positionId, id);
     if (b.active !== undefined) {
       const active = bool(b, "active");
       if (!active && id === admin.id) throw bad("Không thể tự khoá tài khoản của chính mình");
       await db.prepare("UPDATE users SET active = ?, token_version = token_version + ? WHERE id = ?").run(active ? 1 : 0, active ? 0 : 1, id);
+      if (active !== !!u.active) await recordLoginEvent(db, id, active ? "unlocked" : "locked", { req, actorId: admin.id });
       revoke ||= !active;
     }
     if (b.role !== undefined) {
@@ -148,6 +200,7 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
       if (role !== "admin" && role !== "staff") throw bad("Vai trò không hợp lệ");
       if (id === admin.id && role !== "admin") throw bad("Không thể tự hạ quyền của chính mình");
       await db.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, id);
+      if (role !== u.role) await recordLoginEvent(db, id, "role_changed", { req, actorId: admin.id, detail: role });
       revoke ||= role !== u.role;
     }
     if (b.password !== undefined) {
@@ -155,6 +208,7 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
         hashPassword(str(b, "password", { min: 8, max: 200 })),
         id,
       );
+      await recordLoginEvent(db, id, "password_reset", { req, actorId: admin.id });
       revoke = true;
     }
     if (revoke) deps.revokeRealtime(id);
@@ -166,9 +220,9 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
    * còn lịch sử thì phải KHOÁ để giữ lại dấu vết. Khách đang phụ trách phải bàn giao trước.
    */
   app.delete("/staff/:id", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const id = intParam((req.params as { id: string }).id);
-    await getUser(admin.unitId, id);
+    guardTarget(admin, await getUser(admin.unitId, id));
     if (id === admin.id) throw bad("Không thể tự xoá tài khoản của chính mình");
     const assigned = (await db.prepare("SELECT COUNT(*) AS n FROM conversation_assignees WHERE user_id = ?").get(id)) as { n: number };
     if (Number(assigned.n) > 0) throw bad("Nhân viên còn đang phụ trách khách. Bàn giao khách trước khi xoá.");
@@ -188,9 +242,9 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
 
   /** Thay toàn bộ quyền RIÊNG theo số Zalo của một nhân viên (quyền phòng ban vẫn cộng thêm). */
   app.put("/staff/:id/access", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const id = intParam((req.params as { id: string }).id);
-    await getUser(admin.unitId, id);
+    guardTarget(admin, await getUser(admin.unitId, id), { notSelf: true });
     const list = body(req).accounts;
     if (!Array.isArray(list)) throw bad('"accounts" phải là mảng');
     const items = await parseAccessList(db, admin.unitId, list);
@@ -209,9 +263,9 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
 
   /** Đặt danh sách phòng ban của một nhân viên. */
   app.put("/staff/:id/departments", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const id = intParam((req.params as { id: string }).id);
-    await getUser(admin.unitId, id);
+    guardTarget(admin, await getUser(admin.unitId, id), { notSelf: true });
     const list = body(req).departmentIds;
     if (!Array.isArray(list)) throw bad('"departmentIds" phải là mảng');
     const ids = [...new Set(list.map((x) => intParam(x, "departmentIds")))];
@@ -227,15 +281,48 @@ export async function staffRoutes(app: FastifyInstance, deps: AppDeps) {
     return staffView(await getUser(admin.unitId, id));
   });
 
+  /** Bảo mật: đăng xuất tài khoản khỏi mọi thiết bị (mọi phiên cũ hết hiệu lực, phải đăng nhập lại). */
+  app.post("/staff/:id/logout-all", async (req) => {
+    const admin = requirePerm(req, "STAFF_MANAGE");
+    const id = intParam((req.params as { id: string }).id);
+    guardTarget(admin, await getUser(admin.unitId, id));
+    if (id === admin.id) throw bad("Đây là tài khoản của bạn: dùng Đổi mật khẩu ở trang Tài khoản để đăng xuất các thiết bị khác");
+    await db.prepare("UPDATE users SET token_version = token_version + 1 WHERE id = ?").run(id);
+    await recordLoginEvent(db, id, "logout_all", { req, actorId: admin.id });
+    deps.revokeRealtime(id);
+    return { ok: true };
+  });
+
+  /** Thiết bị và lịch sử: các lần đăng nhập, đăng nhập sai và thao tác bảo mật gần đây (tối đa 100). */
+  app.get("/staff/:id/activity", async (req) => {
+    const admin = requirePerm(req, "STAFF_MANAGE");
+    const id = intParam((req.params as { id: string }).id);
+    const u = await getUser(admin.unitId, id);
+    const rows = (await db
+      .prepare(
+        `SELECT e.id, e.kind, e.ip, e.user_agent, e.detail, e.created_at, a.display_name AS actor
+           FROM login_events e LEFT JOIN users a ON a.id = e.actor_id
+          WHERE e.user_id = ? ORDER BY e.created_at DESC, e.id DESC LIMIT 100`,
+      )
+      .all(id)) as { id: number; kind: string; ip: string | null; user_agent: string | null; detail: string | null; created_at: number; actor: string | null }[];
+    const failed24h = rows.filter((r) => r.kind === "login_failed" && r.created_at > now() - 86_400_000).length;
+    return {
+      lastLoginAt: u.last_login_at,
+      failedLast24h: failed24h,
+      events: rows.map((r) => ({ id: r.id, kind: r.kind, ip: r.ip, userAgent: r.user_agent, detail: r.detail, at: r.created_at, actor: r.actor })),
+    };
+  });
+
   /** Bàn giao: chuyển mọi khách đang phụ trách của nhân viên này sang người khác. */
   app.post("/staff/:id/handover", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const fromId = intParam((req.params as { id: string }).id);
-    await getUser(admin.unitId, fromId);
+    guardTarget(admin, await getUser(admin.unitId, fromId));
     const b = body(req);
     const toId = intParam(b.toUserId, "toUserId");
     if (toId === fromId) throw bad("Người nhận phải khác người bàn giao");
     const to = await getUser(admin.unitId, toId);
+    if (admin.role !== "admin" && toId === admin.id) throw forbidden("Bạn không thể tự bàn giao khách cho chính mình");
     if (!to.active) throw bad("Người nhận đang bị khoá");
     const accountFilter = b.zaloAccountId === undefined || b.zaloAccountId === null ? null : intParam(b.zaloAccountId, "zaloAccountId");
 

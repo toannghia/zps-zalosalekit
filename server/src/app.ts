@@ -1,3 +1,4 @@
+import { ALL_PERMISSIONS, cleanPermissions } from "./appPermissions.ts";
 import fs from "node:fs";
 import Fastify, { type FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
@@ -10,6 +11,7 @@ import { authRoutes } from "./routes/auth.ts";
 import { staffRoutes } from "./routes/staff.ts";
 import { contactRoutes } from "./routes/contacts.ts";
 import { departmentRoutes } from "./routes/departments.ts";
+import { positionRoutes } from "./routes/positions.ts";
 import { zaloAccountRoutes } from "./routes/zaloAccounts.ts";
 import { conversationRoutes } from "./routes/conversations.ts";
 import { keywordRoutes } from "./routes/keywords.ts";
@@ -93,6 +95,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       unitCode: u.unit_code,
       username: u.username,
       displayName: u.display_name,
+      perms: u.role === "admin" ? ALL_PERMISSIONS : cleanPermissions(u.position_perms),
     };
     setRequestScope(req.scope!.store, u.unit_id === null ? { kind: "system" } : { kind: "unit", unitId: u.unit_id });
   });
@@ -107,6 +110,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       await authRoutes(api, deps);
       await staffRoutes(api, deps);
       await departmentRoutes(api, deps);
+      await positionRoutes(api, deps);
       await contactRoutes(api, { ...deps, groups });
       await zaloAccountRoutes(api, deps);
       await conversationRoutes(api, deps);

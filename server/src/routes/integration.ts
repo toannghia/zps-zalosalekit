@@ -8,7 +8,7 @@ import { checkPromoUse, findPromoByCode, insertPromoUse } from "../care/promotio
 import { inList, loadGroups } from "../care/customers.ts";
 import { now, runAsSystem, setRequestScope, tx } from "../db.ts";
 
-import { HttpError, bad, requireAdmin } from "../http.ts";
+import { HttpError, bad, requirePerm } from "../http.ts";
 import { parseDate } from "./care.ts";
 
 /**
@@ -56,14 +56,14 @@ export async function integrationRoutes(app: FastifyInstance, deps: AppDeps & { 
   };
 
   app.get("/care/integration", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "INTEGRATION_MANAGE");
     const s = await getSetting();
     return s ? { enabled: true, last4: s.last4, createdAt: s.createdAt } : { enabled: false };
   });
 
   /** Tạo khoá mới (khoá cũ hết hiệu lực). Khoá chỉ hiện MỘT lần. */
   app.post("/care/integration/token", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "INTEGRATION_MANAGE");
     const token = `zps_${crypto.randomBytes(24).toString("base64url")}`;
     const s: IntegrationSetting = { tokenHash: sha256(token), last4: token.slice(-4), createdAt: now() };
     await db.prepare("INSERT INTO settings (key, value) VALUES ('integration', ?) ON CONFLICT(unit_id, key) DO UPDATE SET value = excluded.value").run(JSON.stringify(s));
@@ -71,7 +71,7 @@ export async function integrationRoutes(app: FastifyInstance, deps: AppDeps & { 
   });
 
   app.delete("/care/integration/token", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "INTEGRATION_MANAGE");
     await db.prepare("DELETE FROM settings WHERE key = 'integration'").run();
     return { ok: true };
   });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, fmtDate, fmtDateTime, fmtVnd, type User } from "../api.ts";
+import { api, fmtDate, fmtDateTime, fmtVnd, type User, can } from "../api.ts";
 import { errText, Modal, useToast } from "../components/ui.tsx";
 import { RedeemModal, VoucherFields, VoucherStatus, type Voucher, type VoucherSpec } from "./admin/CareVouchers.tsx";
 
@@ -52,7 +52,7 @@ export function CarePanel({ convId, readOnly }: { convId: number; readOnly: bool
     load();
     api<Service[]>("GET", "/care/services").then(setServices).catch(() => {});
     api<User>("GET", "/me")
-      .then((u) => setIsAdmin(u.role === "admin"))
+      .then((u) => setIsAdmin(can(u, "VOUCHER_MANAGE")))
       .catch(() => {});
   }, [load]);
 

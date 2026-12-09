@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app.ts";
 import { parseDate } from "./care.ts";
 import { SlaError, type SlaService } from "../sla/service.ts";
-import { HttpError, bad, body, forbidden, intParam, me, notFound, requireAdmin } from "../http.ts";
+import { HttpError, bad, body, forbidden, intParam, me, notFound, requirePerm } from "../http.ts";
 import { loadConversationFor } from "../views.ts";
 
 /**
@@ -41,7 +41,7 @@ export async function slaRoutes(app: FastifyInstance, deps: AppDeps & { sla: Sla
   app.get("/sla/open", async (req) => sla.openList(me(req)));
 
   app.get("/sla/stats", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "SLA_MANAGE");
     const q = req.query as { from?: string; to?: string; accountId?: string };
     const to = q.to ? parseDate(q.to) : Date.now();
     const from = q.from ? parseDate(q.from) : (to ?? Date.now()) - 6 * 86_400_000;
@@ -51,12 +51,12 @@ export async function slaRoutes(app: FastifyInstance, deps: AppDeps & { sla: Sla
   });
 
   app.get("/sla/settings", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "SLA_MANAGE");
     return await sla.settings();
   });
 
   app.put("/sla/settings", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "SLA_MANAGE");
     return wrap(() => sla.saveSettings(body(req)));
   });
 

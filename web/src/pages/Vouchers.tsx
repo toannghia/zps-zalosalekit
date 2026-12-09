@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { NavIcon } from "../components/icons.tsx";
-import { api, ApiError, fmtDate, fmtDateTime, fmtVnd, getToken, type User } from "../api.ts";
+import { api, ApiError, fmtDate, fmtDateTime, fmtVnd, getToken, type User, can, type AppPermission } from "../api.ts";
 import { PromoRedeem, PromotionsTab, type Promotion, type PromoUse } from "./Promotions.tsx";
 import { errText, Modal, useToast } from "../components/ui.tsx";
 import { codeFromQr, QrScanner } from "../components/QrScanner.tsx";
 import { RedeemModal, VOUCHER_STATUS, VoucherStatus, type Voucher, type VoucherDetail, type VoucherEvent } from "./admin/CareVouchers.tsx";
 
 type Tab = "confirm" | "today" | "list" | "promos" | "report";
-const TABS: { id: Tab; label: string; admin?: boolean }[] = [
+const TABS: { id: Tab; label: string; perm?: AppPermission }[] = [
   { id: "confirm", label: "✅ Xác nhận mã" },
   { id: "today", label: "🧾 Đã xác nhận" },
-  { id: "list", label: "📋 Danh sách mã", admin: true },
-  { id: "promos", label: "🏷 Chương trình KM", admin: true },
-  { id: "report", label: "📊 Báo cáo", admin: true },
+  { id: "list", label: "📋 Danh sách mã", perm: "VOUCHER_MANAGE" },
+  { id: "promos", label: "🏷 Chương trình KM", perm: "PROMOTION_MANAGE" },
+  { id: "report", label: "📊 Báo cáo", perm: "VOUCHER_MANAGE" },
 ];
 const today = () => new Date().toLocaleDateString("sv-SE");
 const monthStart = () => today().slice(0, 8) + "01";
@@ -53,7 +53,7 @@ export function VouchersPage({ user }: { user: User }) {
         </div>
       </header>
       <div className="filters care-tabs">
-        {TABS.filter((t) => !t.admin || isAdmin).map((t) => (
+        {TABS.filter((t) => !t.perm || can(user, t.perm)).map((t) => (
           <button key={t.id} className={`chip ${tab === t.id ? "on" : ""}`} onClick={() => setTab(t.id)}>
             {t.label}
           </button>
@@ -61,9 +61,9 @@ export function VouchersPage({ user }: { user: User }) {
       </div>
       {tab === "confirm" && <ConfirmTab isAdmin={isAdmin} />}
       {tab === "today" && <TodayTab isAdmin={isAdmin} />}
-      {tab === "list" && isAdmin && <ListTab />}
-      {tab === "promos" && isAdmin && <PromotionsTab />}
-      {tab === "report" && isAdmin && <ReportTab />}
+      {tab === "list" && can(user, "VOUCHER_MANAGE") && <ListTab />}
+      {tab === "promos" && can(user, "PROMOTION_MANAGE") && <PromotionsTab />}
+      {tab === "report" && can(user, "VOUCHER_MANAGE") && <ReportTab />}
     </div>
   );
 }

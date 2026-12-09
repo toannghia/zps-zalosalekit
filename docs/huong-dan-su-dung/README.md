@@ -196,20 +196,65 @@ Các chức năng quản trị nằm trong nhóm **⚙ Quản lý** trên menu (
 
 1. Vào **👥 Nhân viên & phân quyền** rồi bấm **+ Thêm nhân viên**.
 2. Điền **Tên hiển thị** (khách không thấy, chỉ dùng nội bộ), **Tên đăng nhập** và **Mật khẩu ban đầu** (ít nhất 8 ký tự). **Số điện thoại**, **Email**, **Ghi chú** (VD ca làm, chi nhánh) không bắt buộc.
-3. Chọn **Vai trò**: *Nhân viên*, hoặc *Quản trị viên* nếu cần toàn quyền.
+3. Chọn **Vai trò**: *Nhân viên*, hoặc *Quản trị viên* nếu cần toàn quyền. Có thể chọn luôn **Chức vụ** (xem 4.3).
 4. Bấm **Tạo**, rồi gửi tên đăng nhập và mật khẩu cho nhân viên.
 
 ![Form thêm nhân viên](images/05-them-nhan-vien.png)
 
 ![Danh sách nhân viên](images/04-nhan-vien.png)
 
-**Sửa thông tin nhân viên:** bấm **Sửa** ở dòng của người đó để đổi tên hiển thị, tên đăng nhập, vai trò, số điện thoại, email, ghi chú. Đổi tên đăng nhập thì lần sau người đó đăng nhập bằng tên mới. Phòng ban và quyền theo số Zalo đổi ở nút **Phân quyền**; tên, mô tả, thành viên của phòng ban đổi ở thẻ **Phòng ban** (nút **Sửa**, **Thành viên**, **Xoá**).
+**Menu ⋯ của từng nhân viên.** Mọi thao tác nằm trong nút **⋯** cuối dòng:
+
+| Nhóm | Thao tác |
+|---|---|
+| Hồ sơ | **Xem hồ sơ** (mở khung chi tiết bên phải: tài khoản, vai trò, chức vụ, phòng ban, số Zalo, bảo mật, thiết bị), **Sửa hồ sơ** |
+| Vai trò và quyền | **Đổi loại tài khoản** (Nhân viên / Quản trị viên), **Gán chức vụ**, **Gán phòng ban**, **Phân quyền số Zalo** |
+| Bảo mật | **Đặt lại mật khẩu**, **Bảo mật** (đăng xuất khỏi mọi thiết bị, buộc đổi mật khẩu), **Thiết bị và lịch sử** (các lần đăng nhập, đăng nhập sai, đổi mật khẩu, bị khoá…) |
+| | **Vô hiệu hoá** / **Kích hoạt lại**, **Xoá nhân viên** |
+
+Bấm vào tên nhân viên cũng mở khung chi tiết. Cột **Đăng nhập gần nhất** giúp phát hiện tài khoản lâu không dùng.
+
+**Sửa thông tin nhân viên:** chọn **Sửa hồ sơ** ở menu ⋯ của người đó để đổi tên hiển thị, tên đăng nhập, vai trò, số điện thoại, email, ghi chú. Đổi tên đăng nhập thì lần sau người đó đăng nhập bằng tên mới. Phòng ban và quyền theo số Zalo đổi ở nút **Phân quyền**; tên, mô tả, thành viên của phòng ban đổi ở thẻ **Phòng ban** (nút **Sửa**, **Thành viên**, **Xoá**).
 
 **Xoá nhân viên:** bấm **Xoá**. Chỉ xoá được người **chưa có lịch sử làm việc** (VD tạo nhầm). Người đã nhắn tin, thao tác hay tạo dữ liệu thì hệ thống báo dùng **Khoá** để giữ lại lịch sử. Người còn đang phụ trách khách phải **bàn giao khách** trước.
 
 > Nhân viên mới tạo **chưa thấy gì** cho tới khi bạn đưa họ vào một phòng ban có quyền, hoặc cấp quyền riêng ở bước Phân quyền.
 
 ### 4.3 Phân quyền
+
+SaleKit phân quyền theo **hai lớp tách bạch**:
+
+| Lớp | Quyết định | Cấp ở |
+|---|---|---|
+| **Chức vụ** | Được dùng **trang quản lý nào** (mã ưu đãi, chăm sóc tự động, từ khoá cấm, nhân viên…) | tab **Chức vụ** |
+| **Phòng ban + quyền riêng** | Được dùng **số Zalo nào**, thấy **khách nào**, được gửi tin, xem SĐT… | tab **Phòng ban** và nút **Phân quyền số Zalo** |
+
+Quản trị viên luôn có mọi quyền. Nhân viên **chưa có chức vụ** vẫn làm việc bình thường: Tin nhắn, Danh bạ, xác nhận mã ưu đãi.
+
+**Chức vụ và quyền chức năng**
+
+1. Vào **👥 Nhân viên & phân quyền**, tab **Chức vụ**, bấm **+ Tạo chức vụ**.
+2. Đặt tên (VD *Thu ngân trưởng*, *Trưởng CSKH*, *Quản lý nhân sự*), mô tả, rồi tick các **quyền chức năng** theo nhóm. Bấm **Tạo chức vụ**.
+3. Gán chức vụ cho nhân viên: menu **⋯ → Gán chức vụ** (hoặc trong khung chi tiết, dòng Chức vụ → **Đổi**).
+
+Mỗi thẻ chức vụ hiện các quyền và số người đang giữ. Sửa quyền của chức vụ thì mọi người giữ chức vụ đó được tải lại quyền ngay. Tab **Quyền truy cập** liệt kê toàn bộ quyền chức năng và chức vụ nào đang có từng quyền (chỉ để tra cứu).
+
+| Quyền chức năng | Mở |
+|---|---|
+| Quản lý mã ưu đãi | Mã ưu đãi: Danh sách mã, Báo cáo; phát mã trong khung chat |
+| Chương trình khuyến mãi | Mã ưu đãi: Chương trình KM |
+| Chăm sóc tự động | Trang Chăm sóc tự động |
+| Kết nối máy bán hàng | Khoá kết nối POS, nhập lần mua từ CSV |
+| Quản lý số Zalo | Trang Số Zalo |
+| Nhóm Zalo & gửi hàng loạt | Quản lý nhóm Zalo (từ trang Danh bạ) |
+| Từ khoá cấm | Trang Từ khoá cấm |
+| Phản hồi khách | Trang Phản hồi khách |
+| Nhân viên & chức vụ | Trang Nhân viên & phân quyền |
+| Thông tin đơn vị | Trang Thông tin đơn vị |
+
+> Người có quyền **Nhân viên & chức vụ** nhưng không phải quản trị viên **không tự nâng quyền được**: không sửa được tài khoản quản trị viên, không đổi loại tài khoản, không đổi chức vụ / phòng ban của chính mình, và chỉ gán hoặc tạo chức vụ có quyền nằm trong quyền của mình.
+
+**Quyền trên số Zalo**
 
 Nhân viên nhận quyền theo từng số Zalo từ hai nguồn, **cộng lại với nhau**:
 
@@ -230,7 +275,7 @@ Một quyền được bật ở bất kỳ nguồn nào thì nhân viên có qu
 
 **Phân quyền cho từng người**
 
-Bấm **Phân quyền** ở dòng của nhân viên:
+Chọn **⋯ → Phân quyền số Zalo** ở dòng của nhân viên:
 
 1. Phần **Phòng ban**: bấm để chọn hoặc bỏ các phòng ban của người này.
 2. Phần **Quyền riêng**: mỗi số Zalo là một ô. Dòng màu xanh lá trong ô cho biết quyền **đã có từ phòng ban**; chỉ cần tick thêm những gì phòng ban chưa có.
@@ -276,7 +321,7 @@ Dùng để **ngăn nhân viên gửi nội dung không được phép**, ví d�
 
 **Bước 1. Bàn giao khách**
 
-1. Ở dòng của nhân viên, bấm **Bàn giao khách**.
+1. Ở menu **⋯** của nhân viên, chọn **Bàn giao khách**.
 2. Chọn **người nhận**. Có thể giới hạn chỉ bàn giao khách trên một số Zalo.
 3. Bấm **Bàn giao**. Toàn bộ khách của người cũ chuyển sang người mới, có ghi lịch sử.
 
@@ -286,7 +331,7 @@ Dùng để **ngăn nhân viên gửi nội dung không được phép**, ví d�
 
 **Bước 2. Khoá tài khoản**
 
-Bấm **Khoá**. Nhân viên bị **đăng xuất ngay lập tức** trên mọi thiết bị. Bấm **Mở khoá** để cho dùng lại.
+Chọn **⋯ → Vô hiệu hoá**. Nhân viên bị **đăng xuất ngay lập tức** trên mọi thiết bị. Chọn **Kích hoạt lại** để cho dùng lại. Mọi lần khoá, mở khoá, đặt lại mật khẩu đều ghi trong **Thiết bị và lịch sử**.
 
 **Đổi mật khẩu cho nhân viên:** bấm **Đổi mật khẩu**. Phiên đăng nhập cũ của người đó hết hiệu lực ngay.
 

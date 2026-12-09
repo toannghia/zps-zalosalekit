@@ -14,7 +14,7 @@ import {
   type PromotionRow,
 } from "../care/promotion.ts";
 import { now, tx } from "../db.ts";
-import { HttpError, bad, body, forbidden, intParam, me, notFound, requireAdmin, str, type AuthedUser } from "../http.ts";
+import { HttpError, bad, body, forbidden, intParam, me, notFound, requirePerm, str, type AuthedUser } from "../http.ts";
 import { getAccess, maskPhone, visibilitySql } from "../permissions.ts";
 import { loadConversationFor } from "../views.ts";
 
@@ -137,13 +137,13 @@ export async function promotionRoutes(app: FastifyInstance, deps: AppDeps & { re
 
   // ----- Quản lý (admin) -----
   app.get("/promotions", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "PROMOTION_MANAGE");
     const t = now();
     return Promise.all(((await db.prepare("SELECT * FROM promotions ORDER BY id DESC").all()) as PromotionRow[]).map((p) => view(p, t)));
   });
 
   app.post("/promotions", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "PROMOTION_MANAGE");
     const p = await promoErr(() => validatePromotion(body(req)));
     if (await codeTaken(p.code, null)) throw bad(`Mã ${p.code} đã được dùng`);
     const t = now();
@@ -157,7 +157,7 @@ export async function promotionRoutes(app: FastifyInstance, deps: AppDeps & { re
   });
 
   app.patch("/promotions/:id", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "PROMOTION_MANAGE");
     const old = await getPromo(intParam((req.params as { id: string }).id));
     const p = await promoErr(() => validatePromotion(body(req)));
     if (p.code !== old.code) {
@@ -175,7 +175,7 @@ export async function promotionRoutes(app: FastifyInstance, deps: AppDeps & { re
 
   /** active = chạy/tiếp tục, paused = tạm dừng, ended = kết thúc hẳn (có thể mở lại bằng active). */
   app.post("/promotions/:id/status", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "PROMOTION_MANAGE");
     const p = await getPromo(intParam((req.params as { id: string }).id));
     const status = body(req).status;
     if (status !== "active" && status !== "paused" && status !== "ended") throw bad("Trạng thái không hợp lệ");
@@ -184,7 +184,7 @@ export async function promotionRoutes(app: FastifyInstance, deps: AppDeps & { re
   });
 
   app.delete("/promotions/:id", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "PROMOTION_MANAGE");
     const p = await getPromo(intParam((req.params as { id: string }).id));
     if (await db.prepare("SELECT 1 FROM promotion_uses WHERE promotion_id = ?").get(p.id)) throw bad("Chương trình đã có lượt dùng: hãy bấm Kết thúc thay vì xoá");
     await db.prepare("DELETE FROM promotions WHERE id = ?").run(p.id);
@@ -193,7 +193,7 @@ export async function promotionRoutes(app: FastifyInstance, deps: AppDeps & { re
 
   /** Chi tiết + thống kê một chương trình. */
   app.get("/promotions/:id", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "PROMOTION_MANAGE");
     const p = await getPromo(intParam((req.params as { id: string }).id));
     const uses = (await db.prepare(`${USE_SELECT} WHERE pu.promotion_id = ? ORDER BY pu.used_at DESC`).all(p.id)) as UseRow[];
     const live = uses.filter((u) => u.reverted_at === null);
@@ -238,7 +238,7 @@ export async function promotionRoutes(app: FastifyInstance, deps: AppDeps & { re
   });
 
   app.get("/promotions/:id/uses.csv", async (req, reply) => {
-    requireAdmin(req);
+    requirePerm(req, "PROMOTION_MANAGE");
     const p = await getPromo(intParam((req.params as { id: string }).id));
     const rows = ((await db.prepare(`${USE_SELECT} WHERE pu.promotion_id = ? ORDER BY pu.used_at DESC`).all(p.id)) as UseRow[]).map(useView);
     const d = (t: number | null) => (t ? new Date(t + VN).toISOString().slice(0, 16).replace("T", " ") : "");
@@ -258,7 +258,7 @@ export async function promotionRoutes(app: FastifyInstance, deps: AppDeps & { re
 
   /** Hoàn tác một lượt dùng nhập nhầm: trả lại lượt, xoá lần mua đã ghi. */
   app.post("/promotion-uses/:id/revert", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "PROMOTION_MANAGE");
     const id = intParam((req.params as { id: string }).id);
     const reason = str(body(req), "reason", { max: 300 });
     const row = (await db.prepare("SELECT * FROM promotion_uses WHERE id = ?").get(id)) as { purchase_id: number | null; reverted_at: number | null } | undefined;

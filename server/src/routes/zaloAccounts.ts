@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app.ts";
-import { HttpError, intParam, me, notFound, requireAdmin } from "../http.ts";
+import { HttpError, intParam, me, notFound, requirePerm } from "../http.ts";
 
 type AccountRow = {
   id: number;
@@ -82,26 +82,26 @@ export async function zaloAccountRoutes(app: FastifyInstance, deps: AppDeps) {
 
   // ----- Liên kết bằng QR -----
   app.post("/zalo-accounts/link", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "ZALO_ACCOUNT_MANAGE");
     return manager.startLink(u.id);
   });
 
   app.get("/zalo-accounts/link/:linkId", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "ZALO_ACCOUNT_MANAGE");
     const v = manager.getLink((req.params as { linkId: string }).linkId, u.id);
     if (!v) throw notFound("Phiên liên kết không tồn tại hoặc đã hết hạn");
     return v;
   });
 
   app.delete("/zalo-accounts/link/:linkId", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "ZALO_ACCOUNT_MANAGE");
     manager.cancelLink((req.params as { linkId: string }).linkId, u.id);
     return { ok: true };
   });
 
   // ----- Vòng đời -----
   app.post("/zalo-accounts/:id/reconnect", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "ZALO_ACCOUNT_MANAGE");
     const id = intParam((req.params as { id: string }).id);
     await getAccount(u.unitId, id);
     try {
@@ -113,7 +113,7 @@ export async function zaloAccountRoutes(app: FastifyInstance, deps: AppDeps) {
   });
 
   app.post("/zalo-accounts/:id/disconnect", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "ZALO_ACCOUNT_MANAGE");
     const id = intParam((req.params as { id: string }).id);
     await getAccount(u.unitId, id);
     await manager.disconnect(id);
@@ -122,7 +122,7 @@ export async function zaloAccountRoutes(app: FastifyInstance, deps: AppDeps) {
 
   /** Gỡ liên kết: xoá phiên đăng nhập Zalo khỏi máy chủ, giữ lại lịch sử hội thoại. */
   app.post("/zalo-accounts/:id/unlink", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "ZALO_ACCOUNT_MANAGE");
     const id = intParam((req.params as { id: string }).id);
     await getAccount(u.unitId, id);
     await manager.unlink(id);

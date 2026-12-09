@@ -10,7 +10,7 @@ import { tx } from "../db.ts";
 import { DEFAULT_SETTINGS, REASON_LABEL, type CareSettings } from "../care/guard.ts";
 import { SEGMENTS, isSegment, type SegmentKey } from "../care/segments.ts";
 import { now } from "../db.ts";
-import { bad, body, forbidden, intParam, me, notFound, requireAdmin, str } from "../http.ts";
+import { bad, body, forbidden, intParam, me, notFound, requirePerm, str } from "../http.ts";
 import { maskPhones } from "../permissions.ts";
 import { loadConversationFor } from "../views.ts";
 
@@ -77,12 +77,12 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   // ----- Cài đặt -----
   app.get("/care/settings", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     return { settings: await care.settings(), paused: await care.pausedAccounts() };
   });
 
   app.put("/care/settings", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const b = body(req);
     const cur = await care.settings();
     const next: CareSettings = { ...cur };
@@ -117,13 +117,13 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   });
 
   app.post("/care/settings/reset", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     await care.saveSettings(DEFAULT_SETTINGS);
     return { settings: DEFAULT_SETTINGS };
   });
 
   app.post("/care/accounts/:id/resume", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     await care.resumeAccount(intParam((req.params as { id: string }).id));
     return { ok: true, paused: await care.pausedAccounts() };
   });
@@ -143,13 +143,13 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   };
 
   app.post("/care/services", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const s = serviceBody(body(req));
     return await db.prepare("INSERT INTO services (name, recall_days, created_at) VALUES (?, ?, ?) RETURNING id, name, recall_days AS recallDays, active").get(s.name, s.recallDays, now());
   });
 
   app.put("/care/services/:id", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const id = intParam((req.params as { id: string }).id);
     const b = body(req);
     const s = serviceBody(b);
@@ -264,7 +264,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   /** Import lần mua từ CSV: sđt,dịch vụ,ngày,số tiền — khớp hội thoại 1-1 theo SĐT. */
   app.post("/care/purchases/import", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "INTEGRATION_MANAGE");
     const lines = str(body(req), "csv", { max: 2_000_000 }).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const services = (await db.prepare("SELECT id, name FROM services").all()) as { id: number; name: string }[];
     const convs = (await db.prepare("SELECT id, phone FROM conversations WHERE thread_type = 0 AND phone IS NOT NULL").all()) as { id: number; phone: string }[];
@@ -313,7 +313,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   // ----- Nhóm khách -----
   app.get("/care/segments", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const q = req.query as { accountId?: string };
     const seg = await care.segments(q.accountId ? intParam(q.accountId, "accountId") : null);
     return (Object.keys(SEGMENTS) as SegmentKey[])
@@ -371,12 +371,12 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   };
 
   app.get("/care/rules", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     return Promise.all(((await db.prepare("SELECT * FROM care_rules ORDER BY id DESC").all()) as RuleRow[]).map(ruleView));
   });
 
   app.post("/care/rules", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "CARE_MANAGE");
     const r = await ruleBody(body(req));
     const row = (await db
       .prepare(
@@ -400,7 +400,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   });
 
   app.put("/care/rules/:id", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const id = intParam((req.params as { id: string }).id);
     const r = await ruleBody(body(req));
     const row = (await db
@@ -424,7 +424,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   });
 
   app.delete("/care/rules/:id", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const id = intParam((req.params as { id: string }).id);
     await db.prepare("UPDATE messages SET care_send_id = NULL WHERE care_send_id IN (SELECT id FROM care_sends WHERE rule_id = ?)").run(id);
     await db.prepare("DELETE FROM care_rules WHERE id = ?").run(id);
@@ -433,7 +433,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   /** Xem trước kịch bản (đã lưu hoặc đang soạn) — không gửi gì. */
   app.post("/care/preview", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const b = body(req);
     if (!isSegment(b.segment)) throw bad("Nhóm khách không hợp lệ");
     const accountId = b.zaloAccountId === undefined || b.zaloAccountId === null || b.zaloAccountId === "" ? null : intParam(b.zaloAccountId, "zaloAccountId");
@@ -445,7 +445,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   });
 
   app.post("/care/rules/:id/run", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const id = intParam((req.params as { id: string }).id);
     const added = await care.runRule(id);
     if (added === null) throw notFound();
@@ -455,7 +455,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   // ----- Hàng đợi & lịch sử -----
   app.get("/care/sends", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const q = req.query as { status?: string; ruleId?: string };
     const where: string[] = [];
     const params: (string | number)[] = [];
@@ -480,13 +480,13 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   });
 
   app.post("/care/sends/:id/cancel", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     if (!(await care.cancel(intParam((req.params as { id: string }).id)))) throw bad("Tin này không còn ở trạng thái chờ gửi");
     return { ok: true };
   });
 
   app.get("/care/stats", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const totals = (await db.prepare("SELECT status, COUNT(*) AS n FROM care_sends GROUP BY status").all()) as { status: string; n: number }[];
     const optOut = ((await db.prepare("SELECT COUNT(*) AS n FROM conversations WHERE care_opt_out_at IS NOT NULL").get()) as { n: number }).n;
     const vouchers = await db
@@ -504,7 +504,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   /** Cấp mã thủ công cho một khách (nhân viên tự báo khách). */
   app.post("/conversations/:id/vouchers", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "VOUCHER_MANAGE");
     const id = intParam((req.params as { id: string }).id);
     const { row } = await mustSee(req, id);
     if (row.thread_type !== 0) throw bad("Chỉ cấp mã cho hội thoại cá nhân");
@@ -517,12 +517,12 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   // ----- Giới thiệu bạn bè -----
   app.get("/care/referral/settings", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     return { settings: await referral.settings(), stats: await referral.stats() };
   });
 
   app.put("/care/referral/settings", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     try {
       return { settings: await referral.saveSettings(body(req)), stats: await referral.stats() };
     } catch (e) {
@@ -532,7 +532,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
   });
 
   app.get("/care/referrals", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     return await db
       .prepare(
         `SELECT r.id, r.code, r.status, r.created_at AS createdAt, r.rewarded_at AS rewardedAt, r.welcome_voucher_code AS welcomeVoucher, r.reward_voucher_code AS rewardVoucher,
@@ -563,7 +563,7 @@ export async function careRoutes(app: FastifyInstance, deps: AppDeps & { care: C
 
   /** Chạy ngay một lượt quét + gửi (thay vì đợi lịch định kỳ). */
   app.post("/care/tick", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "CARE_MANAGE");
     const queued = await care.enqueueAll();
 
     const { sent } = await care.drain();

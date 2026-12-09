@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMobile } from "./mobile.ts";
 import { NavIcon, type NavIconName } from "./components/icons.tsx";
-import { api, setToken, setUnauthorizedHandler, getToken, unreadStore, type User } from "./api.ts";
+import { api, setToken, setUnauthorizedHandler, getToken, unreadStore, type User, can, type AppPermission } from "./api.ts";
 import { Avatar } from "./components/ui.tsx";
 import { LoginPage } from "./pages/Login.tsx";
 import { ChatPage } from "./pages/Chat.tsx";
@@ -24,17 +24,18 @@ type Page = "account" | "more" | "unit" | "chat" | "contacts" | "accounts" | "st
 /** Menu của người dùng thuộc một đơn vị. Quản trị hệ thống chỉ có trang Đơn vị (SYSTEM_NAV). */
 /** hidden: mở được qua đường dẫn nhưng không hiện ở menu (VD Nhóm Zalo mở từ Danh bạ). */
 /** manage: nằm trong nhóm "Quản lý" (menu web) / tab "Quản lý" (điện thoại). */
-const NAV: { id: Page; icon: NavIconName; label: string; admin?: boolean; hidden?: boolean; manage?: boolean }[] = [
+/** perm: chỉ hiện với người có quyền chức năng này (theo chức vụ; quản trị viên có mọi quyền). */
+const NAV: { id: Page; icon: NavIconName; label: string; perm?: AppPermission[]; hidden?: boolean; manage?: boolean }[] = [
   { id: "chat", icon: "chat", label: "Tin nhắn" },
   { id: "contacts", icon: "contacts", label: "Danh bạ" },
   { id: "vouchers", icon: "vouchers", label: "Mã ưu đãi" },
-  { id: "unit", icon: "units", label: "Thông tin đơn vị", admin: true, manage: true },
-  { id: "accounts", icon: "accounts", label: "Số Zalo", admin: true, manage: true },
-  { id: "staff", icon: "staff", label: "Nhân viên & phân quyền", admin: true, manage: true },
-  { id: "keywords", icon: "keywords", label: "Từ khoá cấm", admin: true, manage: true },
-  { id: "care", icon: "care", label: "Chăm sóc tự động", admin: true, manage: true },
-  { id: "groups", icon: "groups", label: "Nhóm Zalo", admin: true, hidden: true },
-  { id: "sla", icon: "sla", label: "Phản hồi khách", admin: true, manage: true },
+  { id: "unit", icon: "units", label: "Thông tin đơn vị", perm: ["UNIT_MANAGE"], manage: true },
+  { id: "accounts", icon: "accounts", label: "Số Zalo", perm: ["ZALO_ACCOUNT_MANAGE"], manage: true },
+  { id: "staff", icon: "staff", label: "Nhân viên & phân quyền", perm: ["STAFF_MANAGE"], manage: true },
+  { id: "keywords", icon: "keywords", label: "Từ khoá cấm", perm: ["KEYWORD_MANAGE"], manage: true },
+  { id: "care", icon: "care", label: "Chăm sóc tự động", perm: ["CARE_MANAGE", "INTEGRATION_MANAGE"], manage: true },
+  { id: "groups", icon: "groups", label: "Nhóm Zalo", perm: ["GROUP_MANAGE"], hidden: true },
+  { id: "sla", icon: "sla", label: "Phản hồi khách", perm: ["SLA_MANAGE"], manage: true },
 ];
 const SYSTEM_NAV: typeof NAV = [{ id: "units", icon: "units", label: "Đơn vị" }];
 
@@ -102,15 +103,15 @@ export function App() {
   if (!user) return <LoginPage onLogin={setUser} />;
 
   const isSystem = user.role === "superadmin";
-  const isAdmin = user.role === "admin";
-  const nav = isSystem ? SYSTEM_NAV : NAV.filter((n) => !n.admin || isAdmin);
+  const nav = isSystem ? SYSTEM_NAV : NAV.filter((n) => !n.perm || n.perm.some((p) => can(user, p)));
   const toggleNav = () => {
     setNavOpen((o) => {
       localStorage.setItem(NAV_KEY, o ? "0" : "1");
       return !o;
     });
   };
-  const current: Page = page === "account" || (page === "more" && mobile && isAdmin) || nav.some((n) => n.id === page) ? page : nav[0]!.id;
+  const hasManage = nav.some((n) => n.manage && !n.hidden);
+  const current: Page = page === "account" || (page === "more" && mobile && hasManage) || nav.some((n) => n.id === page) ? page : nav[0]!.id;
   const logout = async () => {
     await stopPushForLogout();
     setToken(null);
@@ -127,9 +128,9 @@ export function App() {
       {current === "accounts" && <ZaloAccountsPage />}
       {current === "staff" && <StaffPage me={user} />}
       {current === "keywords" && <KeywordsPage />}
-      {current === "care" && <CarePage />}
+      {current === "care" && <CarePage canCare={can(user, "CARE_MANAGE")} canPos={can(user, "INTEGRATION_MANAGE")} />}
       {current === "groups" && <GroupsPage />}
-      {current === "contacts" && <ContactsPage isAdmin={isAdmin} />}
+      {current === "contacts" && <ContactsPage canManageGroups={can(user, "GROUP_MANAGE")} />}
       {current === "vouchers" && <VouchersPage user={user} />}
       {current === "sla" && <SlaPage />}
       {current === "units" && <UnitsPage />}
@@ -148,7 +149,7 @@ export function App() {
           { id: "chat", icon: "chat", label: "Tin nhắn" },
           { id: "contacts", icon: "contacts", label: "Danh bạ" },
           { id: "vouchers", icon: "vouchers", label: "Ưu đãi" },
-          ...(isAdmin ? [{ id: "more" as Page, icon: "settings" as NavIconName, label: "Quản lý" }] : []),
+          ...(hasManage ? [{ id: "more" as Page, icon: "settings" as NavIconName, label: "Quản lý" }] : []),
           { id: "account", icon: "user", label: "Cá nhân" },
         ];
     // Trang quản lý mở từ tab "Quản lý" (Số Zalo, Nhân viên...): tab "Quản lý" sáng, đầu trang có nút quay lại.

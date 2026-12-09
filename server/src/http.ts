@@ -1,3 +1,4 @@
+import { APP_PERMISSIONS, type AppPermission } from "./appPermissions.ts";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { runAsSystem, type DB } from "./db.ts";
 import type { Role, Viewer } from "./permissions.ts";
@@ -51,7 +52,7 @@ export function intParam(v: unknown, name = "id"): number {
   return n;
 }
 
-export type AuthedUser = Viewer & { username: string; displayName: string };
+export type AuthedUser = Viewer & { username: string; displayName: string; /** Quyền chức năng từ chức vụ (quản trị viên: mọi quyền) */ perms: AppPermission[] };
 /** Người dùng đã đăng nhập, kể cả quản trị hệ thống (unitId = null). */
 export type SessionUser = Omit<AuthedUser, "unitId"> & { unitId: number | null; unitName: string | null; unitCode: string | null };
 
@@ -70,7 +71,23 @@ export function session(req: FastifyRequest): SessionUser {
 export function me(req: FastifyRequest): AuthedUser {
   const u = session(req);
   if (u.unitId === null || u.role === "superadmin") throw forbidden("Tài khoản quản trị hệ thống không dùng chức năng này của đơn vị");
-  return { id: u.id, role: u.role, unitId: u.unitId, username: u.username, displayName: u.displayName };
+  return { id: u.id, role: u.role, unitId: u.unitId, username: u.username, displayName: u.displayName, perms: u.perms };
+}
+
+/** Có quyền chức năng này không (quản trị viên luôn có). */
+export const hasPerm = (u: { role: string; perms: readonly string[] }, code: AppPermission) => u.role === "admin" || u.perms.includes(code);
+
+/**
+ * Người dùng của đơn vị có quyền chức năng `code` (qua chức vụ) hoặc là quản trị viên.
+ * Dùng cho các trang quản lý; phạm vi dữ liệu (số Zalo, khách) vẫn theo phòng ban / quyền riêng.
+ */
+export function requirePerm(req: FastifyRequest, code: AppPermission): AuthedUser {
+  const u = me(req);
+  if (!hasPerm(u, code)) {
+    const label = APP_PERMISSIONS.find((p) => p.code === code)?.label ?? code;
+    throw forbidden(`Bạn chưa có quyền “${label}”. Nhờ quản trị viên gán chức vụ có quyền này.`);
+  }
+  return u;
 }
 
 /** Admin của đơn vị. */
@@ -108,6 +125,7 @@ export type LoadedUser = {
   unit_active: number | null;
   unit_name: string | null;
   unit_code: string | null;
+  position_perms: string[] | null;
 };
 
 /** Đọc người dùng kèm đơn vị (phạm vi hệ thống: chạy trước khi biết người dùng thuộc đơn vị nào). */
@@ -117,8 +135,8 @@ export function loadUser(db: DB, id: number): Promise<LoadedUser | undefined> {
       (await db
         .prepare(
           `SELECT u.id, u.unit_id, u.username, u.display_name, u.role, u.active, u.token_version,
-                  n.active AS unit_active, n.name AS unit_name, n.code AS unit_code
-           FROM users u LEFT JOIN units n ON n.id = u.unit_id WHERE u.id = ?`,
+                  n.active AS unit_active, n.name AS unit_name, n.code AS unit_code, p.permissions AS position_perms
+           FROM users u LEFT JOIN units n ON n.id = u.unit_id LEFT JOIN positions p ON p.id = u.position_id WHERE u.id = ?`,
         )
         .get(id)) as LoadedUser | undefined,
   );

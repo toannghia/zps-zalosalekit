@@ -129,8 +129,8 @@ const TEMPLATES: Record<string, string[]> = {
   ],
 };
 
-export function CarePage() {
-  const [tab, setTab] = useState<Tab>("overview");
+export function CarePage({ canCare = true, canPos = true }: { canCare?: boolean; canPos?: boolean }) {
+  const [tab, setTab] = useState<Tab>(canCare ? "overview" : "services");
   const [meta, setMeta] = useState<Meta | null>(null);
   const [accounts, setAccounts] = useState<ZaloAccount[]>([]);
   useEffect(() => {
@@ -153,7 +153,7 @@ export function CarePage() {
         </div>
       </header>
       <div className="filters care-tabs">
-        {TABS.map((t) => (
+        {TABS.filter((t) => canCare || t.id === "services").map((t) => (
           <button key={t.id} className={`chip ${tab === t.id ? "on" : ""}`} onClick={() => setTab(t.id)}>
             {t.label}
           </button>
@@ -162,8 +162,8 @@ export function CarePage() {
       {tab === "overview" && <Overview meta={meta} accounts={accounts} />}
       {tab === "rules" && <Rules meta={meta} accounts={accounts} />}
       {tab === "queue" && <Queue meta={meta} />}
-      {tab === "referral" && <ReferralTab />}
-      {tab === "services" && <Services />}
+      {tab === "referral" && <ReferralTab canPos={canPos} />}
+      {tab === "services" && <Services canPos={canPos} canCare={canCare} />}
       {tab === "settings" && <SettingsTab accounts={accounts} />}
     </div>
   );
@@ -775,7 +775,7 @@ function Queue({ meta }: { meta: Meta }) {
   );
 }
 
-function Services() {
+function Services({ canPos, canCare }: { canPos: boolean; canCare: boolean }) {
   const toast = useToast();
   const [items, setItems] = useState<Service[]>([]);
   const [name, setName] = useState("");
@@ -851,6 +851,7 @@ function Services() {
           </tbody>
         </table>
       </div>
+      {canPos && (
       <div className="card pad">
         <h4>Nhập lần mua từ file (CSV)</h4>
         <p className="muted small">
@@ -874,6 +875,7 @@ function Services() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

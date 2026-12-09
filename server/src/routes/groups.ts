@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AppDeps } from "../app.ts";
 import { GroupError, type BroadcastPayload, type GroupService } from "../groups/service.ts";
-import { HttpError, bad, body, bool, forbidden, intParam, me, notFound, requireAdmin, str } from "../http.ts";
+import { HttpError, bad, body, bool, forbidden, intParam, me, notFound, requirePerm, str } from "../http.ts";
 import { visibilitySql } from "../permissions.ts";
 import { loadConversationFor } from "../views.ts";
 
@@ -122,14 +122,14 @@ export async function groupRoutes(app: FastifyInstance, deps: AppDeps & { groups
   });
 
   app.post("/zalo-accounts/:id/groups/sync", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "GROUP_MANAGE");
     const accountId = intParam((req.params as { id: string }).id);
     if (!(await db.prepare("SELECT 1 FROM zalo_accounts WHERE id = ? AND unit_id = ?").get(accountId, u.unitId))) throw notFound("Không tìm thấy số Zalo");
     return wrap(() => groups.sync(accountId, u.id));
   });
 
   app.post("/groups", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "GROUP_MANAGE");
     const b = body(req);
     const accountId = intParam(b.zaloAccountId, "zaloAccountId");
     if (!(await db.prepare("SELECT 1 FROM zalo_accounts WHERE id = ? AND unit_id = ?").get(accountId, u.unitId))) throw bad("Số Zalo không tồn tại");
@@ -138,36 +138,36 @@ export async function groupRoutes(app: FastifyInstance, deps: AppDeps & { groups
   });
 
   app.get("/groups/limits", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "GROUP_MANAGE");
     return await groups.limits();
   });
 
   app.put("/groups/limits", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "GROUP_MANAGE");
     return wrap(() => groups.saveLimits(body(req)));
   });
 
   app.get("/group-actions", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "GROUP_MANAGE");
     const q = req.query as { accountId?: string };
     return await groups.actions({ accountId: q.accountId ? intParam(q.accountId, "accountId") : undefined, limit: 300 });
   });
 
   // ----- Gửi vào nhiều nhóm -----
   app.get("/group-broadcasts", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "GROUP_MANAGE");
     return await groups.broadcasts();
   });
 
   app.get("/group-broadcasts/:id", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "GROUP_MANAGE");
     const b = await groups.broadcast(intParam((req.params as { id: string }).id));
     if (!b) throw notFound();
     return b;
   });
 
   app.post("/group-broadcasts", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "GROUP_MANAGE");
     const b = body(req);
     const title = str(b, "title", { max: 200 });
     const payload = payloadFrom(b);
@@ -180,7 +180,7 @@ export async function groupRoutes(app: FastifyInstance, deps: AppDeps & { groups
   });
 
   app.post("/group-broadcasts/:id/cancel", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "GROUP_MANAGE");
     return wrap(() => groups.cancelBroadcast(intParam((req.params as { id: string }).id)));
   });
 }

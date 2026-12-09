@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app.ts";
 import { now, runAsSystem } from "../db.ts";
-import { bad, body, me, requireAdmin, str } from "../http.ts";
+import { bad, body, me, requirePerm, str } from "../http.ts";
 
 /**
  * Thông tin đơn vị: quản trị viên đơn vị tự cập nhật tên hiển thị và thông tin liên hệ.
@@ -72,7 +72,7 @@ export async function unitSettingsRoutes(app: FastifyInstance, deps: AppDeps) {
   });
 
   app.patch("/unit", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "UNIT_MANAGE");
     const b = body(req);
     const sets: string[] = [];
     const vals: Record<string, unknown> = { id: u.unitId, t: now() };

@@ -131,7 +131,7 @@ type ReferralRow = {
   rewardVoucher: string | null;
 };
 
-export function ReferralTab() {
+export function ReferralTab({ canPos = true }: { canPos?: boolean }) {
   const toast = useToast();
   const [s, setS] = useState<ReferralSettings | null>(null);
   const [stats, setStats] = useState<{ total: number; rewarded: number; last30Days: number } | null>(null);
@@ -150,8 +150,8 @@ export function ReferralTab() {
       })
       .catch((e) => toast(errText(e), "err"));
     api<ReferralRow[]>("GET", "/care/referrals").then(setRows).catch(() => {});
-    api<typeof integ>("GET", "/care/integration").then(setInteg).catch(() => {});
-  }, [toast]);
+    if (canPos) api<typeof integ>("GET", "/care/integration").then(setInteg).catch(() => {});
+  }, [toast, canPos]);
   useEffect(load, [load]);
   if (!s) return null;
   const save = async (next: ReferralSettings) => {
@@ -283,6 +283,7 @@ export function ReferralTab() {
           </table>
         </div>
       </div>
+      {canPos && (
       <div className="card pad form" style={{ marginTop: 16 }}>
         <h4>Kết nối phần mềm bán hàng (POS, VD ZENPOS)</h4>
         <p className="muted small">
@@ -318,6 +319,7 @@ export function ReferralTab() {
           </div>
         )}
       </div>
+      )}
     </>
   );
 }

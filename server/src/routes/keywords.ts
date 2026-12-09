@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app.ts";
 import type { DB } from "../db.ts";
 import { now } from "../db.ts";
-import { bad, body, intParam, requireAdmin, str } from "../http.ts";
+import { bad, body, intParam, requirePerm, str } from "../http.ts";
 
 /** Chuẩn hoá để so khớp: thường hoá, bỏ dấu, gộp khoảng trắng. "Chuyển Khoản" ~ "chuyen  khoan". */
 export function normalize(s: string): string {
@@ -32,7 +32,7 @@ export async function keywordRoutes(app: FastifyInstance, deps: AppDeps) {
   const { db } = deps;
 
   app.get("/keywords", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "KEYWORD_MANAGE");
     return (
       (await db
         .prepare(
@@ -45,7 +45,7 @@ export async function keywordRoutes(app: FastifyInstance, deps: AppDeps) {
 
   /** Thêm nhiều từ khoá cùng lúc: mỗi dòng một từ. */
   app.post("/keywords", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "KEYWORD_MANAGE");
     const b = body(req);
     const lines = str(b, "patterns", { max: 10_000 })
       .split(/\r?\n/)
@@ -60,13 +60,13 @@ export async function keywordRoutes(app: FastifyInstance, deps: AppDeps) {
   });
 
   app.delete("/keywords/:id", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "KEYWORD_MANAGE");
     await db.prepare("DELETE FROM banned_keywords WHERE id = ? AND unit_id = ?").run(intParam((req.params as { id: string }).id), u.unitId);
     return { ok: true };
   });
 
   app.get("/keywords/violations", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "KEYWORD_MANAGE");
     return await db
       .prepare(
         `SELECT b.id, b.keyword, b.text, b.at, u.display_name AS user_name, c.name AS conversation_name, b.conversation_id AS conversation_id

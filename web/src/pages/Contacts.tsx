@@ -7,7 +7,8 @@ type Filter = "all" | "chatted" | "never";
 type Kind = "all" | "user" | "group";
 
 /** Danh bạ (bạn bè Zalo) của từng số Zalo, đồng bộ từ Zalo về. */
-export function ContactsPage({ isAdmin }: { isAdmin: boolean }) {
+export function ContactsPage({ canManageGroups }: { canManageGroups: boolean }) {
+  const isAdmin = canManageGroups;
   const toast = useToast();
   const [accounts, setAccounts] = useState<ContactAccount[] | null>(null);
   const [accountId, setAccountId] = useState<number | null>(null);

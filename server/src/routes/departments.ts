@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app.ts";
 import { accessValues, accessView, departmentMemberIds, syncAccess, type AccessInput, type AccessRowDb } from "../access.ts";
 import { now, tx, type DB } from "../db.ts";
-import { bad, body, bool, intParam, notFound, requireAdmin, str } from "../http.ts";
+import { bad, body, bool, intParam, notFound, forbidden, requirePerm, str } from "../http.ts";
 
 /**
  * Phòng ban do từng đơn vị tự cấu hình (chỉ quản trị viên đơn vị).
@@ -63,13 +63,13 @@ export async function departmentRoutes(app: FastifyInstance, deps: AppDeps) {
   };
 
   app.get("/departments", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const rows = (await db.prepare("SELECT * FROM departments WHERE unit_id = ? ORDER BY lower(name)").all(admin.unitId)) as DeptRow[];
     return Promise.all(rows.map(view));
   });
 
   app.post("/departments", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const { name, description } = await input(admin.unitId, body(req), null);
     const t = now();
     const d = (await db
@@ -79,7 +79,7 @@ export async function departmentRoutes(app: FastifyInstance, deps: AppDeps) {
   });
 
   app.patch("/departments/:id", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const d = await getDept(admin.unitId, intParam((req.params as { id: string }).id));
     const { name, description } = await input(admin.unitId, body(req), d.id);
     const row = (await db
@@ -89,7 +89,7 @@ export async function departmentRoutes(app: FastifyInstance, deps: AppDeps) {
   });
 
   app.delete("/departments/:id", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const d = await getDept(admin.unitId, intParam((req.params as { id: string }).id));
     const members = await departmentMemberIds(db, d.id);
     await tx(db, async () => {
@@ -102,10 +102,11 @@ export async function departmentRoutes(app: FastifyInstance, deps: AppDeps) {
 
   /** Thay toàn bộ quyền theo số Zalo của phòng ban. */
   app.put("/departments/:id/access", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const d = await getDept(admin.unitId, intParam((req.params as { id: string }).id));
     const items = await parseAccessList(db, admin.unitId, body(req).accounts);
     const members = await departmentMemberIds(db, d.id);
+    if (admin.role !== "admin" && members.includes(admin.id)) throw forbidden("Bạn không thể tự sửa quyền số Zalo của phòng ban mình đang thuộc");
     await tx(db, async () => {
       await db.prepare("DELETE FROM department_zalo_access WHERE department_id = ?").run(d.id);
       const ins = db.prepare(
@@ -121,7 +122,7 @@ export async function departmentRoutes(app: FastifyInstance, deps: AppDeps) {
 
   /** Thay toàn bộ thành viên của phòng ban. */
   app.put("/departments/:id/members", async (req) => {
-    const admin = requireAdmin(req);
+    const admin = requirePerm(req, "STAFF_MANAGE");
     const d = await getDept(admin.unitId, intParam((req.params as { id: string }).id));
     const list = body(req).userIds;
     if (!Array.isArray(list)) throw bad('"userIds" phải là mảng');
@@ -130,6 +131,7 @@ export async function departmentRoutes(app: FastifyInstance, deps: AppDeps) {
       if (!(await db.prepare("SELECT 1 FROM users WHERE id = ? AND unit_id = ?").get(id, admin.unitId))) throw bad(`Không có nhân viên #${id}`);
     }
     const before = await departmentMemberIds(db, d.id);
+    if (admin.role !== "admin" && before.includes(admin.id) !== ids.includes(admin.id)) throw forbidden("Bạn không thể tự thêm hoặc bỏ mình khỏi phòng ban");
     await tx(db, async () => {
       await db.prepare("DELETE FROM department_members WHERE department_id = ?").run(d.id);
       for (const id of ids) await db.prepare("INSERT INTO department_members (department_id, user_id) VALUES (?, ?)").run(d.id, id);

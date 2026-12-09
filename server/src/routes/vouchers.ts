@@ -6,7 +6,7 @@ import { groupIdsOf } from "../care/customers.ts";
 import { DAY } from "../care/segments.ts";
 import { checkRedeem, expiryFor, logVoucherEvent, normalizeCode, VoucherError } from "../care/voucher.ts";
 import { now, tx } from "../db.ts";
-import { HttpError, bad, body, forbidden, intParam, me, notFound, requireAdmin, str } from "../http.ts";
+import { HttpError, bad, body, forbidden, intParam, me, notFound, requirePerm, str } from "../http.ts";
 import { getAccess } from "../permissions.ts";
 import { loadConversationFor } from "../views.ts";
 import { promoUsesBetween } from "./promotions.ts";
@@ -180,13 +180,13 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
   };
 
   app.get("/care/vouchers", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "VOUCHER_MANAGE");
     await care.expireVouchers();
     return (await filtered(req.query as Filter, 500)).map(voucherView);
   });
 
   app.get("/care/vouchers/stats", async (req) => {
-    requireAdmin(req);
+    requirePerm(req, "VOUCHER_MANAGE");
     await care.expireVouchers();
     const q = req.query as Filter;
     const rows = await filtered({ from: q.from, to: q.to }, 100_000);
@@ -224,7 +224,7 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
   });
 
   app.get("/care/vouchers/export.csv", async (req, reply) => {
-    requireAdmin(req);
+    requirePerm(req, "VOUCHER_MANAGE");
     await care.expireVouchers();
     const rows = (await filtered(req.query as Filter, 100_000)).map(voucherView);
     const STATUS: Record<string, string> = { issued: "Còn hiệu lực", redeemed: "Đã dùng", expired: "Hết hạn", void: "Đã huỷ" };
@@ -257,7 +257,7 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
   });
 
   app.post("/vouchers/:code/void", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "VOUCHER_MANAGE");
     const v = await findVoucher((req.params as { code: string }).code);
     if (!v) throw notFound("Không tìm thấy mã ưu đãi");
     const reason = str(body(req), "reason", { optional: true, max: 300 }) || "Huỷ thủ công";
@@ -271,7 +271,7 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
 
   /** Gia hạn mã còn hiệu lực hoặc đã hết hạn: hạn mới = N ngày kể từ hôm nay. */
   app.post("/vouchers/:code/extend", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "VOUCHER_MANAGE");
     await care.expireVouchers();
     const v = await findVoucher((req.params as { code: string }).code);
     if (!v) throw notFound("Không tìm thấy mã ưu đãi");
@@ -289,7 +289,7 @@ export async function voucherRoutes(app: FastifyInstance, deps: AppDeps & { care
 
   /** Hoàn tác khi xác nhận nhầm: mã trở lại chưa dùng, xoá lần mua tạo ra lúc xác nhận. */
   app.post("/vouchers/:code/unredeem", async (req) => {
-    const u = requireAdmin(req);
+    const u = requirePerm(req, "VOUCHER_MANAGE");
     const v = await findVoucher((req.params as { code: string }).code);
     if (!v) throw notFound("Không tìm thấy mã ưu đãi");
     if (v.status !== "redeemed") throw bad("Mã này chưa được sử dụng");

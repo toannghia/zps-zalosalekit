@@ -1,7 +1,21 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { NavIcon } from "../../components/icons.tsx";
-import { api, type AccountAccess, type Department, type Staff, type User, type ZaloAccount } from "../../api.ts";
+import { api, fmtDateTime, type AccountAccess, type Department, type Staff, type User, type ZaloAccount } from "../../api.ts";
 import { Avatar, errText, Modal, useToast } from "../../components/ui.tsx";
+import {
+  ActivityDialog,
+  AssignDepartmentsDialog,
+  AssignPositionDialog,
+  PermissionsTab,
+  PositionsTab,
+  RoleDialog,
+  SecurityDialog,
+  StaffDetail,
+  StaffMenu,
+  type PermissionDef,
+  type Position,
+  type StaffAction,
+} from "./StaffManage.tsx";
 
 const PERMS: { key: keyof AccountAccess; label: string; hint: string }[] = [
   { key: "canViewUnassigned", label: "Thấy khách chưa phân công", hint: "Bật cho lễ tân/CSKH trực để nhận khách mới. Tắt: chỉ thấy khách mình phụ trách." },
@@ -33,7 +47,13 @@ const accessSummary = (a: AccountAccess) => PERMS.filter((p) => a[p.key]).map((p
 
 export function StaffPage({ me }: { me: User }) {
   const toast = useToast();
-  const [tab, setTab] = useState<"staff" | "departments">("staff");
+  const [tab, setTab] = useState<"staff" | "departments" | "positions" | "permissions">("staff");
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [catalog, setCatalog] = useState<PermissionDef[]>([]);
+  const [posFilter, setPosFilter] = useState<number | "" | "none">("");
+  /** Hộp thoại đang mở cho một nhân viên (id để luôn lấy dữ liệu mới nhất sau khi tải lại). */
+  const [dlg, setDlg] = useState<{ kind: StaffAction; id: number } | null>(null);
+  const [detailId, setDetailId] = useState<number | null>(null);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [accounts, setAccounts] = useState<ZaloAccount[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -46,10 +66,18 @@ export function StaffPage({ me }: { me: User }) {
 
   const load = useCallback(async () => {
     try {
-      const [s, a, d] = await Promise.all([api<Staff[]>("GET", "/staff"), api<ZaloAccount[]>("GET", "/zalo-accounts"), api<Department[]>("GET", "/departments")]);
+      const [s, a, d, p, c] = await Promise.all([
+        api<Staff[]>("GET", "/staff"),
+        api<ZaloAccount[]>("GET", "/zalo-accounts"),
+        api<Department[]>("GET", "/departments"),
+        api<Position[]>("GET", "/positions"),
+        api<PermissionDef[]>("GET", "/permissions"),
+      ]);
+      setCatalog(c);
       setStaff(s);
       setAccounts(a);
       setDepartments(d);
+      setPositions(p);
     } catch (e) {
       toast(errText(e), "err");
     }
@@ -59,14 +87,17 @@ export function StaffPage({ me }: { me: User }) {
   }, [load]);
 
   const accName = (id: number) => accounts.find((a) => a.id === id)?.displayName ?? `#${id}`;
-  const shown = staff.filter((s) =>
-    deptFilter === "" ? true : deptFilter === "none" ? s.role !== "admin" && s.departments.length === 0 : s.departments.some((d) => d.id === deptFilter),
-  );
+  const shown = staff
+    .filter((s) =>
+      deptFilter === "" ? true : deptFilter === "none" ? s.role !== "admin" && s.departments.length === 0 : s.departments.some((d) => d.id === deptFilter),
+    )
+    .filter((s) => (posFilter === "" ? true : posFilter === "none" ? !s.position : s.position?.id === posFilter));
 
   const toggleActive = async (s: Staff) => {
-    if (s.active && !window.confirm(`Khoá tài khoản “${s.displayName}”? Người này sẽ bị đăng xuất ngay. Nhớ bàn giao khách trước.`)) return;
+    if (s.active && !window.confirm(`Vô hiệu hoá tài khoản “${s.displayName}”? Người này bị đăng xuất ngay và không đăng nhập được nữa (vẫn giữ lịch sử). Nhớ bàn giao khách trước.`)) return;
     try {
       await api("PATCH", `/staff/${s.id}`, { active: !s.active });
+      toast(s.active ? `Đã vô hiệu hoá ${s.displayName}` : `Đã kích hoạt lại ${s.displayName}`);
       await load();
     } catch (e) {
       toast(errText(e), "err");
@@ -74,7 +105,7 @@ export function StaffPage({ me }: { me: User }) {
   };
 
   const remove = async (s: Staff) => {
-    if (!window.confirm(`Xoá hẳn nhân viên “${s.displayName}”? Chỉ xoá được người chưa có lịch sử làm việc; người đã làm việc thì hãy dùng Khoá.`)) return;
+    if (!window.confirm(`Xoá hẳn nhân viên “${s.displayName}”? Chỉ xoá được người chưa có lịch sử làm việc; người đã làm việc thì hãy dùng Vô hiệu hoá.`)) return;
     try {
       await api("DELETE", `/staff/${s.id}`);
       toast(`Đã xoá ${s.displayName}`);
@@ -83,6 +114,20 @@ export function StaffPage({ me }: { me: User }) {
       toast(errText(e), "err");
     }
   };
+
+  const byId = (id: number) => staff.find((x) => x.id === id) ?? null;
+  const act = (s: Staff, a: StaffAction) => {
+    if (a === "view") return setDetailId(s.id);
+    if (a === "edit") return setEditingInfo(s);
+    if (a === "access") return setEditing(s);
+    if (a === "handover") return setHandover(s);
+    if (a === "password") return setResetting(s);
+    if (a === "toggle") return void toggleActive(s);
+    if (a === "delete") return void remove(s).then(() => setDetailId((d) => (d === s.id ? null : d)));
+    setDlg({ kind: a, id: s.id });
+  };
+  const dlgStaff = dlg ? byId(dlg.id) : null;
+  const detail = detailId !== null ? byId(detailId) : null;
 
   return (
     <div className="page">
@@ -93,8 +138,8 @@ export function StaffPage({ me }: { me: User }) {
             Nhân viên & phân quyền
           </h2>
           <p className="muted">
-            Nhân viên nhận quyền theo từng số Zalo từ <b>phòng ban</b> mình thuộc, cộng với quyền cấp riêng. Nhân viên luôn thấy khách <b>mình phụ trách</b>; khách chưa
-            phân công chỉ hiện với ai có “Thấy khách chưa phân công”.
+            <b>Chức vụ</b> quyết định được dùng trang quản lý nào. <b>Phòng ban</b> (và quyền cấp riêng) quyết định được dùng số Zalo nào, thấy khách nào. Nhân viên luôn
+            thấy khách <b>mình phụ trách</b>; khách chưa phân công chỉ hiện với ai có “Thấy khách chưa phân công”.
           </p>
         </div>
         {tab === "staff" && (
@@ -111,12 +156,35 @@ export function StaffPage({ me }: { me: User }) {
         <button className={`chip ${tab === "departments" ? "on" : ""}`} onClick={() => setTab("departments")}>
           Phòng ban ({departments.length})
         </button>
+        <button className={`chip ${tab === "positions" ? "on" : ""}`} onClick={() => setTab("positions")}>
+          Chức vụ ({positions.length})
+        </button>
+        <button className={`chip ${tab === "permissions" ? "on" : ""}`} onClick={() => setTab("permissions")}>
+          Quyền truy cập
+        </button>
       </div>
 
+      {tab === "positions" && <PositionsTab positions={positions} catalog={catalog} staff={staff} me={me} onChanged={load} />}
+      {tab === "permissions" && <PermissionsTab catalog={catalog} positions={positions} onManage={() => setTab("positions")} />}
       {tab === "departments" && <DepartmentsTab departments={departments} staff={staff} accounts={accounts} onChanged={load} />}
 
-      {tab === "staff" && departments.length > 0 && (
+      {tab === "staff" && (departments.length > 0 || positions.length > 0) && (
         <div className="dept-filter">
+          {positions.length > 0 && (
+            <label className="row gap">
+              <span className="muted small">Chức vụ</span>
+              <select value={posFilter} onChange={(e) => setPosFilter(e.target.value === "" || e.target.value === "none" ? e.target.value : Number(e.target.value))}>
+                <option value="">Tất cả</option>
+                {positions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value="none">Chưa có chức vụ</option>
+              </select>
+            </label>
+          )}
+          {departments.length > 0 && (
           <label className="row gap">
             <span className="muted small">Phòng ban</span>
             <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value === "" || e.target.value === "none" ? e.target.value : Number(e.target.value))}>
@@ -129,6 +197,7 @@ export function StaffPage({ me }: { me: User }) {
               <option value="none">Chưa thuộc phòng ban nào</option>
             </select>
           </label>
+          )}
           <span className="muted small">{shown.length} người</span>
         </div>
       )}
@@ -138,10 +207,12 @@ export function StaffPage({ me }: { me: User }) {
         <thead>
           <tr>
             <th>Nhân viên</th>
+            <th>Chức vụ</th>
             <th>Phòng ban</th>
             <th>Số Zalo được dùng</th>
             <th>Đang phụ trách</th>
             <th>Trạng thái</th>
+            <th>Đăng nhập gần nhất</th>
             <th />
           </tr>
         </thead>
@@ -152,7 +223,10 @@ export function StaffPage({ me }: { me: User }) {
                 <div className="row gap">
                   <Avatar name={s.displayName} />
                   <div>
-                    <b>{s.displayName}</b> {s.role === "admin" && <span className="tag tag-admin">Quản trị</span>}
+                    <button type="button" className="staff-name" onClick={() => setDetailId(s.id)}>
+                      {s.displayName}
+                    </button>{" "}
+                    {s.role === "admin" && <span className="tag tag-admin">Quản trị</span>}
                     <div className="muted small">
                       {s.username}
                       {s.phone && ` · ${s.phone}`}
@@ -161,6 +235,7 @@ export function StaffPage({ me }: { me: User }) {
                   </div>
                 </div>
               </td>
+              <td>{s.position ? <span className="tag tag-pos">{s.position.name}</span> : <span className="muted small">—</span>}</td>
               <td>
                 {s.departments.length ? (
                   <div className="acc-perm-list">
@@ -192,34 +267,10 @@ export function StaffPage({ me }: { me: User }) {
                 )}
               </td>
               <td>{s.assignedCount} khách</td>
-              <td>{s.active ? <span className="ok">Hoạt động</span> : <span className="warn">Đã khoá</span>}</td>
+              <td>{s.active ? <span className="ok">Hoạt động</span> : <span className="warn">Vô hiệu hoá</span>}</td>
+              <td className="muted small">{s.lastLoginAt ? fmtDateTime(s.lastLoginAt) : "Chưa đăng nhập"}</td>
               <td className="actions">
-                <button className="btn btn-sm" onClick={() => setEditingInfo(s)}>
-                  Sửa
-                </button>
-                {s.role !== "admin" && (
-                  <button className="btn btn-sm" onClick={() => setEditing(s)}>
-                    Phân quyền
-                  </button>
-                )}
-                {s.assignedCount > 0 && (
-                  <button className="btn btn-sm" onClick={() => setHandover(s)}>
-                    Bàn giao khách
-                  </button>
-                )}
-                <button className="btn btn-sm" onClick={() => setResetting(s)}>
-                  Đổi mật khẩu
-                </button>
-                {s.id !== me.id && (
-                  <button className={`btn btn-sm ${s.active ? "btn-danger" : ""}`} onClick={() => toggleActive(s)}>
-                    {s.active ? "Khoá" : "Mở khoá"}
-                  </button>
-                )}
-                {s.id !== me.id && (
-                  <button className="btn btn-sm btn-danger" onClick={() => remove(s)} title="Chỉ xoá được người chưa có lịch sử làm việc">
-                    Xoá
-                  </button>
-                )}
+                <StaffMenu staff={s} me={me} onAction={(a) => act(s, a)} />
               </td>
             </tr>
           ))}
@@ -231,7 +282,35 @@ export function StaffPage({ me }: { me: User }) {
       {editingInfo && <StaffFormDialog staff={editingInfo} me={me} onClose={() => setEditingInfo(null)} onDone={load} />}
       {editing && <AccessDialog staff={editing} accounts={accounts} departments={departments} onClose={() => setEditing(null)} onDone={load} />}
       {handover && <HandoverDialog from={handover} staff={staff} accounts={accounts} onClose={() => setHandover(null)} onDone={load} />}
-      {resetting && <ResetPasswordDialog staff={resetting} onClose={() => setResetting(null)} />}
+      {resetting && <ResetPasswordDialog staff={resetting} onClose={() => setResetting(null)} onDone={load} />}
+      {detail && <StaffDetail staff={detail} me={me} accounts={accounts} positions={positions} onClose={() => setDetailId(null)} onAction={(a) => act(detail, a)} />}
+      {dlg?.kind === "role" && dlgStaff && <RoleDialog staff={dlgStaff} onClose={() => setDlg(null)} onDone={load} />}
+      {dlg?.kind === "position" && dlgStaff && (
+        <AssignPositionDialog
+          staff={dlgStaff}
+          positions={positions}
+          onClose={() => setDlg(null)}
+          onDone={load}
+          onManage={() => {
+            setDlg(null);
+            setDetailId(null);
+            setTab("positions");
+          }}
+        />
+      )}
+      {dlg?.kind === "departments" && dlgStaff && <AssignDepartmentsDialog staff={dlgStaff} departments={departments} onClose={() => setDlg(null)} onDone={load} />}
+      {dlg?.kind === "security" && dlgStaff && (
+        <SecurityDialog
+          staff={dlgStaff}
+          me={me}
+          onClose={() => setDlg(null)}
+          onDone={load}
+          onResetPassword={() => setResetting(dlgStaff)}
+          onToggle={() => void toggleActive(dlgStaff)}
+          onActivity={() => setDlg({ kind: "activity", id: dlgStaff.id })}
+        />
+      )}
+      {dlg?.kind === "activity" && dlgStaff && <ActivityDialog staff={dlgStaff} onClose={() => setDlg(null)} />}
     </div>
   );
 }
@@ -247,7 +326,12 @@ function StaffFormDialog({ staff, me, onClose, onDone }: { staff: Staff | null; 
     phone: staff?.phone ?? "",
     email: staff?.email ?? "",
     note: staff?.note ?? "",
+    positionId: staff?.position?.id ?? null,
   });
+  const [positions, setPositions] = useState<Position[]>([]);
+  useEffect(() => {
+    api<Position[]>("GET", "/positions").then(setPositions, () => {});
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const isMe = staff?.id === me.id;
@@ -261,7 +345,7 @@ function StaffFormDialog({ staff, me, onClose, onDone }: { staff: Staff | null; 
         toast(`Đã lưu thông tin ${f.displayName}`);
       } else {
         await api("POST", "/staff", f);
-        toast(`Đã tạo ${f.displayName}. Tiếp theo: bấm “Phân quyền” để cấp số Zalo hoặc xếp vào phòng ban.`);
+        toast(`Đã tạo ${f.displayName}. Tiếp theo: ở menu ⋯ chọn “Gán phòng ban” hoặc “Phân quyền số Zalo”.`);
       }
       onDone();
       onClose();
@@ -296,6 +380,19 @@ function StaffFormDialog({ staff, me, onClose, onDone }: { staff: Staff | null; 
             <option value="admin">Quản trị viên (toàn quyền)</option>
           </select>
         </label>
+        {positions.length > 0 && (
+          <label>
+            Chức vụ
+            <select value={f.positionId ?? ""} onChange={(e) => setF({ ...f, positionId: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">Chưa có chức vụ</option>
+              {positions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="form-row">
           <label>
             Số điện thoại
@@ -795,7 +892,7 @@ function HandoverDialog({
   );
 }
 
-function ResetPasswordDialog({ staff, onClose }: { staff: Staff; onClose: () => void }) {
+function ResetPasswordDialog({ staff, onClose, onDone }: { staff: Staff; onClose: () => void; onDone?: () => void }) {
   const toast = useToast();
   const [pw, setPw] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -803,14 +900,15 @@ function ResetPasswordDialog({ staff, onClose }: { staff: Staff; onClose: () => 
     e.preventDefault();
     try {
       await api("PATCH", `/staff/${staff.id}`, { password: pw });
-      toast("Đã đổi mật khẩu. Người dùng sẽ phải đăng nhập lại.");
+      toast("Đã đặt lại mật khẩu. Người dùng sẽ phải đăng nhập lại.");
+      onDone?.();
       onClose();
     } catch (err) {
       setError(errText(err));
     }
   };
   return (
-    <Modal title={`Đổi mật khẩu – ${staff.displayName}`} onClose={onClose} width={420}>
+    <Modal title={`Đặt lại mật khẩu – ${staff.displayName}`} onClose={onClose} width={420}>
       <form className="form" onSubmit={submit}>
         <label>
           Mật khẩu mới
