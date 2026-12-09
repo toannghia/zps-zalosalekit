@@ -4,6 +4,7 @@ import { hashPassword } from "../crypto.ts";
 import { now, tx } from "../db.ts";
 import { bad, body, bool, intParam, notFound, requireSuperAdmin, str } from "../http.ts";
 import { transferZaloAccount } from "../transferAccount.ts";
+import { moveUserToUnit } from "../moveUser.ts";
 
 /**
  * Quản trị hệ thống (vai trò superadmin của ZPS): tạo / sửa / khoá đơn vị và tài khoản admin của đơn vị.
@@ -149,6 +150,62 @@ export async function unitRoutes(app: FastifyInstance, deps: AppDeps) {
     for (const u of users) deps.revokeRealtime(u.id);
     console.log(`[units] chuyển số Zalo #${accountId} (${acc.display_name}) từ đơn vị #${acc.unit_id} sang #${toUnitId}`);
     return { ok: true, fromUnitId: acc.unit_id, toUnitId, ...summary! };
+  });
+
+  /** Mọi tài khoản của một đơn vị (để chọn chuyển sang cơ sở khác). Chỉ thông tin tài khoản, không xem dữ liệu khách. */
+  app.get("/admin/units/:id/users", async (req) => {
+    requireSuperAdmin(req);
+    const id = intParam((req.params as { id: string }).id);
+    await getUnit(id);
+    const rows = (await db
+      .prepare(
+        `SELECT u.id, u.username, u.display_name, u.staff_code, u.role, u.active,
+                (SELECT COUNT(*) FROM department_members m WHERE m.user_id = u.id) AS departments,
+                (SELECT COUNT(*) FROM staff_zalo_access s WHERE s.user_id = u.id) AS access,
+                (SELECT COUNT(*) FROM conversation_assignees a WHERE a.user_id = u.id) AS assigned
+           FROM users u WHERE u.unit_id = ? ORDER BY u.role, u.display_name`,
+      )
+      .all(id)) as {
+      id: number;
+      username: string;
+      display_name: string;
+      staff_code: string | null;
+      role: string;
+      active: number;
+      departments: number;
+      access: number;
+      assigned: number;
+    }[];
+    return rows.map((u) => ({
+      id: u.id,
+      username: u.username,
+      displayName: u.display_name,
+      staffCode: u.staff_code,
+      role: u.role,
+      active: !!u.active,
+      departmentCount: Number(u.departments),
+      zaloAccessCount: Number(u.access),
+      assignedCount: Number(u.assigned),
+    }));
+  });
+
+  /**
+   * Chuyển một tài khoản (nhân viên hoặc quản trị viên) sang đơn vị / cơ sở khác, giữ nguyên đăng nhập, tên, mã nhân viên.
+   * Gỡ phòng ban, quyền số Zalo, khách đang phụ trách, chức vụ của cơ sở cũ (xem moveUser.ts). Người đó phải đăng nhập lại.
+   */
+  app.post("/admin/users/:id/move", async (req) => {
+    requireSuperAdmin(req);
+    const userId = intParam((req.params as { id: string }).id);
+    const toUnitId = intParam(body(req).toUnitId, "toUnitId");
+    const before = new Map<number, number[]>();
+    for (const r of (await db.prepare("SELECT conversation_id FROM conversation_assignees WHERE user_id = ?").all(userId)) as { conversation_id: number }[]) {
+      before.set(Number(r.conversation_id), await manager.audience(Number(r.conversation_id)));
+    }
+    const { conversations, ...summary } = await moveUserToUnit(db, userId, toUnitId);
+    deps.revokeRealtime(userId);
+    for (const c of conversations) await manager.broadcastConversation(c, before.get(c));
+    console.log(`[units] chuyển tài khoản #${userId} từ đơn vị #${summary.fromUnitId} sang #${toUnitId}`);
+    return { ok: true, ...summary };
   });
 
   /** Sửa tên / ghi chú, khoá hoặc mở khoá đơn vị. */

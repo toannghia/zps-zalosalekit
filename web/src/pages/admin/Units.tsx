@@ -234,11 +234,15 @@ function UnitDialog({ id, onClose, onChanged }: { id: number; onClose: () => voi
   const [adding, setAdding] = useState(false);
   const [resetting, setResetting] = useState<UnitAdmin | null>(null);
   const [transferring, setTransferring] = useState<UnitZaloAccount | null>(null);
+  const [users, setUsers] = useState<UnitUser[]>([]);
+  const [userQ, setUserQ] = useState("");
+  const [moving, setMoving] = useState<UnitUser | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const u = await api<Unit>("GET", `/admin/units/${id}`);
+      const [u, us] = await Promise.all([api<Unit>("GET", `/admin/units/${id}`), api<UnitUser[]>("GET", `/admin/units/${id}/users`)]);
       setUnit(u);
+      setUsers(us);
       setF({ name: u.name, code: u.code, note: u.note ?? "" });
     } catch (e) {
       toast(errText(e), "err");
@@ -359,6 +363,47 @@ function UnitDialog({ id, onClose, onChanged }: { id: number; onClose: () => voi
           </table>
 
           <div className="section-head">
+            <h4>Tài khoản của đơn vị ({users.length})</h4>
+          </div>
+          <p className="muted small">
+            Chuyển một nhân viên sang cơ sở khác mà không phải tạo lại tài khoản: giữ tên đăng nhập, mật khẩu, tên và mã nhân viên. Phòng ban, quyền số Zalo và khách đang phụ
+            trách ở cơ sở cũ được gỡ.
+          </p>
+          {users.length > 6 && (
+            <input type="search" value={userQ} onChange={(e) => setUserQ(e.target.value)} placeholder="Tìm theo tên, mã nhân viên, tên đăng nhập" aria-label="Tìm tài khoản" />
+          )}
+          <table className="table">
+            <tbody>
+              {users
+                .filter((u) => {
+                  const t = userQ.trim().toLowerCase();
+                  return !t || u.displayName.toLowerCase().includes(t) || u.username.toLowerCase().includes(t) || (u.staffCode ?? "").toLowerCase().includes(t);
+                })
+                .map((u) => (
+                  <tr key={u.id} className={u.active ? "" : "inactive"}>
+                    <td>
+                      <div className="row gap">
+                        <Avatar name={u.displayName} size={30} />
+                        <div>
+                          <b>{u.displayName}</b> {u.role === "admin" && <span className="tag tag-admin">Quản trị</span>}
+                          <div className="muted small">
+                            {u.staffCode && <><span className="staff-code">{u.staffCode}</span> · </>}
+                            {u.username} · {u.assignedCount} khách đang phụ trách
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="actions">
+                      <button className="btn btn-sm" onClick={() => setMoving(u)}>
+                        Chuyển cơ sở
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+
+          <div className="section-head">
             <h4>Số Zalo của đơn vị</h4>
           </div>
           <p className="muted small">
@@ -405,6 +450,17 @@ function UnitDialog({ id, onClose, onChanged }: { id: number; onClose: () => voi
           }}
         />
       )}
+      {moving && (
+        <MoveUserDialog
+          fromUnitId={id}
+          user={moving}
+          onClose={() => setMoving(null)}
+          onDone={() => {
+            void load();
+            onChanged();
+          }}
+        />
+      )}
       {adding && (
         <AddAdminDialog
           unitId={id}
@@ -416,6 +472,91 @@ function UnitDialog({ id, onClose, onChanged }: { id: number; onClose: () => voi
         />
       )}
       {resetting && <ResetAdminPasswordDialog unitId={id} admin={resetting} onClose={() => setResetting(null)} />}
+    </Modal>
+  );
+}
+
+type UnitUser = {
+  id: number;
+  username: string;
+  displayName: string;
+  staffCode: string | null;
+  role: "admin" | "staff";
+  active: boolean;
+  departmentCount: number;
+  zaloAccessCount: number;
+  assignedCount: number;
+};
+
+/** Chuyển một tài khoản (nhân viên / quản trị viên) sang đơn vị – cơ sở khác, giữ nguyên đăng nhập, tên, mã nhân viên. */
+function MoveUserDialog({ fromUnitId, user, onClose, onDone }: { fromUnitId: number; user: UnitUser; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [toUnitId, setToUnitId] = useState<number | "">("");
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<Unit[]>("GET", "/admin/units")
+      .then((l) => setUnits(l.filter((u) => u.id !== fromUnitId)))
+      .catch((e) => setError(errText(e)));
+  }, [fromUnitId]);
+  const target = units.find((u) => u.id === toUnitId);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!target) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api("POST", `/admin/users/${user.id}/move`, { toUnitId: target.id });
+      toast(`Đã chuyển ${user.displayName} sang ${target.name}`);
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={`Chuyển cơ sở – ${user.displayName}`} onClose={onClose}>
+      <form className="form" onSubmit={submit}>
+        <label>
+          Chuyển sang đơn vị / cơ sở
+          <select value={toUnitId} onChange={(e) => setToUnitId(e.target.value ? Number(e.target.value) : "")} required>
+            <option value="">— Chọn đơn vị —</option>
+            {units.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name} ({u.code}){u.active ? "" : " – đang khoá"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="inherit-note">
+          <b>Giữ nguyên:</b> tên đăng nhập “{user.username}”, mật khẩu, tên hiển thị{user.staffCode ? `, mã nhân viên ${user.staffCode}` : ""}, loại tài khoản
+          {user.role === "admin" ? " (quản trị viên)" : " (nhân viên)"}, lịch sử đăng nhập, tin nhắn nhanh riêng.
+          <br />
+          <b>Bị gỡ ở cơ sở cũ:</b> {user.departmentCount} phòng ban, quyền vào {user.zaloAccessCount} số Zalo, {user.assignedCount} khách đang phụ trách (thành “chưa ai phụ
+          trách” – nên chuyển khách cho người khác trước), chức vụ, ghim và nhắc nhở.
+          <br />
+          Người này bị đăng xuất, đăng nhập lại bằng tài khoản cũ là vào cơ sở mới. Quản trị viên cơ sở mới gán phòng ban, chức vụ, quyền số Zalo. Tin đã gửi ở cơ sở cũ vẫn ở lại cơ sở cũ.
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
+          Tôi hiểu phòng ban, quyền số Zalo và khách phụ trách ở cơ sở cũ sẽ bị gỡ
+        </label>
+        {error && <div className="form-error">{error}</div>}
+        <div className="form-actions">
+          <button type="button" className="btn" onClick={onClose}>
+            Huỷ
+          </button>
+          <button className="btn btn-danger" disabled={!target || !confirm || busy}>
+            {busy ? "Đang chuyển…" : "Chuyển cơ sở"}
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

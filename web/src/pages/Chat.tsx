@@ -1123,6 +1123,8 @@ function InfoPanel({
           <li key={l.id}>
             <span className={l.action === "assign" ? "ok" : "warn"}>{l.action === "assign" ? "Giao cho" : "Gỡ"}</span> <b>{l.user_name}</b>
             {l.reason === "handover" && <span className="muted"> (bàn giao)</span>}
+            {l.reason === "transfer" && <span className="muted"> (chuyển khách)</span>}
+            {l.reason === "unit_move" && <span className="muted"> (chuyển sang cơ sở khác)</span>}
             <div className="muted small">
               {l.actor_name ? `bởi ${l.actor_name} · ` : ""}
               {fmtDateTime(l.at)}

@@ -21,7 +21,7 @@
    - 4.2 [Thêm nhân viên](#42-thêm-nhân-viên)
    - 4.3 [Phân quyền](#43-phân-quyền)
    - 4.4 [Từ khoá cấm](#44-từ-khoá-cấm)
-   - 4.5 [Khi nhân viên nghỉ việc: bàn giao khách và khoá tài khoản](#45-khi-nhân-viên-nghỉ-việc-bàn-giao-khách-và-khoá-tài-khoản)
+   - 4.5 [Chuyển khách, chuyển cơ sở và khi nhân viên nghỉ việc](#45-chuyển-khách-chuyển-cơ-sở-và-khi-nhân-viên-nghỉ-việc)
    - 4.6 [Chăm sóc khách tự động](#46-chăm-sóc-khách-tự-động)
    - 4.7 [Dịch vụ, lần mua và chu kỳ nhắc](#47-dịch-vụ-lần-mua-và-chu-kỳ-nhắc)
    - 4.8 [Cài đặt an toàn khi gửi tự động](#48-cài-đặt-an-toàn-khi-gửi-tự-động)
@@ -147,9 +147,10 @@ Tài khoản Quản trị hệ thống chỉ có một trang: **🏢 Đơn vị*
 | Đổi tên, mã, ghi chú | **Chi tiết & quản trị viên**, sửa rồi **Lưu thay đổi**. Đổi mã thì mọi người của đơn vị phải nhập mã mới khi đăng nhập |
 | Thêm quản trị viên / đặt lại mật khẩu / khoá quản trị viên | **Chi tiết & quản trị viên**, mục **Quản trị viên của đơn vị** |
 | Chuyển một số Zalo sang đơn vị khác (liên kết nhầm, chi nhánh đổi chủ) | **Chi tiết & quản trị viên**, mục **Số Zalo của đơn vị** → **Chuyển sang đơn vị khác**, chọn đơn vị nhận, đánh dấu xác nhận rồi bấm **Chuyển số Zalo**. Khách và toàn bộ lịch sử tin nhắn, lần mua, mã ưu đãi, kịch bản chăm sóc và từ khoá cấm **riêng của số** đi theo. Quyền của nhân viên/phòng ban đơn vị cũ trên số, người phụ trách khách, ghim, nhắc nhở bị gỡ; dịch vụ, chương trình ưu đãi, kịch bản dùng chung ở lại đơn vị cũ. Số tự kết nối lại ở đơn vị mới; quản trị viên đơn vị mới phân quyền lại cho nhân viên |
+| Chuyển một nhân viên sang cơ sở khác mà không tạo lại tài khoản | **Chi tiết & quản trị viên**, mục **Tài khoản của đơn vị** → **Chuyển cơ sở** cạnh tên người đó (tìm nhanh theo tên, mã nhân viên, tên đăng nhập). Giữ tên đăng nhập, mật khẩu, tên, mã nhân viên; gỡ phòng ban, quyền số Zalo, khách đang phụ trách và chức vụ ở cơ sở cũ. Chi tiết ở mục 4.5 |
 | Tạm ngưng một đơn vị (hết hạn dùng…) | **Khoá**: mọi người của đơn vị bị đăng xuất ngay, các số Zalo ngừng kết nối, chăm sóc tự động dừng. Dữ liệu **vẫn giữ**; **Mở khoá** để dùng lại |
 
-> Quản trị hệ thống **không** xem được khách, tin nhắn, nhân viên thường hay cài đặt của đơn vị. Mọi việc vận hành bên trong đơn vị do quản trị viên đơn vị làm. Kết nối máy bán hàng (POS) cũng dùng khoá API riêng của từng đơn vị (mục 4.9).
+> Quản trị hệ thống **không** xem được khách, tin nhắn hay cài đặt của đơn vị; với nhân viên chỉ thấy tên, tên đăng nhập, mã nhân viên và số khách đang phụ trách (để chuyển cơ sở). Mọi việc vận hành bên trong đơn vị do quản trị viên đơn vị làm. Kết nối máy bán hàng (POS) cũng dùng khoá API riêng của từng đơn vị (mục 4.9).
 
 
 ---
@@ -204,7 +205,8 @@ Mỗi khi số Zalo nối lại (mạng chập chờn, máy chủ khởi động
 ### 4.2 Thêm nhân viên
 
 1. Vào **👥 Nhân viên & phân quyền** rồi bấm **+ Thêm nhân viên**.
-2. Điền **Tên hiển thị** (khách không thấy, chỉ dùng nội bộ), **Tên đăng nhập** và **Mật khẩu ban đầu** (ít nhất 8 ký tự). **Số điện thoại**, **Email**, **Ghi chú** (VD ca làm, chi nhánh) không bắt buộc.
+2. Điền **Tên hiển thị** (khách không thấy, chỉ dùng nội bộ), **Tên đăng nhập** và **Mật khẩu ban đầu** (ít nhất 8 ký tự). **Mã nhân viên** (VD `NV001`), **Số điện thoại**, **Email**, **Ghi chú** (VD ca làm, chi nhánh) không bắt buộc.
+   - **Mã nhân viên** gồm chữ không dấu, số, dấu chấm, gạch dưới, gạch ngang (tối đa 32 ký tự), **không trùng** trong đơn vị (không phân biệt hoa thường). Mã hiện cạnh tên đăng nhập trong danh sách và trong hồ sơ; gõ mã vào ô **Tìm** để ra đúng người cần sửa. Mã giữ nguyên khi nhân viên chuyển cơ sở (xem 4.5).
 3. Chọn **Vai trò**: *Nhân viên*, hoặc *Quản trị viên* nếu cần toàn quyền. Có thể chọn luôn **Chức vụ** (xem 4.3).
 4. Bấm **Tạo**, rồi gửi tên đăng nhập và mật khẩu cho nhân viên.
 
@@ -218,12 +220,13 @@ Mỗi khi số Zalo nối lại (mạng chập chờn, máy chủ khởi động
 |---|---|
 | Hồ sơ | **Xem hồ sơ** (mở khung chi tiết bên phải: tài khoản, vai trò, chức vụ, phòng ban, số Zalo, bảo mật, thiết bị), **Sửa hồ sơ** |
 | Vai trò và quyền | **Đổi loại tài khoản** (Nhân viên / Quản trị viên), **Gán chức vụ**, **Gán phòng ban**, **Phân quyền số Zalo** |
+| Khách đang phụ trách | **Chuyển khách đã chọn** (một hoặc vài khách), **Bàn giao toàn bộ khách** (xem 4.5) |
 | Bảo mật | **Đặt lại mật khẩu**, **Bảo mật** (đăng xuất khỏi mọi thiết bị, buộc đổi mật khẩu), **Thiết bị và lịch sử** (các lần đăng nhập, đăng nhập sai, đổi mật khẩu, bị khoá…) |
 | | **Vô hiệu hoá** / **Kích hoạt lại**, **Xoá nhân viên** |
 
-Bấm vào tên nhân viên cũng mở khung chi tiết. Cột **Đăng nhập gần nhất** giúp phát hiện tài khoản lâu không dùng.
+Bấm vào tên nhân viên cũng mở khung chi tiết. Cột **Đăng nhập gần nhất** giúp phát hiện tài khoản lâu không dùng. Ô **Tìm** phía trên danh sách lọc theo tên, mã nhân viên, tên đăng nhập hoặc số điện thoại.
 
-**Sửa thông tin nhân viên:** chọn **Sửa hồ sơ** ở menu ⋯ của người đó để đổi tên hiển thị, tên đăng nhập, vai trò, số điện thoại, email, ghi chú. Đổi tên đăng nhập thì lần sau người đó đăng nhập bằng tên mới. Phòng ban và quyền theo số Zalo đổi ở nút **Phân quyền**; tên, mô tả, thành viên của phòng ban đổi ở thẻ **Phòng ban** (nút **Sửa**, **Thành viên**, **Xoá**).
+**Sửa thông tin nhân viên:** chọn **Sửa hồ sơ** ở menu ⋯ của người đó để đổi tên hiển thị, mã nhân viên (để trống = bỏ mã), tên đăng nhập, vai trò, số điện thoại, email, ghi chú. Đổi tên đăng nhập thì lần sau người đó đăng nhập bằng tên mới. Phòng ban và quyền theo số Zalo đổi ở nút **Phân quyền**; tên, mô tả, thành viên của phòng ban đổi ở thẻ **Phòng ban** (nút **Sửa**, **Thành viên**, **Xoá**).
 
 **Xoá nhân viên:** bấm **Xoá**. Chỉ xoá được người **chưa có lịch sử làm việc** (VD tạo nhầm). Người đã nhắn tin, thao tác hay tạo dữ liệu thì hệ thống báo dùng **Khoá** để giữ lại lịch sử. Người còn đang phụ trách khách phải **bàn giao khách** trước.
 
@@ -327,17 +330,47 @@ Dùng để **ngăn nhân viên gửi nội dung không được phép**, ví d�
 
 > Hệ thống so khớp **không phân biệt hoa thường và dấu tiếng Việt**: từ khoá "chuyển khoản riêng" chặn được cả "CHUYEN KHOAN RIENG".
 
-### 4.5 Khi nhân viên nghỉ việc: bàn giao khách và khoá tài khoản
+### 4.5 Chuyển khách, chuyển cơ sở và khi nhân viên nghỉ việc
+
+**Chuyển một vài khách sang người khác** (VD chia bớt khách cho người mới, đổi người chăm sóc vài khách):
+
+1. Ở menu **⋯** của nhân viên đang phụ trách, chọn **Chuyển khách đã chọn** (hoặc bấm **Chuyển khách** ở dòng *Đang phụ trách* trong hồ sơ).
+2. Danh sách hiện mọi khách người đó đang phụ trách, kèm số Zalo và lần nhắn gần nhất. Tích chọn một hoặc vài khách (ô **Tìm** để lọc theo tên khách hoặc số Zalo, **Chọn tất cả** để chọn nhanh những khách đang hiện).
+3. Chọn **Chuyển cho** ai rồi bấm **Chuyển … khách**. Khách không chọn vẫn ở lại người cũ.
+
+Người cũ mất khách và người mới thấy khách ngay (không cần tải lại trang). **Lịch sử phân công** trong khung thông tin khách ghi "(chuyển khách)", kèm người thao tác.
+
+> Ai làm được: quản trị viên, người có quyền **Quản lý nhân viên** (qua chức vụ), hoặc nhân viên có quyền **Giao khách** trên số Zalo của những khách đó (chỉ thấy và chuyển khách thuộc các số mình được giao khách, không chuyển cho chính mình, không đụng khách của quản trị viên).
+>
+> Người nhận là nhân viên thì phải **được cấp quyền vào số Zalo** của mọi khách đã chọn. Nếu chưa, hộp thoại báo số Zalo còn thiếu và không cho chuyển.
+
+**Chuyển nhân viên sang cơ sở khác** (không cần tạo lại tài khoản):
+
+Việc này do **Quản trị hệ thống** làm ở trang **Quản trị hệ thống** (xem 3.2): mở đơn vị đang chứa người đó, ở phần **Tài khoản của đơn vị** bấm **Chuyển cơ sở** cạnh tên, chọn đơn vị đích, tích ô xác nhận rồi bấm **Chuyển cơ sở**.
+
+| | |
+|---|---|
+| **Giữ nguyên** | Tên đăng nhập, mật khẩu, tên hiển thị, mã nhân viên, số điện thoại / email / ghi chú, loại tài khoản (nhân viên / quản trị viên), lịch sử đăng nhập, tin nhắn nhanh riêng |
+| **Bị gỡ ở cơ sở cũ** | Thành viên các **phòng ban**; **quyền vào các số Zalo** (cả quyền riêng lẫn quyền theo phòng ban); **khách đang phụ trách** (khách thành "chưa ai phụ trách", lịch sử phân công ghi "(chuyển sang cơ sở khác)"); **chức vụ**; ghim, tắt thông báo, ẩn hội thoại; nhắc nhở chưa phản hồi; đăng ký thông báo đẩy |
+| **Ở lại cơ sở cũ** | Tin đã gửi (vẫn hiện tên người gửi), lịch sử phân công, mã ưu đãi đã phát… Cơ sở cũ không còn thấy tài khoản này trong danh sách nhân viên |
+
+Sau khi chuyển, người đó bị **đăng xuất** khỏi mọi thiết bị; đăng nhập lại bằng tên và mật khẩu cũ là vào thẳng cơ sở mới. Quản trị viên cơ sở mới gán phòng ban, chức vụ và quyền số Zalo cho họ.
+
+> Nên **chuyển khách cho người khác trước** khi chuyển cơ sở, để khách không bị bỏ trống người phụ trách.
+>
+> Hệ thống chặn chuyển khi cơ sở đích **đã có cùng tên đăng nhập** hoặc **cùng mã nhân viên** (đổi tên / mã của một trong hai người trước), và khi người đó là **quản trị viên duy nhất** còn hoạt động của cơ sở cũ.
+
+**Khi nhân viên nghỉ việc**
 
 **Bước 1. Bàn giao khách**
 
-1. Ở menu **⋯** của nhân viên, chọn **Bàn giao khách**.
+1. Ở menu **⋯** của nhân viên, chọn **Bàn giao toàn bộ khách**.
 2. Chọn **người nhận**. Có thể giới hạn chỉ bàn giao khách trên một số Zalo.
-3. Bấm **Bàn giao**. Toàn bộ khách của người cũ chuyển sang người mới, có ghi lịch sử.
+3. Bấm **Bàn giao**. Toàn bộ khách của người cũ chuyển sang người mới, có ghi lịch sử "(bàn giao)".
 
 ![Bàn giao khách](images/14-ban-giao.png)
 
-> Nếu người nhận là nhân viên, họ phải **được cấp quyền vào số Zalo** của những khách đó. Nếu chưa, hệ thống sẽ báo để bạn cấp quyền trước.
+> Nếu người nhận là nhân viên, họ phải **được cấp quyền vào số Zalo** của những khách đó. Nếu chưa, hệ thống sẽ báo để bạn cấp quyền trước. Muốn chia khách cho nhiều người thì dùng **Chuyển khách đã chọn** nhiều lần.
 
 **Bước 2. Khoá tài khoản**
 
