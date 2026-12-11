@@ -767,4 +767,23 @@ export const MIGRATIONS: string[] = [
   );
   ${tenantDdl([["ai_products", [["ai_product_sources", "source_id"]]]], ["ai_product_sources"])}
   `,
+  // 11: thả cảm xúc vào tin nhắn như Zalo (👍 ❤️ 😆 ...). Mỗi người thả (khách, thành viên nhóm hoặc chính số Zalo
+  // của shop) có một dòng cho mỗi loại cảm xúc, kèm số lần thả. Zalo gỡ hết cảm xúc của một người bằng mã rỗng.
+  // Mã tin phía máy khách (cliMsgId) cần để gửi cảm xúc sang Zalo.
+  `
+  ALTER TABLE messages ADD COLUMN zalo_cli_msg_id TEXT;
+  CREATE TABLE message_reactions (
+    ${UNIT_COL},
+    message_id    BIGINT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    reactor_uid   TEXT NOT NULL,      -- uid Zalo của người thả
+    reactor_name  TEXT,
+    is_self       INTEGER NOT NULL DEFAULT 0,  -- 1 = chính số Zalo của shop thả (từ SaleKit hoặc app Zalo)
+    icon          TEXT NOT NULL,      -- mã cảm xúc Zalo, VD "/-heart"
+    count         INTEGER NOT NULL DEFAULT 1,
+    by_user_id    BIGINT REFERENCES users(id) ON DELETE SET NULL,  -- nhân viên thả gần nhất qua SaleKit
+    ts            BIGINT NOT NULL,
+    PRIMARY KEY (message_id, reactor_uid, icon)
+  );
+  ${tenantDdl([["message_reactions", [["messages", "message_id"]]]], [])}
+  `,
 ];

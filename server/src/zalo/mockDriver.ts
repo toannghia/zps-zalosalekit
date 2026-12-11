@@ -8,6 +8,8 @@ import type {
   ZaloUserBasic,
   AccountProfile,
   IncomingMessage,
+  IncomingReaction,
+  ReactionTarget,
   LinkEvent,
   LinkResult,
   OutgoingFile,
@@ -333,6 +335,7 @@ export class MockSession extends EventEmitter<SessionEvents> implements ZaloSess
     if (!CUSTOMERS.some((c) => c.uid === threadId)) this.extraPeers.set(threadId, { name: senderName, avatar: null, phone });
     const msg: IncomingMessage = {
       msgId: crypto.randomUUID(),
+      cliMsgId: String(Date.now()),
       threadId,
       threadType,
       isSelf: false,
@@ -360,6 +363,7 @@ export class MockSession extends EventEmitter<SessionEvents> implements ZaloSess
         msgId,
         threadId,
         threadType,
+        cliMsgId: String(Date.now()),
         isSelf: true,
         senderUid: this.profile.uid,
         senderName: this.profile.name,
@@ -383,6 +387,7 @@ export class MockSession extends EventEmitter<SessionEvents> implements ZaloSess
         msgId,
         threadId,
         threadType,
+        cliMsgId: String(Date.now()),
         isSelf: true,
         senderUid: this.profile.uid,
         senderName: this.profile.name,
@@ -393,6 +398,43 @@ export class MockSession extends EventEmitter<SessionEvents> implements ZaloSess
       });
     }, 50);
     return { msgId };
+  }
+
+  /** Các lần thả cảm xúc đã gửi (để test). Gán `reactionError` để giả lập lỗi Zalo. */
+  sentReactions: { threadId: string; threadType: ThreadKind; target: ReactionTarget; icon: string }[] = [];
+  reactionError: Error | null = null;
+  async addReaction(threadId: string, threadType: ThreadKind, target: ReactionTarget, icon: string) {
+    if (this.reactionError) throw this.reactionError;
+    this.sentReactions.push({ threadId, threadType, target, icon });
+    // Giống selfListen của Zalo: cảm xúc vừa thả "dội" lại qua listener.
+    setTimeout(() => {
+      this.emit("reaction", {
+        threadId,
+        threadType,
+        isSelf: true,
+        reactorUid: this.profile.uid,
+        reactorName: this.profile.name,
+        icon,
+        msgIds: [target.msgId],
+        ts: Date.now(),
+      });
+    }, 50);
+  }
+
+  /** Dùng trong test/demo: giả lập khách (hoặc thành viên nhóm `reactorUid`) thả cảm xúc vào tin. icon rỗng = gỡ. */
+  simulateReaction(threadId: string, msgId: string, icon: string, opts: { threadType?: ThreadKind; reactorUid?: string; reactorName?: string } = {}) {
+    const r: IncomingReaction = {
+      threadId,
+      threadType: opts.threadType ?? 0,
+      isSelf: false,
+      reactorUid: opts.reactorUid ?? threadId,
+      reactorName: opts.reactorName ?? this.peerName(threadId) ?? "Khách",
+      icon,
+      msgIds: [msgId],
+      ts: Date.now(),
+    };
+    this.emit("reaction", r);
+    return r;
   }
 
   async getPeerInfo(threadId: string, threadType: ThreadKind = 0): Promise<PeerInfo | null> {

@@ -4,6 +4,8 @@ export type ThreadKind = 0 | 1; // 0 = cá nhân, 1 = nhóm
 
 export type IncomingMessage = {
   msgId: string;
+  /** Mã tin phía máy khách Zalo, cần để thả cảm xúc vào tin. */
+  cliMsgId?: string | null;
   threadId: string;
   threadType: ThreadKind;
   /** true nếu tin do chính tài khoản Zalo này gửi (từ hệ thống hoặc từ app Zalo gốc). */
@@ -45,8 +47,26 @@ export type SessionStatusEvent =
   | { status: "disconnected"; reason: string } // rớt mạng, thư viện tự kết nối lại
   | { status: "expired"; reason: string }; // phiên bị Zalo huỷ (đăng nhập nơi khác...) → phải liên kết lại
 
+/** Một lần thả (hoặc gỡ) cảm xúc vào tin nhắn, từ khách / thành viên nhóm / chính số Zalo này. */
+export type IncomingReaction = {
+  threadId: string;
+  threadType: ThreadKind;
+  isSelf: boolean;
+  reactorUid: string;
+  reactorName: string;
+  /** Mã cảm xúc Zalo (VD "/-heart"); rỗng = gỡ hết cảm xúc của người này khỏi tin. */
+  icon: string;
+  /** Mã tin (msgId) được thả cảm xúc. */
+  msgIds: string[];
+  ts: number;
+};
+
+/** Tin được thả cảm xúc: cần cả mã tin và mã phía máy khách. */
+export type ReactionTarget = { msgId: string; cliMsgId: string };
+
 export type SessionEvents = {
   message: [IncomingMessage];
+  reaction: [IncomingReaction];
   status: [SessionStatusEvent];
 };
 
@@ -112,6 +132,8 @@ export interface ZaloSession extends EventEmitter<SessionEvents> {
   /** Gửi ảnh hoặc tệp (như nút Gửi hình ảnh / Đính kèm file của Zalo). */
   sendFile(threadId: string, threadType: ThreadKind, file: OutgoingFile): Promise<{ msgId: string }>;
   getPeerInfo(threadId: string, threadType: ThreadKind): Promise<PeerInfo | null>;
+  /** Thả cảm xúc vào tin (mã Zalo, VD "/-heart"); icon rỗng = gỡ hết cảm xúc của số Zalo này khỏi tin. */
+  addReaction?(threadId: string, threadType: ThreadKind, target: ReactionTarget, icon: string): Promise<void>;
   /** Danh bạ (toàn bộ bạn bè) của số Zalo. Không có nếu driver không hỗ trợ. */
   listContacts?(): Promise<ZaloContact[]>;
   /** Toàn bộ sản phẩm trong các danh mục sản phẩm (zBusiness) của số Zalo. Không có nếu driver không hỗ trợ. */

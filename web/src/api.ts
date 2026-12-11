@@ -109,7 +109,12 @@ export type Message = {
   text: string | null;
   attachment: { title?: string; description?: string; href?: string; thumb?: string } | null;
   ts: number;
+  /** Cảm xúc đã thả vào tin (mỗi người, mỗi loại một dòng). */
+  reactions?: MessageReaction[];
 };
+
+/** Một người đã thả một loại cảm xúc (mã Zalo, VD "/-heart") `count` lần; `self` = chính số Zalo của shop. */
+export type MessageReaction = { icon: string; count: number; name: string | null; self: boolean };
 
 /** Trạng thái trợ lý AI của đơn vị (hiện nút "AI trả lời" trong khung chat khi đã bật). */
 export type AiStatus = { enabled: boolean; ready: boolean; botName: string };

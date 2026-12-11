@@ -3,9 +3,10 @@ import type { AppDeps } from "../app.ts";
 import { now, tx } from "../db.ts";
 import { HttpError, bad, body, forbidden, intParam, me, notFound, str } from "../http.ts";
 import { canChangeAssignee, conversationPerms, visibilitySql } from "../permissions.ts";
-import { MESSAGE_SELECT, conversationView, loadConversationFor, messageView, type ConversationRow, type MessageRow } from "../views.ts";
+import { MESSAGE_SELECT, conversationView, loadConversationFor, loadReactions, messageView, reactionsView, type ConversationRow, type MessageRow } from "../views.ts";
 import { findBannedKeyword } from "./keywords.ts";
 import { MUTE_FOREVER, isConvLabel } from "../convLabels.ts";
+import { isReactionCode } from "../zalo/reactions.ts";
 
 const FILTERS = ["all", "unread", "unreplied", "mine", "unassigned"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -260,6 +261,28 @@ export async function conversationRoutes(app: FastifyInstance, deps: AppDeps) {
     } catch (e) {
       throw new HttpError(502, e instanceof Error ? e.message : "Gửi tin thất bại");
     }
+  });
+
+  /**
+   * Thả cảm xúc vào một tin (như Zalo), gửi bằng chính số Zalo của hội thoại. `icon`: mã cảm xúc Zalo (VD "/-heart");
+   * rỗng = gỡ hết cảm xúc shop đã thả vào tin. Trả về danh sách cảm xúc mới của tin.
+   */
+  app.post("/conversations/:id/messages/:messageId/reactions", async (req) => {
+    const p = req.params as { id: string; messageId: string };
+    const id = intParam(p.id);
+    const messageId = intParam(p.messageId, "messageId");
+    const { u, perms } = await mustSee(req, id);
+    if (!perms.canSend) throw forbidden("Bạn không có quyền thả cảm xúc trên số Zalo này");
+    const icon = body(req).icon ?? "";
+    if (icon !== "" && !isReactionCode(icon)) throw bad("Cảm xúc không hợp lệ");
+    const exists = await db.prepare("SELECT 1 FROM messages WHERE id = ? AND conversation_id = ?").get(messageId, id);
+    if (!exists) throw notFound("Không tìm thấy tin nhắn");
+    try {
+      await manager.react(id, messageId, u.id, icon as string);
+    } catch (e) {
+      throw new HttpError(502, e instanceof Error ? e.message : "Thả cảm xúc thất bại");
+    }
+    return { reactions: reactionsView(await loadReactions(db, messageId), perms.canSeePhone) };
   });
 
   // ----- Người phụ trách -----

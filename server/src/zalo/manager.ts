@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
 import { currentUnitId, now, runAsSystem, runInUnit, tx, type DB } from "../db.ts";
 import { audienceFor, conversationPerms, type Viewer } from "../permissions.ts";
-import { MESSAGE_SELECT, loadConversationFor, messageView, type MessageRow } from "../views.ts";
-import { previewFor, type IncomingMessage, type OutgoingFile, type ThreadKind, type ZaloDriver, type ZaloSession } from "./types.ts";
+import { MESSAGE_SELECT, loadConversationFor, loadReactions, messageView, reactionsView, type MessageRow } from "../views.ts";
+import { previewFor, type IncomingMessage, type IncomingReaction, type OutgoingFile, type ThreadKind, type ZaloDriver, type ZaloSession } from "./types.ts";
 
 export type EmitTo = (userId: number, event: string, payload: unknown) => void;
 /** Báo tin khách mới cho một người dùng (VD thông báo đẩy). view/message giống payload của sự kiện "message:new". */
@@ -40,6 +40,8 @@ type LinkState = {
 };
 
 const LINK_TTL_MS = 5 * 60_000;
+/** Cảm xúc shop vừa thả qua SaleKit: "tiếng vọng" từ Zalo trong khoảng này thì bỏ qua (đã lưu rồi). */
+const REACTION_ECHO_MS = 60_000;
 const PERSIST_EVERY_MS = 30 * 60_000;
 
 export class ZaloManager {
@@ -56,6 +58,8 @@ export class ZaloManager {
   private queues = new Map<number, Promise<void>>();
   private links = new Map<string, LinkState>();
   private persistTimer: NodeJS.Timeout | null = null;
+  /** "accountId|zaloMsgId|icon" → hạn chờ tiếng vọng của cảm xúc vừa thả qua SaleKit. */
+  private pendingReactionEchoes = new Map<string, number[]>();
   /**
    * Gọi lần lượt khi khách (không phải shop) nhắn tới một hội thoại 1-1: chăm sóc tự động (huỷ tin chờ, "dừng"),
    * trợ lý AI (tự trả lời). Chạy trong hàng đợi tin đến của số Zalo nên việc lâu phải tự tách ra chạy nền.
@@ -344,6 +348,7 @@ export class ZaloManager {
       }
     });
     session.on("message", (m) => this.enqueue(accountId, () => this.onIncoming(accountId, session, m)));
+    session.on("reaction", (r) => this.enqueue(accountId, () => this.onReaction(accountId, session, r)));
     session.start();
   }
 
@@ -436,12 +441,13 @@ export class ZaloManager {
     const inserted = await tx(this.db, async () => {
       const r = (await this.db
         .prepare(
-          `INSERT OR IGNORE INTO messages (conversation_id, zalo_msg_id, direction, sender_uid, sender_name, sent_by_user_id, via, msg_type, text, attachment_json, ts)
-           VALUES (?, ?, ?, ?, ?, NULL, 'native', ?, ?, ?, ?) RETURNING id`,
+          `INSERT OR IGNORE INTO messages (conversation_id, zalo_msg_id, zalo_cli_msg_id, direction, sender_uid, sender_name, sent_by_user_id, via, msg_type, text, attachment_json, ts)
+           VALUES (?, ?, ?, ?, ?, ?, NULL, 'native', ?, ?, ?, ?) RETURNING id`,
         )
         .get(
           conv.id,
           m.msgId,
+          m.cliMsgId ?? null,
           direction,
           m.senderUid,
           m.senderName,
@@ -451,6 +457,12 @@ export class ZaloManager {
           m.ts,
         )) as { id: number } | undefined;
       if (!r) {
+        // Tin vừa gửi qua hệ thống: Zalo không trả mã phía máy khách lúc gửi, "tiếng vọng" mới có (cần để thả cảm xúc)
+        if (m.cliMsgId) {
+          await this.db
+            .prepare("UPDATE messages SET zalo_cli_msg_id = ? WHERE conversation_id = ? AND zalo_msg_id = ? AND zalo_cli_msg_id IS NULL")
+            .run(m.cliMsgId, conv.id, m.msgId);
+        }
         // "Tiếng vọng" của ảnh/tệp vừa gửi qua hệ thống: lúc gửi chưa có đường dẫn, giờ Zalo trả về thì cập nhật
         if (m.attachment?.href) {
           const u = (await this.db
@@ -600,6 +612,100 @@ export class ZaloManager {
     await this.notifyStored({ conversationId, direction: "out", ts: t, userId, via: "app", automated: careSendId !== null || aiHandoff, ai: ai && !aiHandoff, isGroup: conv.thread_type === 1 });
     await this.broadcastMessage(conversationId, row.id);
     return row.id;
+  }
+
+  // ---------------- Cảm xúc ----------------
+
+  /**
+   * Nhân viên thả cảm xúc vào tin (icon = mã Zalo, VD "/-heart"; rỗng = gỡ hết cảm xúc của shop khỏi tin).
+   * Gửi thật sang Zalo rồi lưu và đẩy realtime. Route đã kiểm tra quyền.
+   */
+  async react(conversationId: number, messageId: number, userId: number, icon: string) {
+    const msg = (await this.db
+      .prepare(
+        `SELECT m.zalo_msg_id, m.zalo_cli_msg_id, c.zalo_account_id, c.thread_id, c.thread_type
+         FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.id = ? AND m.conversation_id = ?`,
+      )
+      .get(messageId, conversationId)) as
+      | { zalo_msg_id: string | null; zalo_cli_msg_id: string | null; zalo_account_id: number; thread_id: string; thread_type: ThreadKind }
+      | undefined;
+    if (!msg) throw new Error("Không tìm thấy tin nhắn");
+    if (!msg.zalo_msg_id) throw new Error("Tin này chưa có trên Zalo nên không thả cảm xúc được");
+    const session = this.sessions.get(msg.zalo_account_id);
+    if (!session) throw new Error("Số Zalo này đang mất kết nối, chưa thả cảm xúc được");
+    if (!session.addReaction) throw new Error("Số Zalo này chưa hỗ trợ thả cảm xúc");
+    const key = `${msg.zalo_account_id}|${msg.zalo_msg_id}|${icon}`;
+    const exp = [...(this.pendingReactionEchoes.get(key) ?? []).filter((t) => t > Date.now()), Date.now() + REACTION_ECHO_MS];
+    this.pendingReactionEchoes.set(key, exp);
+    try {
+      // Zalo cần cả mã phía máy khách; tin cũ chưa có thì dùng mã tin (Zalo vẫn nhận theo mã tin).
+      await session.addReaction(msg.thread_id, msg.thread_type, { msgId: msg.zalo_msg_id, cliMsgId: msg.zalo_cli_msg_id ?? msg.zalo_msg_id }, icon);
+    } catch (e) {
+      exp.pop();
+      throw e;
+    }
+    await this.applyReaction(messageId, { reactorUid: session.profile.uid, reactorName: session.profile.name, isSelf: true, icon, userId, ts: now() });
+    await this.broadcastReactions(conversationId, messageId);
+  }
+
+  private async onReaction(accountId: number, session: ZaloSession, r: IncomingReaction) {
+    const conv = (await this.db
+      .prepare("SELECT id FROM conversations WHERE zalo_account_id = ? AND thread_id = ? AND thread_type = ?")
+      .get(accountId, r.threadId, r.threadType)) as { id: number } | undefined;
+    if (!conv) return; // tin chưa từng lưu trong SaleKit
+    for (const zaloMsgId of r.msgIds) {
+      const m = (await this.db.prepare("SELECT id FROM messages WHERE conversation_id = ? AND zalo_msg_id = ?").get(conv.id, zaloMsgId)) as
+        | { id: number }
+        | undefined;
+      if (!m) continue;
+      if (r.isSelf) {
+        // "Tiếng vọng" của cảm xúc vừa thả qua SaleKit: đã lưu rồi
+        const key = `${accountId}|${zaloMsgId}|${r.icon}`;
+        const pend = (this.pendingReactionEchoes.get(key) ?? []).filter((t) => t > Date.now());
+        if (pend.length) {
+          pend.shift();
+          if (pend.length) this.pendingReactionEchoes.set(key, pend);
+          else this.pendingReactionEchoes.delete(key);
+          continue;
+        }
+      }
+      await this.applyReaction(m.id, {
+        reactorUid: r.isSelf ? session.profile.uid : r.reactorUid,
+        reactorName: r.isSelf ? session.profile.name : r.reactorName,
+        isSelf: r.isSelf,
+        icon: r.icon,
+        userId: null,
+        ts: r.ts,
+      });
+      await this.broadcastReactions(conv.id, m.id);
+    }
+  }
+
+  /** Lưu một lần thả cảm xúc (cộng dồn số lần), hoặc gỡ hết cảm xúc của người đó khi icon rỗng. */
+  private async applyReaction(messageId: number, r: { reactorUid: string; reactorName: string; isSelf: boolean; icon: string; userId: number | null; ts: number }) {
+    if (!r.icon) {
+      await this.db.prepare("DELETE FROM message_reactions WHERE message_id = ? AND reactor_uid = ?").run(messageId, r.reactorUid);
+      return;
+    }
+    await this.db
+      .prepare(
+        `INSERT INTO message_reactions (message_id, reactor_uid, reactor_name, is_self, icon, count, by_user_id, ts) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+         ON CONFLICT (message_id, reactor_uid, icon) DO UPDATE SET count = message_reactions.count + 1, ts = excluded.ts,
+           reactor_name = COALESCE(NULLIF(excluded.reactor_name, ''), message_reactions.reactor_name),
+           by_user_id = COALESCE(excluded.by_user_id, message_reactions.by_user_id)`,
+      )
+      .run(messageId, r.reactorUid, r.reactorName || null, r.isSelf ? 1 : 0, r.icon, r.userId, r.ts);
+  }
+
+  /** Đẩy cảm xúc mới của một tin tới những người đang xem được hội thoại. */
+  async broadcastReactions(conversationId: number, messageId: number) {
+    const rows = await loadReactions(this.db, messageId);
+    for (const uid of await audienceFor(this.db, conversationId)) {
+      const viewer = await this.viewer(uid);
+      if (!viewer) continue;
+      const perms = await conversationPerms(this.db, viewer, conversationId);
+      this.emitTo(uid, "message:reactions", { conversationId, messageId, reactions: reactionsView(rows, perms.canSeePhone) });
+    }
   }
 
   // ---------------- Realtime ----------------

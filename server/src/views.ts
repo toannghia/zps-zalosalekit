@@ -42,7 +42,30 @@ export type MessageRow = {
   ts: number;
   care_send_id?: number | null;
   sent_by_ai?: number;
+  /** Cảm xúc đã thả vào tin (từ REACTIONS_SUBSELECT). */
+  reactions?: ReactionRow[] | null;
 };
+
+export type ReactionRow = { icon: string; count: number; name: string | null; self: number; ts: number };
+
+/** Cảm xúc của một tin: mỗi người thả, mỗi loại một dòng; `self` = chính số Zalo của shop thả. */
+export function reactionsView(rows: ReactionRow[] | null | undefined, canSeePhone: boolean) {
+  return (rows ?? []).map((r) => ({
+    icon: r.icon,
+    count: Number(r.count),
+    name: r.name && (canSeePhone ? r.name : maskPhones(r.name)),
+    self: !!r.self,
+  }));
+}
+
+const REACTIONS_SUBSELECT = `(SELECT json_agg(json_build_object('icon', r.icon, 'count', r.count, 'name', r.reactor_name, 'self', r.is_self, 'ts', r.ts) ORDER BY r.ts)
+  FROM message_reactions r WHERE r.message_id = m.id) AS reactions`;
+
+/** Cảm xúc của một tin, đọc riêng (để đẩy realtime khi có người thả). */
+export async function loadReactions(db: DB, messageId: number) {
+  const r = (await db.prepare(`SELECT ${REACTIONS_SUBSELECT} FROM messages m WHERE m.id = ?`).get(messageId)) as { reactions: ReactionRow[] | null } | undefined;
+  return r?.reactions ?? [];
+}
 
 export async function assigneesOf(db: DB, conversationId: number) {
   return (await db
@@ -112,10 +135,11 @@ export function messageView(row: MessageRow, canSeePhone: boolean) {
     text: row.text && (canSeePhone ? row.text : maskPhones(row.text)),
     attachment,
     ts: row.ts,
+    reactions: reactionsView(row.reactions, canSeePhone),
   };
 }
 
-export const MESSAGE_SELECT = `SELECT m.*, u.display_name AS sent_by_name FROM messages m LEFT JOIN users u ON u.id = m.sent_by_user_id`;
+export const MESSAGE_SELECT = `SELECT m.*, u.display_name AS sent_by_name, ${REACTIONS_SUBSELECT} FROM messages m LEFT JOIN users u ON u.id = m.sent_by_user_id`;
 
 export async function loadConversationFor(db: DB, viewer: Viewer, conversationId: number) {
   const perms = await conversationPerms(db, viewer, conversationId);

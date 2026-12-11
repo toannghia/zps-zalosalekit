@@ -254,6 +254,43 @@ a { color: var(--brand); }
 .bubble.media { padding: 4px; }
 .bubble-time { margin-top: 4px; font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .bubble.media .bubble-time { padding: 0 6px 2px; }
+
+/* Thả cảm xúc như Zalo: nút 👍 ở góc bong bóng (hiện khi rê chuột), huy hiệu cảm xúc + số lượng, thanh chọn cảm xúc */
+.bubble { position: relative; }
+.bubble.reacted { margin-bottom: 12px; }
+.react-bar { position: absolute; right: 8px; bottom: -11px; display: flex; align-items: center; gap: 4px; z-index: 2; }
+.react-btn, .react-summary { display: inline-flex; align-items: center; justify-content: center; height: 22px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); box-shadow: 0 1px 2px rgb(13 27 61 / 12%); cursor: pointer; font: inherit; }
+.react-btn { width: 22px; padding: 0; opacity: 0; transition: opacity .12s; }
+.msg-row:hover .react-btn, .react-bar.open .react-btn, .react-btn:focus-visible { opacity: 1; }
+.react-btn:hover { color: var(--brand); border-color: var(--brand); }
+.react-btn.mine { opacity: 1; }
+.react-btn:disabled { cursor: progress; }
+.react-summary { gap: 1px; padding: 0 6px 0 4px; font-size: 12px; }
+.react-summary:hover { border-color: var(--brand); }
+.react-emoji { font-size: 13px; line-height: 1; }
+.react-count { margin-left: 3px; color: var(--text); font-weight: 600; font-size: 11px; }
+.react-picker { position: absolute; bottom: calc(100% + 6px); display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 22px; background: var(--panel); box-shadow: var(--shadow), 0 6px 20px rgb(13 27 61 / 14%); animation: react-pop .14s ease-out; }
+.msg-row.in .react-picker { left: 0; }
+.msg-row.out .react-picker { right: 0; }
+.react-picker.all { width: min(320px, 82vw); border-radius: 14px; }
+.react-quick { display: flex; gap: 2px; align-items: center; }
+.react-picker.all .react-quick { display: grid; grid-template-columns: repeat(8, 1fr); max-height: 210px; overflow-y: auto; }
+.react-pick, .react-more { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 999px; background: transparent; font-size: 22px; line-height: 1; cursor: pointer; transition: transform .1s; }
+.react-pick:hover, .react-pick:focus-visible { transform: scale(1.25); background: var(--panel-2); }
+.react-picker.all .react-pick { width: 100%; font-size: 20px; }
+.react-more { font-size: 20px; color: var(--muted); background: var(--panel-2); }
+.react-more:hover { color: var(--brand); }
+.react-remove { display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 2px 6px 0; cursor: pointer; }
+.react-remove:hover { color: var(--danger); }
+.react-who { position: absolute; bottom: calc(100% + 6px); min-width: 200px; max-width: 280px; padding: 8px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow), 0 6px 20px rgb(13 27 61 / 14%); font-size: 13px; }
+.msg-row.in .react-who { left: 0; }
+.msg-row.out .react-who { right: 0; }
+.react-who-head { display: flex; flex-wrap: wrap; gap: 10px; padding: 0 12px 6px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.react-who ul { list-style: none; margin: 0; padding: 4px 0 0; max-height: 220px; overflow-y: auto; }
+.react-who li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 12px; }
+.react-who-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes react-pop { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (hover: none) { .react-btn:not(.mine) { display: none; } .react-bar.open .react-btn { display: inline-flex; } }
 .msg-text { white-space: pre-wrap; }
 .msg-img { max-width: 280px; max-height: 320px; border-radius: 8px; display: block; }
 .msg-attach { display: grid; gap: 2px; }

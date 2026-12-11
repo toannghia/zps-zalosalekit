@@ -7,6 +7,8 @@ import {
   type API,
   type Credentials,
   type Message,
+  type Reaction,
+  type Reactions,
 } from "zca-js";
 import {
   GROUP_SETTING_KEYS,
@@ -20,6 +22,8 @@ import {
 import type {
   AccountProfile,
   IncomingMessage,
+  IncomingReaction,
+  ReactionTarget,
   OutgoingFile,
   LinkEvent,
   LinkResult,
@@ -71,6 +75,7 @@ function parseMessage(m: Message): IncomingMessage {
   }
   return {
     msgId: String(d.msgId),
+    cliMsgId: d.cliMsgId ? String(d.cliMsgId) : null,
     threadId: m.threadId,
     threadType: toKind(m.type),
     isSelf: m.isSelf,
@@ -80,6 +85,21 @@ function parseMessage(m: Message): IncomingMessage {
     msgType: d.msgType || "webchat",
     text,
     attachment,
+  };
+}
+
+/** Xuất ra để test. */
+export function parseReaction(r: Reaction): IncomingReaction {
+  const d = r.data;
+  return {
+    threadId: r.threadId,
+    threadType: r.isGroup ? 1 : 0,
+    isSelf: r.isSelf,
+    reactorUid: String(d.uidFrom),
+    reactorName: d.dName ?? "",
+    icon: String(d.content?.rIcon ?? ""),
+    msgIds: (d.content?.rMsg ?? []).map((x) => String(x.gMsgID)).filter((x) => x && x !== "0"),
+    ts: Number(d.ts) || Date.now(),
   };
 }
 
@@ -297,6 +317,24 @@ export class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSessi
         this.askOld(type, oldest.msgId);
       }
     });
+    // Cảm xúc thả vào tin (của khách vào tin shop, hoặc của chính số này từ app Zalo gốc).
+    const onReaction = (r: Reaction) => {
+      try {
+        const x = parseReaction(r);
+        if (x.msgIds.length) this.emit("reaction", x);
+      } catch (e) {
+        console.error("[zca] không đọc được cảm xúc", e);
+      }
+    };
+    l.on("reaction", (r) => {
+      this.lastFrameAt = Date.now();
+      onReaction(r);
+    });
+    l.on("old_reactions", (rs) => {
+      this.lastFrameAt = Date.now();
+      const since = Date.now() - CATCH_UP_WINDOW_MS;
+      for (const r of rs) if ((Number(r.data.ts) || 0) >= since) onReaction(r);
+    });
     l.on("disconnected", (code, reason) => this.emit("status", { status: "disconnected", reason: `${code} ${reason}` }));
     l.on("closed", (code, reason) => {
       // Zalo đá phiên ra (đăng nhập Zalo Web ở nơi khác, đăng xuất từ điện thoại...) → cần liên kết lại.
@@ -338,6 +376,12 @@ export class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSessi
     for (const t of [ThreadType.User, ThreadType.Group]) {
       this.catchUpRound[t] = { rounds: 1, lastId: null };
       this.askOld(t, null);
+      // Cảm xúc khách thả trong lúc mất kết nối
+      try {
+        (this.api.listener as unknown as { requestOldReactions?: (t: ThreadType) => void }).requestOldReactions?.(t);
+      } catch (e) {
+        console.warn("[zca] không xin lại được cảm xúc cũ", e);
+      }
     }
   }
 
@@ -431,6 +475,15 @@ export class ZcaSession extends EventEmitter<SessionEvents> implements ZaloSessi
     const id = res.attachment?.[0]?.msgId ?? res.message?.msgId;
     if (id === undefined || id === null) throw new Error("Zalo không trả về mã tin nhắn");
     return { msgId: String(id) };
+  }
+
+  async addReaction(threadId: string, threadType: ThreadKind, target: ReactionTarget, icon: string) {
+    // Mã không có trong bảng của zca-js được gửi với rType -1 (= gỡ) → chỉ nhận mã đã biết hoặc rỗng.
+    await this.api.addReaction(icon as Reactions, {
+      data: { msgId: target.msgId, cliMsgId: target.cliMsgId },
+      threadId,
+      type: threadType === 1 ? ThreadType.Group : ThreadType.User,
+    });
   }
 
   async listCatalog(): Promise<ZaloCatalogProduct[]> {

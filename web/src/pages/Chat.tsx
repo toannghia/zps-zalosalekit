@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { api, subscribeRealtime, activeChat, unreadStore, fmtDateTime, fmtTime, type AiStatus, type Assignee, type ContactHit, type Conversation, type Message, type User, type ZaloAccount } from "../api.ts";
+import { api, subscribeRealtime, activeChat, unreadStore, fmtDateTime, fmtTime, type AiStatus, type Assignee, type ContactHit, type Conversation, type Message, type MessageReaction, type User, type ZaloAccount } from "../api.ts";
 import { zaloEmoji } from "../../../server/src/zalo/emoticons.ts";
 import { Avatar, errText, STATUS_LABEL, StatusDot, useToast } from "../components/ui.tsx";
 import { CarePanel } from "./CarePanel.tsx";
@@ -9,6 +9,7 @@ import { ToolIcon } from "../components/chatIcons.tsx";
 import { isMobile } from "../mobile.ts";
 import { ConvMenu, isMuted, LabelTag, muteText, staffColor, type ConvMenuState } from "./ConvMenu.tsx";
 import { CONV_LABELS } from "../../../server/src/convLabels.ts";
+import { MessageReactions } from "../components/MessageReactions.tsx";
 import { EmojiPicker, MediaSections, QuickReplyManager, QuickReplyPopup, readForUpload, SearchPanel, useQuickReplies, type QuickReply } from "./ChatTools.tsx";
 
 type Filter = "all" | "unread" | "unreplied" | "mine" | "unassigned";
@@ -167,6 +168,10 @@ export function ChatPage({ user }: { user: User }) {
           setMessages((ms) => (ms.some((m) => m.id === message.id) ? ms.map((m) => (m.id === message.id ? message : m)) : [...ms, message]));
           if (message.direction === "in") void api("POST", `/conversations/${conversation.id}/read`).catch(() => {});
         }
+      },
+      // Cảm xúc mới thả vào tin (nhân viên khác, khách, hoặc từ app Zalo gốc)
+      "message:reactions": ({ conversationId, messageId, reactions }: { conversationId: number; messageId: number; reactions: MessageReaction[] }) => {
+        if (selectedRef.current === conversationId) setMessages((ms) => ms.map((m) => (m.id === messageId ? { ...m, reactions } : m)));
       },
       "conversation:updated": upsert,
       // Trợ lý AI tự trả quyền (khách mặc cả, khiếu nại, xin gặp người, AI không chắc…)
@@ -499,6 +504,7 @@ export function ChatPage({ user }: { user: User }) {
           aiStatus={aiStatus}
           onBack={closeConv}
           onSent={(m) => setMessages((ms) => (ms.some((x) => x.id === m.id) ? ms : [...ms, m]))}
+          onReactions={(id, reactions) => setMessages((ms) => ms.map((m) => (m.id === id ? { ...m, reactions } : m)))}
           onConvChange={(c) =>
             "removed" in c ? (setConvs((l) => l.filter((x) => x.id !== selected.id)), setSelectedId(null)) : setConvs((l) => l.map((x) => (x.id === c.id ? c : x)))
           }
@@ -522,6 +528,7 @@ function ConversationPane({
   user,
   account,
   onSent,
+  onReactions,
   onConvChange,
   pinned,
   onTogglePin,
@@ -537,6 +544,7 @@ function ConversationPane({
   pinned: boolean;
   onTogglePin: () => void;
   onSent: (m: Message) => void;
+  onReactions: (messageId: number, reactions: MessageReaction[]) => void;
   onConvChange: (c: Conversation | { id: number; removed: true }) => void;
 }) {
   const toast = useToast();
@@ -678,6 +686,14 @@ function ConversationPane({
     setFlash(m.id);
     setTimeout(() => setFlash((f) => (f === m.id ? null : f)), 1800);
   };
+  const react = async (m: Message, icon: string) => {
+    try {
+      const r = await api<{ reactions: MessageReaction[] }>("POST", `/conversations/${conv.id}/messages/${m.id}/reactions`, { icon });
+      onReactions(m.id, r.reactions);
+    } catch (e) {
+      toast(errText(e), "err");
+    }
+  };
   const copy = (m: Message) =>
     void navigator.clipboard
       .writeText(m.text ?? m.attachment?.href ?? "")
@@ -798,7 +814,10 @@ function ConversationPane({
                   )}
                   <div className="msg">
                     {first && isGroup && m.direction === "in" && <div className="msg-sender">{m.senderName}</div>}
-                    <div className={`bubble ${media ? "media" : ""}`} title={`${fmtDateTime(m.ts)}${m.direction === "out" ? ` · ${senderLabel(m)}` : ""}`}>
+                    <div
+                      className={`bubble ${media ? "media" : ""} ${m.reactions?.length ? "reacted" : ""}`}
+                      title={`${fmtDateTime(m.ts)}${m.direction === "out" ? ` · ${senderLabel(m)}` : ""}`}
+                    >
                       <MessageBody m={m} />
                       {last && (
                         <div className="bubble-time">
@@ -808,6 +827,7 @@ function ConversationPane({
                           <span>{new Date(m.ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>
                         </div>
                       )}
+                      <MessageReactions reactions={m.reactions ?? []} canReact={conv.perms.canSend} onReact={(icon) => react(m, icon)} />
                     </div>
                     <div className="msg-actions">
                       <button onClick={() => copy(m)} title="Sao chép" aria-label="Sao chép tin nhắn">
