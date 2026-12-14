@@ -850,4 +850,10 @@ export const MIGRATIONS: string[] = [
     [],
   )}
   `,
+  // 13: mã nhân viên (tuỳ chọn, duy nhất trong đơn vị, không phân biệt hoa thường) để tra cứu / sửa nhanh.
+  // Viết dạng IF NOT EXISTS: nhánh postgres-multitenant từng đặt migration này ở số 11, cơ sở dữ liệu nào đã chạy rồi vẫn an toàn.
+  `
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS staff_code TEXT;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_staff_code ON users(unit_id, lower(staff_code)) WHERE staff_code IS NOT NULL;
+  `,
 ];

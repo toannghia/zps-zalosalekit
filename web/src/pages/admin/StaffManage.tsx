@@ -30,6 +30,7 @@ export type StaffAction =
   | "departments"
   | "access"
   | "handover"
+  | "transfer"
   | "password"
   | "security"
   | "activity"
@@ -81,6 +82,13 @@ const ICONS: Record<string, ReactNode> = {
   handover: (
     <>
       <path d="M7 7h12l-3-3M17 17H5l3 3" />
+    </>
+  ),
+  transfer: (
+    <>
+      <circle cx="8" cy="8" r="3" />
+      <path d="M3 19a5 5 0 0 1 10 0" />
+      <path d="M14 12h7l-2.5-2.5M21 12l-2.5 2.5" />
     </>
   ),
   password: (
@@ -162,7 +170,10 @@ export function staffMenuItems(s: Staff, me: User): MenuItem[] {
     items.push({ action: "departments", label: "Gán phòng ban", icon: "departments" });
     items.push({ action: "access", label: "Phân quyền số Zalo", icon: "access" });
   }
-  if (s.assignedCount > 0) items.push({ action: "handover", label: "Bàn giao khách", icon: "handover" });
+  if (s.assignedCount > 0) {
+    items.push({ action: "transfer", label: "Chuyển khách đã chọn", icon: "transfer" });
+    items.push({ action: "handover", label: "Bàn giao toàn bộ khách", icon: "handover" });
+  }
   items.push("sep", { action: "password", label: "Đặt lại mật khẩu", icon: "password" });
   items.push({ action: "security", label: "Bảo mật", icon: "security" });
   items.push({ action: "activity", label: "Thiết bị và lịch sử", icon: "activity" });
@@ -415,6 +426,8 @@ export function StaffDetail({
               </button>
             </div>
             <dl className="sd-kv">
+              <dt>Mã nhân viên</dt>
+              <dd className="mono">{staff.staffCode || none}</dd>
               <dt>Tên đăng nhập</dt>
               <dd className="mono">{staff.username}</dd>
               <dt>Email</dt>
@@ -496,8 +509,8 @@ export function StaffDetail({
                 "handover",
                 "Đang phụ trách",
                 `${staff.assignedCount} khách`,
-                staff.assignedCount > 0 ? "handover" : null,
-                "Bàn giao",
+                staff.assignedCount > 0 ? "transfer" : null,
+                "Chuyển khách",
               )}
             </div>
           </section>

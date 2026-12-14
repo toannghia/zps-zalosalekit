@@ -448,12 +448,12 @@ export class GroupService {
     return (
       (await this.db
         .prepare(
-          `SELECT b.*, u.display_name AS created_by_name,
+          `SELECT b.*, COALESCE(u.display_name, 'Người đã chuyển cơ sở') AS created_by_name,
                   (SELECT COUNT(*) FROM group_broadcast_targets t WHERE t.broadcast_id = b.id) AS total,
                   (SELECT COUNT(*) FROM group_broadcast_targets t WHERE t.broadcast_id = b.id AND t.status = 'sent') AS sent,
                   (SELECT COUNT(*) FROM group_broadcast_targets t WHERE t.broadcast_id = b.id AND t.status = 'failed') AS failed,
                   (SELECT COUNT(*) FROM group_broadcast_targets t WHERE t.broadcast_id = b.id AND t.status = 'queued') AS queued
-           FROM group_broadcasts b JOIN users u ON u.id = b.created_by ORDER BY b.id DESC LIMIT 200`,
+           FROM group_broadcasts b LEFT JOIN users u ON u.id = b.created_by ORDER BY b.id DESC LIMIT 200`,
         )
         .all()) as Record<string, unknown>[]
     ).map(broadcastView);
