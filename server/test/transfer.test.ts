@@ -22,6 +22,7 @@ describe("Quản trị hệ thống chuyển số Zalo (kèm lịch sử khách)
   let accStay = 0;
   let conv = 0;
   let staffA = 0;
+  let orderId = 0;
 
   const call = async (who: string | null, method: string, url: string, payload?: unknown) => {
     const res = await app.inject({ method: method as "GET", url, payload: payload as object, headers: who ? { authorization: `Bearer ${tok[who]}` } : {} });
@@ -71,6 +72,13 @@ describe("Quản trị hệ thống chuyển số Zalo (kèm lịch sử khách)
     const svc = (await call("a", "POST", "/api/care/services", { name: "Gội đầu A" })).json.id;
     assert.equal((await call("a", "POST", `/api/conversations/${conv}/purchases`, { date: "2026-12-01", serviceId: svc })).status, 200);
     assert.equal((await call("a", "POST", "/api/keywords", { patterns: "từ cấm riêng", zaloAccountId: acc })).status, 200);
+    // Đơn hàng có món lấy từ danh mục sản phẩm của đơn vị A, đã hoàn thành (có lần mua)
+    const src = (await runAsSystem(() => db.prepare("INSERT INTO ai_product_sources (unit_id, kind, link, label, created_at) VALUES (?, 'link', 'https://catalog.zalo.me/a', 'A', 0) RETURNING id").get(unit.a))) as { id: number };
+    const prod = (await runAsSystem(() => db.prepare("INSERT INTO ai_products (unit_id, source_id, external_id, name, price, updated_at) VALUES (?, ?, 'x', 'Dầu gội A', 90000, 0) RETURNING id").get(unit.a, src.id))) as { id: number };
+    const order = await call("a", "POST", `/api/conversations/${conv}/orders`, { customerName: "Hoa", items: [{ productId: prod.id, unitPriceVnd: 90000, quantity: 1 }], status: "confirmed" });
+    assert.equal(order.status, 200, JSON.stringify(order.json));
+    orderId = order.json.id;
+    assert.equal((await call("a", "POST", `/api/orders/${orderId}/status`, { status: "done" })).status, 200);
     await manager.idle();
   });
 
@@ -114,8 +122,13 @@ describe("Quản trị hệ thống chuyển số Zalo (kèm lịch sử khách)
     const msgs = (await call("b", "GET", `/api/conversations/${conv}/messages`)).json as { text: string; sentBy: { name: string } | null }[];
     assert.equal(msgs.find((m) => m.text === "Dạ em chào chị")?.sentBy?.name, "Lan (A)");
     const purchases = (await call("b", "GET", `/api/conversations/${conv}/care`)).json.purchases as { serviceId: number | null }[];
-    assert.equal(purchases.length, 1);
-    assert.equal(purchases[0]!.serviceId ?? null, null, "dịch vụ của đơn vị cũ không đi theo");
+    assert.ok(purchases.every((p) => (p.serviceId ?? null) === null), "dịch vụ của đơn vị cũ không đi theo");
+    // Đơn hàng đi theo khách; món chỉ giữ tên & giá (danh mục sản phẩm ở lại đơn vị A)
+    const bOrders = (await call("b", "GET", `/api/conversations/${conv}/orders`)).json as { id: number; status: string; items: { name: string; productId: number | null }[] }[];
+    assert.deepEqual(bOrders.map((o) => [o.id, o.status, o.items[0]!.name, o.items[0]!.productId]), [[orderId, "done", "Dầu gội A", null]]);
+    assert.equal(purchases.length, 2, "lần mua của đơn hoàn thành cũng đi theo");
+    assert.equal((await call("a", "GET", "/api/orders")).json.total, 0);
+    assert.equal((await call("a", "GET", `/api/orders/${orderId}`)).status, 404);
     const kws = (await call("b", "GET", "/api/keywords")).json as { pattern: string }[];
     assert.ok(kws.some((k) => k.pattern === "từ cấm riêng"));
 

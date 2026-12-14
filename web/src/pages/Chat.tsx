@@ -3,6 +3,7 @@ import { api, subscribeRealtime, activeChat, unreadStore, fmtDateTime, fmtTime, 
 import { zaloEmoji } from "../../../server/src/zalo/emoticons.ts";
 import { Avatar, errText, STATUS_LABEL, StatusDot, useToast } from "../components/ui.tsx";
 import { CarePanel } from "./CarePanel.tsx";
+import { OrdersPanel } from "./Orders.tsx";
 import { GroupPanel } from "./GroupPanel.tsx";
 import { fmtWait } from "../components/AlertBell.tsx";
 import { ToolIcon } from "../components/chatIcons.tsx";
@@ -1133,6 +1134,7 @@ function InfoPanel({
           Lưu
         </button>
       )}
+      {conv.threadType === "user" && <OrdersPanel conv={conv} readOnly={readOnly} />}
       {conv.threadType === "user" && <CarePanel convId={conv.id} readOnly={readOnly} />}
       {conv.threadType === "group" && <GroupPanel convId={conv.id} />}
       <MediaSections convId={conv.id} refreshKey={mediaKey} />

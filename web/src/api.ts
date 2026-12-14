@@ -17,6 +17,7 @@ export type User = {
 export type AppPermission =
   | "VOUCHER_MANAGE"
   | "PROMOTION_MANAGE"
+  | "ORDER_MANAGE"
   | "CARE_MANAGE"
   | "AI_MANAGE"
   | "INTEGRATION_MANAGE"

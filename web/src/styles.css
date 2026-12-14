@@ -1011,3 +1011,61 @@ button.rail-unit:disabled { cursor: default; }
 label.assign-pick-row { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; font-weight: 400; cursor: pointer; }
 label.assign-pick-row input { width: auto; margin: 0; }
 label.assign-pick-row.on { background: var(--brand-soft); }
+
+/* ---------- Đơn hàng ---------- */
+.mono { font-family: var(--mono); }
+.table .num, .table th.num { text-align: right; white-space: nowrap; }
+/* Trạng thái đơn: mỗi nhãn một màu, Teal (thao tác) và Green (thành công) không đứng chung một nhãn */
+.order-st { font-weight: 600; border-color: transparent; }
+.order-st-new { background: #e8edf6; color: var(--zps-navy); }
+.order-st-confirmed { background: var(--brand-soft); color: var(--brand); }
+.order-st-shipping { background: #fef3c7; color: #92400e; }
+.order-st-done { background: #e6f4e2; color: var(--ok); }
+.order-st-cancelled { background: var(--panel-2); color: var(--muted); text-decoration: line-through; }
+.order-pay-unpaid { color: var(--muted); }
+.order-pay-partial { background: #fef3c7; color: #92400e; border-color: transparent; }
+.order-pay-paid { background: #e6f4e2; color: var(--ok); border-color: transparent; }
+:root[data-theme="dark"] .order-st-new { background: #1b2c55; color: #dbe4f5; }
+:root[data-theme="dark"] .order-st-shipping, :root[data-theme="dark"] .order-pay-partial { background: #3b2a0b; color: #fbbf24; }
+:root[data-theme="dark"] .order-st-done, :root[data-theme="dark"] .order-pay-paid { background: #17361a; color: #8fd67a; }
+
+.order-panel h4 { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.order-panel h4 .small { font-weight: 500; white-space: nowrap; }
+.order-row { display: grid; gap: 4px; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 8px 10px; cursor: pointer; }
+.order-row:hover { border-color: var(--brand); }
+.order-row-items { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+
+.order-form .form-group { gap: 10px; }
+.order-pick { position: relative; display: flex; gap: 8px; align-items: center; }
+.order-pick > input { flex: 1; }
+.order-pick > .btn { white-space: nowrap; }
+.order-pick-list { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: 280px; overflow: auto; list-style: none; margin: 0; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.order-pick-list button { display: grid; grid-template-columns: 32px 1fr auto auto; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 6px 8px; border-radius: 6px; cursor: pointer; text-align: left; }
+.order-pick-list button:hover:not(:disabled) { background: var(--brand-soft); }
+.order-pick-list button:disabled { opacity: .5; cursor: not-allowed; }
+.order-pick-list img, .order-pick-noimg { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--panel-2); display: block; }
+.order-pick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-lines td, .order-lines th { padding: 8px 10px; }
+.order-lines input { padding: 5px 8px; }
+.order-qty { width: 64px; text-align: right; }
+.order-money { width: 120px; text-align: right; }
+.order-money-dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 0 0 0 auto; min-width: 260px; max-width: 360px; width: 100%; }
+.order-money-dl dt { color: var(--muted); }
+.order-money-dl dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.order-money-dl .order-total { color: var(--heading); font-weight: 700; font-size: 16px; border-top: 1px solid var(--line); padding-top: 6px; }
+.order-detail { display: grid; gap: 14px; }
+.order-detail h4 { margin: 4px 0 0; }
+.order-actions { padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.order-tr { cursor: pointer; }
+.order-tr:hover td { background: var(--panel-2); }
+.order-td-items { max-width: 280px; }
+.order-search { flex: 1 1 260px; max-width: 360px; }
+.order-pager { justify-content: flex-end; padding: 12px 0 0; }
+.order-stock { justify-content: flex-end; }
+.order-stock input { width: 130px; text-align: right; }
+@media (max-width: 720px) {
+  .order-pick { flex-wrap: wrap; }
+  .order-money { width: 96px; }
+  .order-td-items { display: none; }
+}

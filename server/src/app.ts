@@ -33,6 +33,7 @@ import { unitSettingsRoutes } from "./routes/unitSettings.ts";
 import { PushService } from "./push.ts";
 import { AiResponder } from "./ai/responder.ts";
 import { aiRoutes } from "./routes/ai.ts";
+import { orderRoutes } from "./routes/orders.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -132,6 +133,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       await unitSettingsRoutes(api, deps);
       await pushRoutes(api, { ...deps, push });
       await aiRoutes(api, { ...deps, ai });
+      await orderRoutes(api, { ...deps, referral });
       api.get("/health", async () => ({ ok: true, driver: deps.manager.driverName }));
 
       // Chỉ với Zalo giả lập (ZALO_DRIVER=mock): cho admin dàn cảnh "khách nhắn tới" khi demo / quay video.

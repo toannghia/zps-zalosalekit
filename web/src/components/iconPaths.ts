@@ -1,5 +1,5 @@
 // Nét vẽ bộ icon ZPS (dùng chung cho web, PDF và video). Lưới glyph 24×24, khung hexagon 28×28.
-export type NavIconName = "chat" | "vouchers" | "accounts" | "staff" | "keywords" | "care" | "groups" | "sla" | "bell" | "link" | "user" | "eyeOff" | "handover" | "question" | "hourglass" | "unlock" | "moon" | "units" | "sun" | "contacts" | "more" | "chevron" | "settings" | "ai";
+export type NavIconName = "chat" | "vouchers" | "accounts" | "staff" | "keywords" | "care" | "groups" | "sla" | "bell" | "link" | "user" | "eyeOff" | "handover" | "question" | "hourglass" | "unlock" | "moon" | "units" | "sun" | "contacts" | "more" | "chevron" | "settings" | "ai" | "orders";
 
 export const GLYPHS: Record<NavIconName, string[]> = {
   chat: ["M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-9L6 21.5v-4H4A1.5 1.5 0 0 1 2.5 16V6A1.5 1.5 0 0 1 4 4.5z", "M7.5 9.5h9", "M7.5 13h6"],
@@ -26,6 +26,8 @@ export const GLYPHS: Record<NavIconName, string[]> = {
   ai: ["M6.5 9h11a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2z", "M12 9V5.5", "M10.5 4.5h3", "M9.5 13.5v1.5", "M14.5 13.5v1.5", "M2.5 13v2.5", "M21.5 13v2.5"],
   settings: ["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"],
   more: ["M5.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z", "M15.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z", "M5.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z", "M15.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z"],
+  // Đơn hàng: bảng kẹp giấy có các dòng món
+  orders: ["M8 4.5H6.5A1.5 1.5 0 0 0 5 6v14a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 20V6a1.5 1.5 0 0 0-1.5-1.5H16", "M9 3h6v3H9z", "M8.5 11h7", "M8.5 14.5h7", "M8.5 18h4"],
   chevron: ["M9.5 5.5 16 12l-6.5 6.5"],
   contacts: ["M6 2.5h12a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z", "M2.5 7h3M2.5 12h3M2.5 17h3", "M12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", "M8 17a4 4 0 0 1 8 0"],
   sun: ["M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"],

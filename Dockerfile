@@ -18,6 +18,7 @@ COPY web web
 COPY server/src/zalo/emoticons.ts server/src/zalo/emoticons.ts
 COPY server/src/convLabels.ts server/src/convLabels.ts
 COPY server/src/zalo/reactions.ts server/src/zalo/reactions.ts
+COPY server/src/orders/shared.ts server/src/orders/shared.ts
 RUN pnpm --filter web build
 
 # ---- Ảnh chạy: chỉ thư viện production của server + web/dist

@@ -18,10 +18,11 @@ import { SlaPage } from "./pages/admin/Sla.tsx";
 import { UnitsPage } from "./pages/admin/Units.tsx";
 import { UnitSettingsPage } from "./pages/admin/UnitSettings.tsx";
 import { AiPage } from "./pages/admin/Ai.tsx";
+import { OrdersPage } from "./pages/Orders.tsx";
 import { AlertBell } from "./components/AlertBell.tsx";
 import { Notifier, stopPushForLogout } from "./components/Notifier.tsx";
 
-type Page = "account" | "more" | "unit" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units" | "ai";
+type Page = "account" | "more" | "unit" | "chat" | "contacts" | "accounts" | "staff" | "keywords" | "care" | "groups" | "vouchers" | "sla" | "units" | "ai" | "orders";
 
 /** Menu của người dùng thuộc một đơn vị. Quản trị hệ thống chỉ có trang Đơn vị (SYSTEM_NAV). */
 /** hidden: mở được qua đường dẫn nhưng không hiện ở menu (VD Nhóm Zalo mở từ Danh bạ). */
@@ -30,6 +31,7 @@ type Page = "account" | "more" | "unit" | "chat" | "contacts" | "accounts" | "st
 const NAV: { id: Page; icon: NavIconName; label: string; perm?: AppPermission[]; hidden?: boolean; manage?: boolean }[] = [
   { id: "chat", icon: "chat", label: "Tin nhắn" },
   { id: "contacts", icon: "contacts", label: "Danh bạ" },
+  { id: "orders", icon: "orders", label: "Đơn hàng" },
   { id: "vouchers", icon: "vouchers", label: "Mã ưu đãi" },
   { id: "unit", icon: "units", label: "Thông tin đơn vị", perm: ["UNIT_MANAGE"], manage: true },
   { id: "accounts", icon: "accounts", label: "Số Zalo", perm: ["ZALO_ACCOUNT_MANAGE"], manage: true },
@@ -139,6 +141,7 @@ export function App() {
       {current === "vouchers" && <VouchersPage user={user} />}
       {current === "sla" && <SlaPage />}
       {current === "ai" && <AiPage />}
+      {current === "orders" && <OrdersPage user={user} />}
       {current === "units" && <UnitsPage />}
       {current === "more" && <MorePage items={manageItems} />}
       {current === "unit" && <UnitSettingsPage onUnitChange={(unit) => setUser((u) => (u ? { ...u, unit } : u))} />}
