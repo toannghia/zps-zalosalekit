@@ -88,20 +88,27 @@ export function ConvMenu({ state, user, pinned, mutedUntil, hidden, onClose, onT
 
   useEffect(() => {
     if (dialog) return;
-    const onDown = (e: MouseEvent | TouchEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    const inside = (t: EventTarget | null) => !!ref.current && t instanceof Node && ref.current.contains(t);
+    // Nút ⋯ tự bật/tắt menu trong onClick: nếu đóng ở đây (mousedown) thì click ngay sau sẽ mở lại → menu "không tắt được".
+    const onDown = (e: Event) => {
+      if (inside(e.target) || (e.target instanceof Element && e.target.closest(".conv-more"))) return;
+      onClose();
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    const onScroll = () => onClose();
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("touchstart", onDown);
+    const onScroll = (e: Event) => !inside(e.target) && onClose();
+    const close = () => onClose();
+    // capture: vẫn đóng khi phần tử bên dưới chặn lan truyền sự kiện
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("scroll", onScroll, true);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("resize", close);
+    window.addEventListener("blur", close);
     return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("touchstart", onDown);
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("blur", close);
     };
   }, [dialog, onClose]);
 

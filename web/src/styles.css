@@ -1091,3 +1091,8 @@ label.assign-pick-row.on { background: var(--brand-soft); }
   .order-money { width: 96px; }
   .order-td-items { display: none; }
 }
+
+/* Hội thoại nhóm: huy hiệu trên ảnh đại diện + biểu tượng trước tên */
+.conv-avatar { position: relative; flex: none; display: inline-flex; }
+.conv-group-badge { position: absolute; right: -3px; bottom: -3px; width: 19px; height: 19px; border-radius: 50%; background: var(--brand); color: #fff; border: 2px solid var(--panel); display: grid; place-items: center; }
+.conv-group-ico { display: inline-flex; vertical-align: -2px; margin-right: 5px; color: var(--muted); }

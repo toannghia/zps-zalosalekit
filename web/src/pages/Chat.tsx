@@ -364,10 +364,24 @@ export function ChatPage({ user }: { user: User }) {
                 openMenu(c, e.clientX, e.clientY);
               }}
             >
-              <Avatar name={c.name} src={c.avatar} size={42} />
+              <span className="conv-avatar">
+                <Avatar name={c.name} src={c.avatar} size={42} />
+                {c.threadType === "group" && (
+                  <span className="conv-group-badge" title="Nhóm">
+                    <GroupIcon size={11} />
+                  </span>
+                )}
+              </span>
               <div className="conv-main">
                 <div className="conv-top">
-                  <b className={c.unreadCount ? "bold" : ""}>{c.nickname || c.name}</b>
+                  <b className={c.unreadCount ? "bold" : ""}>
+                    {c.threadType === "group" && (
+                      <span className="conv-group-ico" title="Nhóm" aria-label="Nhóm">
+                        <GroupIcon size={15} />
+                      </span>
+                    )}
+                    {c.nickname || c.name}
+                  </b>
                   <span className="muted small conv-time">
                     {mutes.has(c.id) && (
                       <span className="conv-pin" title={muteText(mutes.get(c.id)!)}>
@@ -1181,6 +1195,17 @@ function BellOff() {
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M8.7 3.9A6 6 0 0 1 18 9c0 3.5.8 5.6 1.6 6.9M17 17H4.5S6 15.5 6 9.5" />
       <path d="M10.3 20a2 2 0 0 0 3.4 0M3 3l18 18" />
+    </svg>
+  );
+}
+
+/** Biểu tượng nhóm (2–3 người) để phân biệt hội thoại nhóm với hội thoại cá nhân trong danh sách. */
+function GroupIcon({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="7.5" r="3" />
+      <path d="M6.5 20a5.5 5.5 0 0 1 11 0" />
+      <path d="M5.2 12.6a2.3 2.3 0 1 1 .3-4.5M18.8 12.6a2.3 2.3 0 1 0-.3-4.5M1.8 18.5a4 4 0 0 1 3.4-3.8M22.2 18.5a4 4 0 0 0-3.4-3.8" />
     </svg>
   );
 }
