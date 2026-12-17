@@ -14,6 +14,8 @@ import {
   type PaymentMethod,
   type PaymentState,
 } from "../../../server/src/orders/shared.ts";
+import { InvoiceBox, InvoiceList, PaymentSettings } from "./Invoices.tsx";
+import { StockPage } from "./Stock.tsx";
 
 export type OrderItem = { id: number; productId: number | null; name: string; unitPriceVnd: number; quantity: number; image: string | null };
 export type Order = {
@@ -467,7 +469,19 @@ function eventText(e: OrderEvent) {
   const d = e.detail ?? {};
   if (e.action === "created") return `Lên đơn · ${fmtMoney(Number(d.totalVnd ?? 0))}`;
   if (e.action === "status") return `${ORDER_STATUS_LABEL[d.from as OrderStatus]} → ${ORDER_STATUS_LABEL[d.to as OrderStatus]}${d.reason ? ` · ${d.reason}` : ""}`;
-  if (e.action === "payment") return `Thanh toán: ${PAYMENT_LABEL[d.paymentMethod as PaymentMethod]} · đã trả ${fmtMoney(Number(d.paidVnd ?? 0))}`;
+  if (e.action === "payment") {
+    if (d.amountVnd !== undefined)
+      return `${d.source === "bank" ? "Ngân hàng báo tiền về" : `Nhận ${PAYMENT_LABEL[d.paymentMethod as PaymentMethod]}`} +${fmtMoney(Number(d.amountVnd))} · đã trả ${fmtMoney(Number(d.paidVnd ?? 0))}${
+        d.overpaidVnd ? ` (thừa ${fmtMoney(Number(d.overpaidVnd))})` : ""
+      }`;
+    return `Thanh toán: ${PAYMENT_LABEL[d.paymentMethod as PaymentMethod]} · đã trả ${fmtMoney(Number(d.paidVnd ?? 0))}`;
+  }
+  const hd = (x: unknown) => `HD${String(x ?? "").padStart(6, "0")}`;
+  if (e.action === "invoice") return `Xuất hoá đơn ${hd(d.invoiceId)}`;
+  if (e.action === "invoice_void") return `Huỷ hoá đơn ${hd(d.invoiceId)} · ${d.reason ?? ""}`;
+  if (e.action === "invoice_sent") return `${d.auto ? "Tự động gửi" : "Gửi"} hoá đơn ${hd(d.invoiceId)}${d.qr ? " kèm mã QR" : ""} cho khách qua Zalo`;
+  if (e.action === "invoice_send_failed") return `⚠ Không gửi được tin cho khách: ${d.error ?? ""}`;
+  if (e.action === "thanked") return `Nhắn khách xác nhận đã nhận ${fmtMoney(Number(d.amountVnd ?? 0))}`;
   if (e.action === "updated") return `Sửa đơn · tổng ${fmtMoney(Number(d.totalVnd ?? 0))}`;
   if (e.action === "sent") return "Gửi tóm tắt đơn cho khách qua Zalo";
   return e.action;
@@ -480,7 +494,9 @@ export function OrderDetailModal({ id, onClose, onChanged }: { id: number; onClo
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
+  const [version, setVersion] = useState(0);
   const load = useCallback(() => {
+    setVersion((v) => v + 1);
     api<OrderDetail>("GET", `/orders/${id}`)
       .then(setO)
       .catch((e) => {
@@ -495,6 +511,7 @@ export function OrderDetailModal({ id, onClose, onChanged }: { id: number; onClo
     setBusy(true);
     try {
       setO(await fn());
+      setVersion((v) => v + 1);
       toast(ok);
       onChanged?.();
     } catch (e) {
@@ -572,6 +589,8 @@ export function OrderDetailModal({ id, onClose, onChanged }: { id: number; onClo
           )}
         </dl>
 
+        <InvoiceBox orderId={o.id} version={version} status={o.status} canEdit={o.canEdit} canMessage={o.canMessage} onChanged={load} />
+
         {o.canEdit && o.next.length > 0 && !cancelling && (
           <div className="row gap wrap order-actions">
             {o.next.map((s) => (
@@ -606,7 +625,7 @@ export function OrderDetailModal({ id, onClose, onChanged }: { id: number; onClo
         <div className="row gap wrap">
           {o.canMessage && (
             <button className="btn" disabled={busy} onClick={send} title="Gửi danh sách món, tổng tiền, thông tin giao hàng cho khách bằng số Zalo của hội thoại">
-              💬 Gửi khách qua Zalo
+              💬 Gửi tóm tắt đơn
             </button>
           )}
           <button className="btn" onClick={() => printOrder(o)}>
@@ -694,34 +713,48 @@ function printOrder(o: OrderDetail) {
 
 type Filter = { status: "" | OrderStatus; payment: "" | PaymentState; q: string; from: string; to: string; mine: boolean };
 
+type Tab = "orders" | "invoices" | "stock" | "settings";
+
 export function OrdersPage({ user }: { user: User }) {
-  const [tab, setTab] = useState<"orders" | "stock">("orders");
+  const [tab, setTab] = useState<Tab>("orders");
+  const [open, setOpen] = useState<number | null>(null);
   const manage = can(user, "ORDER_MANAGE");
+  const stock = can(user, "STOCK_MANAGE");
+  const unit = can(user, "UNIT_MANAGE");
+  const tabs: [Tab, string, boolean][] = [
+    ["orders", "📋 Đơn hàng", true],
+    ["invoices", "🧾 Hoá đơn", true],
+    ["stock", "📦 Kho hàng", stock || manage],
+    ["settings", "💳 Cài đặt thanh toán", unit || manage],
+  ];
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <h2 className="page-title">
             <NavIcon name="orders" />
-            Đơn hàng
+            Bán hàng
           </h2>
           <p className="muted">
-            Đơn nhân viên lên cho khách ngay trong khung chat (bảng thông tin bên phải → “Lên đơn”). Theo dõi đơn từ Mới → Đã xác nhận → Đang giao → Hoàn thành; xác nhận đơn trừ tồn kho, huỷ đơn hoàn lại; đơn hoàn thành được
-            ghi thành lần mua của khách để chăm sóc tự động tính đúng.
+            Đơn nhân viên lên cho khách ngay trong khung chat (bảng thông tin bên phải → “Lên đơn”). Xác nhận đơn trừ kho và có thể tự gửi hoá đơn kèm mã QR chuyển khoản cho
+            khách qua Zalo; tiền về được tự ghi nhận khi kết nối webhook ngân hàng. Kho hàng theo dõi nhập – xuất – tồn theo phiếu.
           </p>
         </div>
       </header>
-      {manage && (
-        <div className="filters care-tabs">
-          <button className={`chip ${tab === "orders" ? "on" : ""}`} onClick={() => setTab("orders")}>
-            📋 Đơn hàng
-          </button>
-          <button className={`chip ${tab === "stock" ? "on" : ""}`} onClick={() => setTab("stock")}>
-            📦 Tồn kho
-          </button>
-        </div>
-      )}
-      {tab === "orders" ? <OrderList /> : <StockTab />}
+      <div className="filters care-tabs">
+        {tabs
+          .filter(([, , show]) => show)
+          .map(([id, label]) => (
+            <button key={id} className={`chip ${tab === id ? "on" : ""}`} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+      </div>
+      {tab === "orders" && <OrderList />}
+      {tab === "invoices" && <InvoiceList manage={manage} onOpenOrder={setOpen} />}
+      {tab === "stock" && <StockPage canManage={stock} />}
+      {tab === "settings" && <PaymentSettings canEdit={unit} />}
+      {open !== null && <OrderDetailModal id={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -857,85 +890,6 @@ function OrderList() {
         </div>
       )}
       {open !== null && <OrderDetailModal id={open} onClose={() => setOpen(null)} onChanged={load} />}
-    </div>
-  );
-}
-
-/** Tồn kho theo danh mục sản phẩm (đồng bộ từ Zalo ở trang Trợ lý AI). Để trống = không theo dõi tồn. */
-function StockTab() {
-  const toast = useToast();
-  const [list, setList] = useState<OrderProduct[] | null>(null);
-  const [q, setQ] = useState("");
-  const [draft, setDraft] = useState<Record<number, string>>({});
-  useEffect(() => {
-    api<OrderProduct[]>("GET", "/order-products")
-      .then(setList)
-      .catch((e) => toast(errText(e), "err"));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = async (p: OrderProduct) => {
-    const v = (draft[p.id] ?? "").trim();
-    try {
-      const r = await api<{ stock: number | null }>("PUT", `/order-products/${p.id}/stock`, { stock: v === "" ? null : Number(v.replace(/\D/g, "")) });
-      setList((l) => l && l.map((x) => (x.id === p.id ? { ...x, stock: r.stock } : x)));
-      setDraft(({ [p.id]: _, ...rest }) => rest);
-      toast("Đã lưu tồn kho");
-    } catch (e) {
-      toast(errText(e), "err");
-    }
-  };
-  const shown = (list ?? []).filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()));
-  return (
-    <div className="card">
-      <p className="muted small">
-        Sản phẩm lấy từ danh mục sản phẩm Zalo (đồng bộ ở trang Trợ lý AI → Sản phẩm). Nhập số tồn để hệ thống trừ khi xác nhận đơn và chặn lên đơn quá số còn; để trống = không theo dõi tồn. Đồng bộ lại danh mục vẫn giữ số tồn.
-      </p>
-      <input className="order-search" placeholder="Tìm sản phẩm" value={q} onChange={(e) => setQ(e.target.value)} style={{ margin: "10px 0" }} />
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Sản phẩm</th>
-            <th className="num">Giá</th>
-            <th className="num">Tồn kho</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list?.length === 0 && (
-            <tr>
-              <td colSpan={3} className="muted empty-state">
-                Chưa có sản phẩm. Đồng bộ danh mục sản phẩm Zalo ở trang Trợ lý AI trước.
-              </td>
-            </tr>
-          )}
-          {shown.map((p) => {
-            const d = draft[p.id];
-            const dirty = d !== undefined && d.trim() !== (p.stock === null ? "" : String(p.stock));
-            return (
-              <tr key={p.id} className={p.enabled ? "" : "inactive"}>
-                <td>
-                  {p.name}
-                  {p.catalogName && <div className="muted small">{p.catalogName}</div>}
-                </td>
-                <td className="num">{p.price ? fmtMoney(p.price) : <span className="muted">Liên hệ</span>}</td>
-                <td className="num">
-                  <div className="row gap order-stock">
-                    <input
-                      inputMode="numeric"
-                      placeholder="Không theo dõi"
-                      value={d ?? (p.stock === null ? "" : String(p.stock))}
-                      onChange={(e) => setDraft({ ...draft, [p.id]: e.target.value.replace(/\D/g, "") })}
-                      onKeyDown={(e) => e.key === "Enter" && dirty && save(p)}
-                    />
-                    <button className="btn btn-sm" disabled={!dirty} onClick={() => save(p)}>
-                      Lưu
-                    </button>
-                  </div>
-                  {p.stock === 0 && <div className="warn small">Hết hàng</div>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
     </div>
   );
 }

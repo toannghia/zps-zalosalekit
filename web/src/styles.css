@@ -1067,6 +1067,25 @@ label.assign-pick-row.on { background: var(--brand-soft); }
 .order-pager { justify-content: flex-end; padding: 12px 0 0; }
 .order-stock { justify-content: flex-end; }
 .order-stock input { width: 130px; text-align: right; }
+
+/* Hoá đơn & thanh toán trong chi tiết đơn */
+.invoice-box { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.invoice-box h4 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.invoice-grid { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; justify-content: space-between; }
+.invoice-grid > .voucher-dl, .invoice-grid > .order-detail { flex: 1 1 240px; }
+.invoice-qr { display: flex; gap: 10px; align-items: center; flex: 0 1 300px; }
+.invoice-qr img { width: 132px; height: 132px; flex: none; border-radius: 6px; background: #fff; padding: 4px; image-rendering: pixelated; border: 1px solid var(--line); }
+.invoice-payments { gap: 6px; }
+.payment-settings { display: grid; gap: 12px; max-width: 860px; }
+.payment-settings h4 { margin: 8px 0 0; }
+/* Kho hàng */
+.stock-kind { font-weight: 600; border-color: transparent; }
+.stock-kind-in { background: #e6f4e2; color: var(--ok); }
+.stock-kind-out { background: #fef3c7; color: #92400e; }
+.stock-kind-adjust { background: #e8edf6; color: var(--zps-navy); }
+.stock-kind-order { background: var(--brand-soft); color: var(--brand); }
+.stock-kind-cancel { background: var(--panel-2); color: var(--muted); }
+.table tfoot td { font-weight: 700; background: var(--panel-2); border-top: 1px solid var(--line); }
 @media (max-width: 720px) {
   .order-pick { flex-wrap: wrap; }
   .order-money { width: 96px; }

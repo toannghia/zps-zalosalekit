@@ -3,11 +3,12 @@ import type { AppDeps } from "../app.ts";
 import type { ReferralService } from "../care/referral.ts";
 import { groupIdsOf, inList } from "../care/customers.ts";
 import { now, tx } from "../db.ts";
-import { HttpError, bad, body, forbidden, hasPerm, intParam, me, notFound, requirePerm, str, type AuthedUser } from "../http.ts";
+import { HttpError, bad, body, forbidden, hasPerm, intParam, me, notFound, str, type AuthedUser } from "../http.ts";
 import { audienceFor, maskPhone, visibilitySql, type Viewer } from "../permissions.ts";
 import { MESSAGE_SELECT, loadConversationFor, messageView, type MessageRow } from "../views.ts";
 import { findBannedKeyword } from "./keywords.ts";
 import { parseDate } from "./care.ts";
+import { moveOrderStock, postStockDoc } from "../orders/stock.ts";
 import {
   ORDER_NEXT,
   ORDER_STATUS_LABEL,
@@ -82,7 +83,7 @@ function money(b: Record<string, unknown>, key: string, fallback = 0): number {
   return n;
 }
 
-export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referral: ReferralService }) {
+export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referral: ReferralService }): Promise<OrderHub> {
   const { db, manager, referral } = deps;
 
   const manages = (u: OrderViewer) => hasPerm(u, "ORDER_MANAGE");
@@ -205,6 +206,9 @@ export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referr
     }
   };
 
+  /** Cho các phần khác (hoá đơn, thanh toán) dùng lại: quyền, nhật ký, đẩy realtime; móc sau khi xác nhận đơn. */
+  const hub: OrderHub = { orderFor, loadOrder, fullView, logEvent, broadcast, accessFor, hooks: {} };
+
   // ----- Kiểm tra dữ liệu vào -----
 
   const parseItems = async (raw: unknown): Promise<ItemInput[]> => {
@@ -261,23 +265,16 @@ export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referr
 
   // ----- Tồn kho -----
 
-  /** Trừ (sign = -1) hoặc hoàn (sign = 1) tồn kho cho các món của đơn. Sản phẩm không theo dõi tồn (stock NULL) bỏ qua. */
-  const moveStock = async (orderId: number, sign: 1 | -1) => {
-    const rows = (await db
-      .prepare("SELECT product_id, SUM(quantity) AS q FROM order_items WHERE order_id = ? AND product_id IS NOT NULL GROUP BY product_id ORDER BY product_id")
-      .all(orderId)) as { product_id: number; q: number }[];
-    for (const r of rows) {
-      const q = Number(r.q);
-      if (sign > 0) {
-        await db.prepare("UPDATE ai_products SET stock = stock + ? WHERE id = ? AND stock IS NOT NULL").run(q, r.product_id);
-        continue;
-      }
-      const res = await db.prepare("UPDATE ai_products SET stock = stock - ? WHERE id = ? AND stock IS NOT NULL AND stock >= ?").run(q, r.product_id, q);
-      if (!res.changes) {
-        const p = (await db.prepare("SELECT name, stock FROM ai_products WHERE id = ?").get(r.product_id)) as { name: string; stock: number | null } | undefined;
-        if (p && p.stock !== null) throw new HttpError(409, `Không đủ hàng: "${p.name}" còn ${p.stock}, đơn cần ${q}`);
-      }
-    }
+  /** Trừ (sign = -1) hoặc hoàn (sign = 1) tồn kho cho các món của đơn, ghi thành phiếu kho "Theo đơn hàng". */
+  const moveStock = (orderId: number, sign: 1 | -1, userId: number) =>
+    moveOrderStock(db, orderId, sign, userId, sign < 0 ? `Giữ hàng cho đơn ${orderCode(orderId)}` : `Hoàn hàng từ đơn ${orderCode(orderId)}`);
+
+  /** Huỷ hoá đơn đang hiệu lực của đơn (đơn đổi tiền / bị huỷ): xuất lại hoá đơn mới khi cần. */
+  const voidInvoice = async (orderId: number, reason: string, userId: number) => {
+    const r = (await db
+      .prepare("UPDATE invoices SET status = 'void', voided_at = ?, void_reason = ? WHERE order_id = ? AND status = 'issued' RETURNING id")
+      .get(now(), reason, orderId)) as { id: number } | undefined;
+    if (r) await logEvent(orderId, "invoice_void", userId, { invoiceId: Number(r.id), reason });
   };
 
   const writeItems = async (orderId: number, items: ItemInput[]) => {
@@ -303,8 +300,8 @@ export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referr
   app.get("/order-products", async (req) => {
     me(req);
     const rows = (await db
-      .prepare("SELECT id, catalog_name, name, price, image, stock, enabled FROM ai_products ORDER BY catalog_name NULLS LAST, name LIMIT 3000")
-      .all()) as { id: number; catalog_name: string | null; name: string; price: number; image: string | null; stock: number | null; enabled: number }[];
+      .prepare("SELECT id, catalog_name, name, price, image, stock, enabled, sku, unit_name FROM ai_products ORDER BY catalog_name NULLS LAST, name LIMIT 3000")
+      .all()) as { id: number; catalog_name: string | null; name: string; price: number; image: string | null; stock: number | null; enabled: number; sku: string | null; unit_name: string | null }[];
     return rows.map((p) => ({
       id: Number(p.id),
       catalogName: p.catalog_name,
@@ -313,20 +310,32 @@ export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referr
       image: p.image,
       stock: p.stock === null ? null : Number(p.stock),
       enabled: !!p.enabled,
+      sku: p.sku,
+      unitName: p.unit_name,
     }));
   });
 
-  /** Đặt tồn kho của một sản phẩm. null = không theo dõi tồn. */
+  /** Đặt tồn kho của một sản phẩm (ghi phiếu kiểm kê với phần chênh lệch). null = không theo dõi tồn. */
   app.put("/order-products/:id/stock", async (req) => {
-    requirePerm(req, "ORDER_MANAGE");
+    const u = me(req);
+    if (!hasPerm(u, "ORDER_MANAGE") && !hasPerm(u, "STOCK_MANAGE")) throw forbidden();
     const b = body(req);
     let stock: number | null = null;
     if (b.stock !== null && b.stock !== undefined && b.stock !== "") {
       stock = Number(b.stock);
       if (!Number.isInteger(stock) || stock < 0 || stock > 100_000_000) throw bad("Số tồn không hợp lệ");
     }
-    const r = await db.prepare("UPDATE ai_products SET stock = ? WHERE id = ?").run(stock, intParam((req.params as { id: string }).id));
-    if (!r.changes) throw notFound("Không tìm thấy sản phẩm");
+    const id = intParam((req.params as { id: string }).id);
+    await tx(db, async () => {
+      const p = (await db.prepare("SELECT stock FROM ai_products WHERE id = ? FOR UPDATE").get(id)) as { stock: number | null } | undefined;
+      if (!p) throw notFound("Không tìm thấy sản phẩm");
+      if (stock === null) {
+        await db.prepare("UPDATE ai_products SET stock = NULL WHERE id = ?").run(id);
+        return;
+      }
+      const cur = p.stock === null ? 0 : Number(p.stock);
+      await postStockDoc(db, { kind: "adjust", userId: u.id, note: "Sửa nhanh số tồn", lines: [{ productId: id, delta: stock - cur }] });
+    });
     return { ok: true, stock };
   });
 
@@ -380,12 +389,13 @@ export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referr
       await writeItems(oid, items);
       await logEvent(oid, "created", u.id, { totalVnd: t.totalVnd, items: items.length });
       if (confirm) {
-        await moveStock(oid, -1);
+        await moveStock(oid, -1, u.id);
         await db.prepare("UPDATE orders SET status = 'confirmed', stock_held = 1 WHERE id = ?").run(oid);
         await logEvent(oid, "status", u.id, { from: "new", to: "confirmed" });
       }
       return oid;
     });
+    if (confirm) await hub.hooks.afterConfirm?.(orderId, u.id);
     await broadcast(orderId);
     return fullView((await loadOrder(orderId))!, a);
   });
@@ -507,9 +517,9 @@ export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referr
     const t = await totalsChecked(items, f);
     await tx(db, async () => {
       if (changeItems) {
-        if (o.stock_held) await moveStock(id, 1);
+        if (o.stock_held) await moveStock(id, 1, u.id);
         await writeItems(id, items);
-        if (o.stock_held) await moveStock(id, -1);
+        if (o.stock_held) await moveStock(id, -1, u.id);
       }
       await db
         .prepare(
@@ -519,6 +529,7 @@ export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referr
         .run(f.customerName, f.phone, f.address, f.note, t.subtotalVnd, t.discountVnd, t.shippingFeeVnd, t.totalVnd, f.paymentMethod, f.paidVnd, u.id, now(), id);
       // Đơn đã hoàn thành: lần mua đã ghi theo số tiền mới
       if (o.purchase_id) await db.prepare("UPDATE purchases SET amount_vnd = ? WHERE id = ?").run(t.totalVnd, o.purchase_id);
+      if ((changeItems || moneyChanged) && t.totalVnd !== num(o.total_vnd)) await voidInvoice(id, "Đơn đổi tiền", u.id);
       const paymentChanged = f.paidVnd !== prev.paidVnd || f.paymentMethod !== prev.paymentMethod;
       if (paymentChanged) await logEvent(id, "payment", u.id, { paymentMethod: f.paymentMethod, paidVnd: f.paidVnd });
       if (changeItems || moneyChanged || f.customerName !== prev.customerName || f.phone !== prev.phone || f.address !== prev.address || f.note !== prev.note)
@@ -549,10 +560,10 @@ export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referr
       if (cur.status !== o.status) throw new HttpError(409, "Đơn vừa được người khác cập nhật, tải lại để xem");
       let held = !!cur.stock_held;
       if (holdsStock(to) && !held) {
-        await moveStock(id, -1);
+        await moveStock(id, -1, u.id);
         held = true;
       } else if (!holdsStock(to) && held) {
-        await moveStock(id, 1);
+        await moveStock(id, 1, u.id);
         held = false;
       }
       let purchaseId = cur.purchase_id === null ? null : Number(cur.purchase_id);
@@ -574,7 +585,9 @@ export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referr
         .prepare("UPDATE orders SET status = ?, stock_held = ?, purchase_id = ?, cancel_reason = ?, updated_by = ?, updated_at = ? WHERE id = ?")
         .run(to, held ? 1 : 0, purchaseId, to === "cancelled" ? reason : null, u.id, t, id);
       await logEvent(id, "status", u.id, { from: o.status, to, ...(reason ? { reason } : {}) });
+      if (to === "cancelled") await voidInvoice(id, "Đơn bị huỷ", u.id);
     });
+    if (to === "confirmed") await hub.hooks.afterConfirm?.(id, u.id);
     if (to === "done") await referral.onPurchase(Number(o.conversation_id));
     await broadcast(id);
     return fullView((await loadOrder(id))!, a);
@@ -620,4 +633,17 @@ export async function orderRoutes(app: FastifyInstance, deps: AppDeps & { referr
     const msg = (await db.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).get(messageId)) as MessageRow;
     return { order: await fullView((await loadOrder(id))!, a), message: messageView(msg, a.canSeePhone) };
   });
+  return hub;
 }
+
+export type OrderHub = {
+  orderFor: (u: AuthedUser, id: number) => Promise<{ o: OrderRow; a: Access }>;
+  loadOrder: (id: number) => Promise<OrderRow | undefined>;
+  fullView: (o: OrderRow, a: Access) => Promise<unknown>;
+  logEvent: (orderId: number, action: string, actorId: number | null, detail: unknown) => Promise<unknown>;
+  broadcast: (orderId: number) => Promise<void>;
+  accessFor: (u: OrderViewer, conversationId: number) => Promise<Access | null>;
+  /** Sau khi đơn chuyển sang "Đã xác nhận" (đã ghi xong): VD tự xuất và gửi hoá đơn. Lỗi tự xử lý bên trong. */
+  hooks: { afterConfirm?: (orderId: number, userId: number) => Promise<void> };
+};
+export type { OrderRow, Access, OrderViewer };

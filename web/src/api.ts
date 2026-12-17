@@ -18,6 +18,7 @@ export type AppPermission =
   | "VOUCHER_MANAGE"
   | "PROMOTION_MANAGE"
   | "ORDER_MANAGE"
+  | "STOCK_MANAGE"
   | "CARE_MANAGE"
   | "AI_MANAGE"
   | "INTEGRATION_MANAGE"

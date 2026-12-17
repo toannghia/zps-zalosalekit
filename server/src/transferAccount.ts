@@ -37,6 +37,8 @@ export async function transferZaloAccount(db: DB, accountId: number, toUnitId: n
     ["orders", `conversation_id IN ${C}`],
     ["order_items", `order_id IN (SELECT id FROM orders WHERE conversation_id IN ${C})`],
     ["order_events", `order_id IN (SELECT id FROM orders WHERE conversation_id IN ${C})`],
+    ["invoices", `order_id IN (SELECT id FROM orders WHERE conversation_id IN ${C})`],
+    ["order_payments", `order_id IN (SELECT id FROM orders WHERE conversation_id IN ${C})`],
   ];
 
   return tx(db, async () => {
@@ -66,6 +68,8 @@ export async function transferZaloAccount(db: DB, accountId: number, toUnitId: n
     await run(`UPDATE purchases SET service_id = NULL WHERE conversation_id IN ${C}`);
     // Đơn hàng đi theo khách; món trỏ tới danh mục sản phẩm của đơn vị cũ thì chỉ giữ tên & giá đã chép
     await run(`UPDATE order_items SET product_id = NULL WHERE order_id IN (SELECT id FROM orders WHERE conversation_id IN ${C})`);
+    // Phiếu kho theo đơn thuộc kho của đơn vị cũ (ở lại, giữ số liệu nhập xuất tồn), chỉ bỏ liên kết tới đơn đã chuyển đi
+    await run(`UPDATE stock_docs SET order_id = NULL WHERE order_id IN (SELECT id FROM orders WHERE conversation_id IN ${C})`);
     // Tin đã gửi: giữ tên người gửi dạng chữ rồi bỏ liên kết tới tài khoản của đơn vị cũ
     await run(`UPDATE messages m SET sender_name = COALESCE(m.sender_name, u.display_name)
                FROM users u WHERE u.id = m.sent_by_user_id AND m.conversation_id IN ${C}`);

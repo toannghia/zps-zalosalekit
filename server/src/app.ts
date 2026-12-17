@@ -34,6 +34,8 @@ import { PushService } from "./push.ts";
 import { AiResponder } from "./ai/responder.ts";
 import { aiRoutes } from "./routes/ai.ts";
 import { orderRoutes } from "./routes/orders.ts";
+import { stockRoutes } from "./routes/stock.ts";
+import { invoiceRoutes } from "./routes/invoices.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -133,7 +135,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       await unitSettingsRoutes(api, deps);
       await pushRoutes(api, { ...deps, push });
       await aiRoutes(api, { ...deps, ai });
-      await orderRoutes(api, { ...deps, referral });
+      const orders = await orderRoutes(api, { ...deps, referral });
+      await stockRoutes(api, deps);
+      await invoiceRoutes(api, { ...deps, orders });
       api.get("/health", async () => ({ ok: true, driver: deps.manager.driverName }));
 
       // Chỉ với Zalo giả lập (ZALO_DRIVER=mock): cho admin dàn cảnh "khách nhắn tới" khi demo / quay video.

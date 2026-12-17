@@ -10,7 +10,8 @@
 export const APP_PERMISSIONS = [
   { code: "VOUCHER_MANAGE", short: "Quản lý mã ưu đãi", group: "Ưu đãi", label: "Quản lý mã ưu đãi: danh sách mã, phát mã, huỷ / gia hạn / hoàn tác, báo cáo" },
   { code: "PROMOTION_MANAGE", short: "Chương trình khuyến mãi", group: "Ưu đãi", label: "Tạo và quản lý chương trình khuyến mãi" },
-  { code: "ORDER_MANAGE", short: "Quản lý đơn hàng", group: "Bán hàng", label: "Đơn hàng: xem và xử lý mọi đơn của đơn vị (kể cả khách mình không phụ trách), cập nhật tồn kho" },
+  { code: "ORDER_MANAGE", short: "Quản lý đơn hàng", group: "Bán hàng", label: "Đơn hàng: xem và xử lý mọi đơn của đơn vị (kể cả khách mình không phụ trách), hoá đơn, đối soát tiền chuyển khoản, sửa nhanh số tồn" },
+  { code: "STOCK_MANAGE", short: "Kho hàng", group: "Bán hàng", label: "Kho hàng: tạo hàng hoá, phiếu nhập / xuất / kiểm kê, huỷ phiếu, báo cáo nhập – xuất – tồn" },
   { code: "CARE_MANAGE", short: "Chăm sóc tự động", group: "Chăm sóc khách", label: "Chăm sóc tự động: kịch bản, dịch vụ, lịch gửi, giới thiệu bạn bè" },
   { code: "AI_MANAGE", short: "Trợ lý AI", group: "Chăm sóc khách", label: "Trợ lý AI tự trả lời: bật AI cho đơn vị, khoá API, kiến thức & câu hỏi thường gặp, nhật ký" },
   { code: "INTEGRATION_MANAGE", short: "Kết nối máy bán hàng", group: "Chăm sóc khách", label: "Kết nối máy bán hàng (POS) và nhập lần mua" },
@@ -19,7 +20,7 @@ export const APP_PERMISSIONS = [
   { code: "KEYWORD_MANAGE", short: "Từ khoá cấm", group: "Kiểm soát", label: "Từ khoá cấm và danh sách vi phạm" },
   { code: "SLA_MANAGE", short: "Phản hồi khách", group: "Kiểm soát", label: "Phản hồi khách: thống kê nhân viên, cài đặt nhắc nhở" },
   { code: "STAFF_MANAGE", short: "Nhân viên & chức vụ", group: "Tổ chức", label: "Thêm, sửa nhân viên; phòng ban; chức vụ" },
-  { code: "UNIT_MANAGE", short: "Thông tin đơn vị", group: "Tổ chức", label: "Sửa thông tin và logo đơn vị" },
+  { code: "UNIT_MANAGE", short: "Thông tin đơn vị", group: "Tổ chức", label: "Sửa thông tin, logo đơn vị và cài đặt thanh toán (tài khoản nhận tiền, tự gửi hoá đơn, webhook ngân hàng)" },
 ] as const;
 
 export type AppPermission = (typeof APP_PERMISSIONS)[number]["code"];

@@ -240,7 +240,7 @@ export async function aiRoutes(app: FastifyInstance, deps: AppDeps & { ai: AiRes
 
   // ---------------- Sản phẩm từ danh mục Zalo ----------------
 
-  type SourceRow = { id: number; kind: "account" | "link"; zalo_account_id: number | null; link: string | null; label: string; synced_at: number | null; product_count: number; last_error: string | null; synced_by_name: string | null };
+  type SourceRow = { id: number; kind: "account" | "link" | "manual"; zalo_account_id: number | null; link: string | null; label: string; synced_at: number | null; product_count: number; last_error: string | null; synced_by_name: string | null };
   const sourceView = (r: SourceRow) => ({
     id: Number(r.id),
     kind: r.kind,
@@ -284,6 +284,7 @@ export async function aiRoutes(app: FastifyInstance, deps: AppDeps & { ai: AiRes
 
   async function syncSource(id: number, userId: number) {
     const row = (await loadSource(id))!;
+    if (row.kind === "manual") throw bad("Hàng tự tạo không đồng bộ: quản lý ở trang Đơn hàng → Kho hàng");
     try {
       const r = row.kind === "account" ? await readSource({ kind: "account", accountId: Number(row.zalo_account_id) }) : await readSource({ kind: "link", link: row.link! });
       await saveSourceProducts(db, id, r.products, userId);
@@ -361,7 +362,8 @@ export async function aiRoutes(app: FastifyInstance, deps: AppDeps & { ai: AiRes
 
   app.delete("/ai/products/sources/:id", async (req) => {
     requirePerm(req, "AI_MANAGE");
-    const r = await db.prepare("DELETE FROM ai_product_sources WHERE id = ?").run(intParam((req.params as { id: string }).id));
+    // Hàng tự tạo (kho hàng) không xoá từ đây: xoá nguồn sẽ xoá luôn hàng và sổ kho
+    const r = await db.prepare("DELETE FROM ai_product_sources WHERE id = ? AND kind <> 'manual'").run(intParam((req.params as { id: string }).id));
     if (!r.changes) throw notFound("Không tìm thấy nguồn sản phẩm");
     return { ok: true };
   });

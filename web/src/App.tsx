@@ -31,7 +31,7 @@ type Page = "account" | "more" | "unit" | "chat" | "contacts" | "accounts" | "st
 const NAV: { id: Page; icon: NavIconName; label: string; perm?: AppPermission[]; hidden?: boolean; manage?: boolean }[] = [
   { id: "chat", icon: "chat", label: "Tin nhắn" },
   { id: "contacts", icon: "contacts", label: "Danh bạ" },
-  { id: "orders", icon: "orders", label: "Đơn hàng" },
+  { id: "orders", icon: "orders", label: "Bán hàng" },
   { id: "vouchers", icon: "vouchers", label: "Mã ưu đãi" },
   { id: "unit", icon: "units", label: "Thông tin đơn vị", perm: ["UNIT_MANAGE"], manage: true },
   { id: "accounts", icon: "accounts", label: "Số Zalo", perm: ["ZALO_ACCOUNT_MANAGE"], manage: true },
